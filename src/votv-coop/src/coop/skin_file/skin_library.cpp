@@ -102,9 +102,9 @@ std::string NameOf(const std::vector<uint8_t>& data) {
 
 void Walk();
 
-// Under mu: the walk has no job left. A Refresh asked meanwhile starts the next one.
+// Under mu: the walk has no job left. A Refresh asked meanwhile starts the next one, unless the worker is stopping.
 void Finish(Store& s) {
-    if (s.again) {
+    if (s.again && !worker::Stopping()) {
         s.again = false;
         worker::Post(worker::Queue::Library, &Walk);
     } else {
@@ -162,6 +162,13 @@ void CheckFile(const fs::path& path) {
 
 void Walk() {
     Store& s = Shared();
+    struct Ended {   // a walk that left no check job is over, however its own job ends
+        Store& s;
+        ~Ended() {
+            std::lock_guard<std::mutex> lk(s.mu);
+            if (s.checking == 0) Finish(s);
+        }
+    } ended{s};
     std::vector<Record> fresh = ListFolder();
     std::vector<Record> old;
     std::string pick;
@@ -213,9 +220,10 @@ void Walk() {
         s.serial.fetch_add(1);
         UE_LOGI("skin_library: %zu skin file(s), %zu listed, %zu to check", s.files.size(), after.size(), todo.size());
     }
-    s.checking = todo.size();
-    for (const fs::path& path : todo) worker::Post(worker::Queue::Library, [path] { CheckFile(path); });
-    if (todo.empty()) Finish(s);
+    for (const fs::path& path : todo) {
+        worker::Post(worker::Queue::Library, [path] { CheckFile(path); });
+        ++s.checking;  // counted as posted, so a throw between two waits for no job that was never queued
+    }
 }
 
 }  // namespace

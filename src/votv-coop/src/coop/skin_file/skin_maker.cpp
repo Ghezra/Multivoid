@@ -52,7 +52,6 @@ namespace SK = ue_wrap::skeletal_mesh_package;
 namespace FS = coop::file_skins;
 using clock = std::chrono::steady_clock;
 
-constexpr int kSettleTicks = 5;            // a mesh set on a component is read after this many ticks
 constexpr size_t kKept = 4;                // skins kept from collection
 constexpr double kStepWarnMs = 10.0;       // a game-thread step longer than this is a warning
 constexpr const wchar_t* kMountPoint = L"../../../";
@@ -90,8 +89,6 @@ std::deque<std::string> g_queue;
 std::optional<Job> g_job;
 std::shared_ptr<const SK::SkeletonData> g_skeleton;
 bool g_noSkeleton = false;                 // the skeleton was not read in this world
-ue_wrap::CachedObjRef g_stand, g_standComp;  // the actor the skeleton is read off, and its mesh component
-int g_standTicks = 0;
 bool g_worldChanged = false;
 
 double Ms(clock::time_point from) { return std::chrono::duration<double, std::milli>(clock::now() - from).count(); }
@@ -280,7 +277,8 @@ void Post() {
     });
 }
 
-// The skeleton read once, off an actor with no anim class given Dr. Kel's own mesh, so it stands in its reference pose.
+// The skeleton read once, off an actor with no anim class given Dr. Kel's own mesh: the engine fills the reference pose
+// while the mesh is set, so the actor is spawned, read and destroyed in this one call, and nothing of it is drawn.
 // Waits while no such mesh is at hand: in a world the player's body gives it, in the menu the preview's mannequin.
 void StepSkeleton() {
     if (g_skeleton) {
@@ -291,47 +289,33 @@ void StepSkeleton() {
         Fail("the skeleton was not read", true);
         return;
     }
-    if (void* const actor = g_stand.Get()) {
-        if (--g_standTicks > 0) return;
-        SK::SkeletonData skeleton;
-        void* const comp = g_standComp.Get();
-        const auto t0 = clock::now();
-        const bool read = comp && ue_wrap::live_skeleton::ReadSkeleton(comp, skeleton);
-        const double ms = Ms(t0);
-        E::DestroyActor(actor);
-        g_stand.Reset();
-        g_standComp.Reset();
-        if (!read) {
-            g_noSkeleton = true;
-            Fail("the skeleton was not read", true);
-            return;
-        }
-        UE_LOGI("skin_maker: the skeleton of %zu bones read in %.2f ms", skeleton.size(), ms);
-        g_skeleton = std::make_shared<const SK::SkeletonData>(std::move(skeleton));
-        Post();
-        return;
-    }
     void* mesh = coop::local_body::NativeBodyMesh();
     if (!mesh) mesh = coop::skin_preview::StockMesh();
     if (!mesh) {
         if (coop::skin_preview::Mannequin()) Fail("no stock body", true);
         return;
     }
+    const auto t0 = clock::now();
     static void* const cls = R::FindClass(L"SkeletalMeshActor");
-    const auto cam = E::GetCameraLocation();
-    void* const actor = cls ? E::SpawnActor(cls, {cam.X, cam.Y, cam.Z + 300.f}) : nullptr;
-    const int32_t off = actor ? R::FindPropertyOffset(R::ClassOf(actor), L"SkeletalMeshComponent") : -1;
-    void* const comp = off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(actor) + off) : nullptr;
-    if (!comp || !E::SetSkeletalMesh(comp, mesh)) {
-        if (actor) E::DestroyActor(actor);
+    void* const actor = cls ? E::SpawnActor(cls, E::GetCameraLocation()) : nullptr;
+    void* comp = nullptr;
+    SK::SkeletonData skeleton;
+    bool read = false;
+    if (actor) {
+        E::SetActorEnableCollision(actor, false);
+        const int32_t off = R::FindPropertyOffset(R::ClassOf(actor), L"SkeletalMeshComponent");
+        if (off >= 0) comp = *reinterpret_cast<void**>(static_cast<uint8_t*>(actor) + off);
+        read = comp && E::SetSkeletalMesh(comp, mesh) && ue_wrap::live_skeleton::ReadSkeleton(comp, skeleton);
+        E::DestroyActor(actor);
+    }
+    if (!read) {
         g_noSkeleton = true;
-        Fail("no component with Dr. Kel's mesh could be stood", true);
+        Fail(comp ? "the skeleton was not read" : "no component with Dr. Kel's mesh could be stood", true);
         return;
     }
-    E::SetActorEnableCollision(actor, false);
-    g_stand.Set(actor);
-    g_standComp.Set(comp);
-    g_standTicks = kSettleTicks;
+    UE_LOGI("skin_maker: the skeleton of %zu bones read in %.2f ms", skeleton.size(), Ms(t0));
+    g_skeleton = std::make_shared<const SK::SkeletonData>(std::move(skeleton));
+    Post();
 }
 
 // The next queued skin that the library still holds as ready.
