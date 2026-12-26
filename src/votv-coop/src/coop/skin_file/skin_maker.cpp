@@ -343,9 +343,9 @@ FS::Answer Ask(const std::string& name) {
         g_made.erase(it);  // collected: made again
     }
     if (g_failed.count(name)) return {FS::Wearable::No};
+    const bool walking = library::Walking();  // read first: a walk that ends before the find has published its files
     library::State state{};
-    if (!library::Find(name, state))
-        return {library::Walking() ? FS::Wearable::Making : FS::Wearable::No};  // a walk may yet find it
+    if (!library::Find(name, state)) return {walking ? FS::Wearable::Making : FS::Wearable::No};  // may yet be found
     if (state == library::State::Refused) return {FS::Wearable::No};
     if (state == library::State::Ready) Queue(name);
     return {FS::Wearable::Making};
@@ -368,6 +368,11 @@ void Tick() {
         return;
     }
     Load();
+}
+
+bool Busy() {
+    UE_ASSERT_GAME_THREAD("skin_maker::Busy");
+    return g_job.has_value() || !g_queue.empty();
 }
 
 void ForgetFailures() {

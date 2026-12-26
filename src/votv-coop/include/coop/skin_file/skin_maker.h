@@ -22,6 +22,9 @@ coop::file_skins::Answer Ask(const std::string& name);
 // The frame tail, in every world: the queued skins made. Nothing is done while none is queued. Game thread.
 void Tick();
 
+// Whether a skin is queued or being made. Game thread.
+bool Busy();
+
 // The kept failures are let go: the skin folder is being read again. Game thread.
 void ForgetFailures();
 

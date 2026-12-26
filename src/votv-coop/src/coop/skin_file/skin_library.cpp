@@ -34,7 +34,7 @@ struct Record {
     bool adult = false;
     State state = State::Checking;
     bool listed = false;
-    bool unread = false;  // its refusal is the read's: the next walk reads it again
+    bool unread = false;  // its refusal judges nothing (the read or the check failed): the next walk reads it again
 };
 
 struct Store {
@@ -128,9 +128,11 @@ void CheckFile(const fs::path& path) {
     std::string name, title;
     bool adult = false;
     State state = State::Refused;
+    bool judged = read != Read::Unreadable;
     if (read == Read::Ok) {
         Skin skin;
         const Refusal refused = Check(data.data(), data.size(), skin);
+        judged = refused != Refusal::NoJudgement;
         if (refused == Refusal::None) {
             state = State::Ready;
             name = coop::skins::FileSkinName(skin.id);
@@ -154,7 +156,7 @@ void CheckFile(const fs::path& path) {
         r.title = std::move(title);
         r.adult = adult;
         r.state = state;
-        r.unread = read == Read::Unreadable;
+        r.unread = !judged;
         break;
     }
     if (!SameView(before, ViewOf(s.files))) s.serial.fetch_add(1);
