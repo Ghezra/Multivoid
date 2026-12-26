@@ -172,15 +172,16 @@ bool Ragdoll(bool down) {
 }
 
 bool Fall(const std::string& name) {
-    const std::string body = TU::Text("body %u", BackupNumber());
+    const std::string fallen = TU::Text("fallen %u", BackupNumber()), up = TU::Text("up %u", BackupNumber());
     TU::StepIs("fall");
-    if (!Ragdoll(true) || !OwnWears(name, "fallen") || !TU::Asked(body, 90)) return false;
-    if (!Ragdoll(false) || !OwnWears(name, "after getting up") || !TU::Asked(body, 90)) return false;
+    if (!Ragdoll(true) || !OwnWears(name, "fallen") || !TU::Asked(fallen, 90)) return false;
+    if (!Ragdoll(false) || !OwnWears(name, "after getting up") || !TU::Asked(up, 90)) return false;
     TU::StepPassed();
     return true;
 }
 
-// The host loses health a hit at a time until the guest has seen its copy of the host flash red.
+// The host loses health a hit at a time until the guest has seen its copy of the host flash red. Once that flash is over,
+// the host's own body still holds the file's mesh and the maker's picture.
 bool Hurt(const std::string& name) {
     TU::StepIs("hurt");
     const int n = TU::Send(TU::Text("flash %u", BackupNumber()));
@@ -194,7 +195,9 @@ bool Hurt(const std::string& name) {
         });
     });
     TU::OnGT([] { TU::Heal(); });
-    if (got != TU::Answer::Ok || !OwnWears(name, "after the hits")) return false;
+    if (got != TU::Answer::Ok || !TU::Asked(TU::Text("calm %u", BackupNumber()), 90) ||
+        !OwnWears(name, "after the hits") || !TexIsTheMakers(name))
+        return false;
     TU::StepPassed();
     return true;
 }
@@ -301,6 +304,26 @@ std::string Seen(uint8_t number) {
     return LogNamesNoFile() ? "ok" : "FAIL the guest's log holds a skin file's name";
 }
 
+// The guest's copy of the host has fallen, or stood up again, and wears the backup.
+std::string SeesFall(bool down) {
+    if (!TU::Poll(down ? "the host's copy to fall" : "the host's copy to get up", 60, [down] {
+            coop::RemotePlayer* const rp = PL::Registry::Get().Puppet(0);
+            return rp && rp->valid() && rp->IsRagdollDisplayed() == down;
+        }))
+        return down ? "INVALID the guest's copy of the host never fell" : "INVALID the guest's copy of the host never got up";
+    return SeesBackup();
+}
+
+// The guest's copy of the host has stopped flashing.
+std::string Calm() {
+    if (!TU::Poll("the host's copy to stop flashing", 60, [] {
+            coop::RemotePlayer* const rp = PL::Registry::Get().Puppet(0);
+            return rp && rp->valid() && !rp->IsHurtFlashing();
+        }))
+        return "INVALID the guest's copy of the host never stopped flashing";
+    return SeesBackup();
+}
+
 std::string Flash() {
     bool flashing = false;
     if (!TU::Poll("the host's copy to flash", 100, [&] {
@@ -349,20 +372,24 @@ std::string RunCommand(int, const std::string& command) {
         answer = "ok";
     }
     else if (verb == "seen") answer = Seen(number);
-    else if (verb == "body") answer = SeesBackup();
+    else if (verb == "fallen") answer = SeesFall(true);
+    else if (verb == "up") answer = SeesFall(false);
     else if (verb == "flash") answer = Flash();
+    else if (verb == "calm") answer = Calm();
     else if (verb == "wear-file") answer = WearFile();
     else if (verb == "forged") answer = Forgery(number);
     else if (verb == "restore") answer = "ok";
-    if (verb == "restore" || answer.compare(0, 2, "ok") != 0) Restore();
+    // The forged record is the last thing the guest's own file is needed for.
+    if (verb == "restore" || verb == "forged" || answer.compare(0, 2, "ok") != 0) Restore();
     return answer;
 }
 
 }  // namespace
 
 void RunWear(bool join) {
-    if (!PS::Begin(kTag) || !ST::HostUp()) return;
-    const bool passed = HostSteps(join);
+    const bool met = PS::Begin(kTag);
+    const bool passed = met && ST::HostUp() && HostSteps(join);
+    if (met && !passed) TU::Send("restore");  // a guest that still holds the drill's file lets it go
     Restore();
     if (passed) TU::PassAll();
 }

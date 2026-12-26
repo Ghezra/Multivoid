@@ -60,14 +60,17 @@ fs::path DataDir(const wchar_t* sub) {
 
 fs::path SourceDir() { return fs::path(Wide(CF::ResolveString(CR::rows::own_skin_dir))); }
 
-// The path of `body`'s mesh, "package.object"; empty when it cannot be read. Game thread.
-std::wstring MeshPath(void* body, bool native) {
-    void* const comp = !body ? nullptr
-                       : native ? Pup::GetNativeBodyMeshComponent(body) : Pup::GetMeshPlayerVisibleComponent(body);
+// The path of a mesh component's mesh, "package.object"; empty when it cannot be read. Game thread.
+std::wstring PathOfComponent(void* comp) {
     void* const mesh = comp ? Pup::GetComponentSkeletalMeshAsset(comp) : nullptr;
     if (!mesh) return {};
     void* const package = R::OuterOf(mesh);
     return (package ? R::ToString(R::NameOf(package)) + L"." : std::wstring()) + R::ToString(R::NameOf(mesh));
+}
+
+std::wstring MeshPath(void* body, bool native) {
+    return PathOfComponent(!body ? nullptr
+                           : native ? Pup::GetNativeBodyMeshComponent(body) : Pup::GetMeshPlayerVisibleComponent(body));
 }
 
 // ---- the two-launch arm ----
@@ -189,10 +192,15 @@ bool Listed(const std::string& as, std::string& name) {
     return true;
 }
 
-bool WearsFile(void* body, const std::string& name) {
+static bool ComponentWearsFile(void* component, const std::string& name) {
     if (name.size() < 6) return false;
     const std::wstring want = L"/Game/Mods/MVSkins/" + Wide(name.substr(5));  // the package: the id, past "file-"
-    return MeshPath(body, false).rfind(want, 0) == 0 && MeshPath(body, true).rfind(want, 0) == 0;
+    return PathOfComponent(component).rfind(want, 0) == 0;
+}
+
+bool WearsFile(void* body, const std::string& name) {
+    return body && ComponentWearsFile(Pup::GetNativeBodyMeshComponent(body), name) &&
+           ComponentWearsFile(Pup::GetMeshPlayerVisibleComponent(body), name);
 }
 
 bool WearsShipped(void* body, const std::string& skin) {
@@ -278,8 +286,8 @@ void StageAtBoot() {
     }
     if (arm == "menu") {
         std::vector<std::string> mine = {"a_held", "b_real"};
-        Put("sci.mvskin", "a_held");
-        Put("real_sci.mvskin", "b_real");
+        Put("held.mvskin", "a_held");    // titled to stand first among the files, the judged one next
+        Put("judged.mvskin", "b_real");
         Put("files/e_broken.mvskin", "c_broken");
         for (int i = 0; i < kLoads; ++i) {
             char from[24], as[16];
@@ -315,10 +323,10 @@ DWORD WINAPI Thread(LPVOID) {
         RunFiles();
     } else if (arm == "menu") {
         RunMenu();
-    } else if (ST::HostUp()) {
+    } else {
         const bool second = arm == "restart2";
-        const bool passed = Restart(second);
-        if (second) Restore();  // the first life leaves the pick and the file for the second
+        const bool passed = ST::HostUp() && Restart(second);
+        if (second || !passed) Restore();  // a passing first life alone leaves the pick and the file, for the second
         if (passed) TU::PassAll();
     }
     return 0;

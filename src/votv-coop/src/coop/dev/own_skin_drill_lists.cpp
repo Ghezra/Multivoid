@@ -23,6 +23,7 @@
 #include "ui/skin_thumbs.h"
 
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <vector>
 
@@ -44,6 +45,7 @@ namespace TU  = coop::dev::drill_turns;
 namespace U   = ue_wrap::umg;
 
 constexpr const char* kRefused[] = {"c_empty", "d_large", "e_broken"};  // the files arm's bad ones
+constexpr float kBareMinPx = 16.f;  // the least room left of the skin list for a press beside it
 
 const CR::Row* SkinRow() { return CR::rows::player_skin.row; }
 
@@ -98,15 +100,34 @@ bool ListShut() {
     return false;
 }
 
-// A click outside the open list, which closes it with nothing picked.
+// A point of the settings window that the open skin list leaves bare. The list stands from its row's button rightwards,
+// so it is midway between the left edge of the window's own list and that button, at the button's height. False when the
+// two cannot be read or leave no such ground. Game thread.
+bool BesideList(float& x, float& y) {
+    ue_wrap::FVector2D page{}, pageSize{}, button{}, buttonSize{};
+    if (!U::WidgetScreenRect(MS::Scroll(), page, pageSize) ||
+        !U::WidgetScreenRect(MS::Control(SkinRow()), button, buttonSize))
+        return false;
+    x = (page.X + button.X) * 0.5f;
+    y = button.Y + buttonSize.Y * 0.5f;
+    return button.X - page.X >= kBareMinPx;
+}
+
+// The player's click beside the open list, in the game's window, which closes it with nothing picked.
 bool CloseList() {
     PC::Aim aim;
     for (int i = 0; i < 600; ++i) {
-        bool done = false;
+        bool done = false, bare = false;
         TU::OnGT([&] {
-            if (PC::AimAtPoint(aim, 8.f, 8.f) == PC::Aimed::On && PC::PostDown(aim, nullptr) == PC::Pressed::Sent)
+            float x = 0.f, y = 0.f;
+            bare = BesideList(x, y);
+            if (bare && PC::AimAtPoint(aim, x, y) == PC::Aimed::On && PC::PostDown(aim, nullptr) == PC::Pressed::Sent)
                 done = PC::PostUp(aim);
         });
+        if (!bare) {
+            TU::Invalid("no bare ground of the settings window left of the skin list");
+            return false;
+        }
         if (done) return Frames(2) && ListShut();
         if (!Frames(1)) return false;
     }
@@ -341,6 +362,18 @@ bool ClosedScreenBuildsNothing() {
     return true;
 }
 
+// The open list scrolled so that the heading over `name`, the player's own skins, and its first rows are in view: its
+// fourth skin row is brought in.
+void ShowYours(const std::vector<Line>& lines, const std::string& name) {
+    size_t skins = 0, first = 0;
+    for (const Line& l : lines) {
+        if (l.name == name) break;
+        if (!l.name.empty()) ++skins;
+        else if (l.label.find(L".mvskin") == std::wstring::npos) first = skins;
+    }
+    TU::OnGT([&] { MS::SkinListReveal(SkinRow(), first + 3); });
+}
+
 bool MenuList(const std::string& held, const std::string& other) {
     TU::StepIs("list");
     if (!OpenSettings(&MainMenu) || !OpenList()) return false;
@@ -380,7 +413,8 @@ bool MenuList(const std::string& held, const std::string& other) {
         TU::Fail("the list does not offer the skin that is still being made");
         return false;
     }
-    if (!Shot("menu")) return false;
+    ShowYours(lines, other);
+    if (!Frames(5) || !Shot("menu")) return false;
     TU::StepPassed();
     return true;
 }
@@ -432,10 +466,22 @@ bool Menu() {
     }
     const std::string held = NameOf("a_held");
     std::string other;
-    if (held.empty() || !OpenSettings(&MainMenu) || !Listed("b_real", other)) {
+    // The folder is read before the settings open: the pictures are then asked for in one go, in the titles' order, and
+    // the baker's first file is the held one and its next the judged one, however the worker's checks fall.
+    if (held.empty() || !Listed("b_real", other)) {
         TU::Invalid("the drill's files are not there");
         return false;
     }
+    bool sorted = false;
+    TU::OnGT([&] {
+        const std::string first = LIB::TitleOf(held), next = LIB::TitleOf(other), load = LIB::TitleOf(NameOf("d_load00"));
+        sorted = !first.empty() && ::_stricmp(first.c_str(), next.c_str()) < 0 && ::_stricmp(next.c_str(), load.c_str()) < 0;
+    });
+    if (!sorted) {
+        TU::Invalid("the drill's titles do not put the held file first and the judged one next");
+        return false;
+    }
+    if (!OpenSettings(&MainMenu)) return false;
     FS::Wearable asked = FS::Wearable::No;
     TU::OnGT([&] { asked = FS::Ask(held).state; });
     if (asked != FS::Wearable::Making) {

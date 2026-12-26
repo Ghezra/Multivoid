@@ -245,7 +245,10 @@ void LookCleanup() {
         }
         body.Reset();
     }
-    if (void* const movement = g_heldMovement.Get()) E::SetComponentTickEnabled(movement, true);
+    if (void* const movement = g_heldMovement.Get()) {  // down to his stand first, so he does not fall from the air
+        coop::teleport_client::ApplyLocally({g_landAt.X, g_landAt.Y, g_landAt.Z, 0.f, g_yaw, 0.f});
+        E::SetComponentTickEnabled(movement, true);
+    }
     g_heldMovement.Reset();
     if (g_clockOn) FG::Stop();
     g_clockOn = false;

@@ -48,7 +48,6 @@ bool LogNamesNoFile();
 
 void RunWear(bool join);  // the host of wear and of join
 void RunGuest();          // their guest
-void RunRestart(bool second);
 void RunFiles();
 void RunMenu();
 void Restore();           // the settings as they stood at boot, and the drill's files taken out
