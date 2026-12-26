@@ -261,6 +261,13 @@ void FishStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_step = 0;
     if (host && s_step == 0 && t >= 60000u) {
         s_step = 1;
+        // In December the world starts in winter, its water frozen, and the game reckons the season at the start alone: with
+        // VOTVCOOP_HOLIDAYS=none the host reckons it once more here, so the water thaws.
+        void* gm[1]{};
+        if (ue_wrap::world_instances::Find(L"mainGamemode_C", gm, 1) > 0) {
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(gm[0]), L"Update Season"));
+            UE_LOGI("[FISH] host: the season reckoned again (ran=%d)", f.valid() && ue_wrap::Call(gm[0], f) ? 1 : 0);
+        }
         ue_wrap::FVector at{};
         E::TryGetActorLocation(me, at);
         s_bait = {at.X + 300.f, at.Y, at.Z + 30.f};

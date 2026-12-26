@@ -213,11 +213,13 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
     const int slot = host ? 0 : reg.LocalPeerId();
     const char* const who = host ? "host" : (slot == 1 ? "c1" : "c2");
     static bool s_set = false;
+    static uint64_t s_setAt = 0;
     if (host && !s_set && t >= 50000u && session.IsSlotWorldReady(1)) {
-        s_set = true;
         void* const p1 = coop::puppet_drive::Puppet(1).GetActor();
         ue_wrap::FVector a{};
-        if (!p1 || !E::TryGetActorLocation(p1, a)) return;
+        if (!p1 || !E::TryGetActorLocation(p1, a)) return;   // slot 1's body is not here yet: the next tick looks again
+        s_set = true;
+        s_setAt = t;
         void* const nest = ue_wrap::item_spawn::Spawn(L"eggyWolfgang_C", ue_wrap::FVector{a.X + 250.f, a.Y, a.Z});
         void* const sp = FirstLiveOf(L"antibreatherSPawner_C");
         bool ran = false;
@@ -228,22 +230,21 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
         void* const food = ue_wrap::item_spawn::Spawn(L"prop_food_croissant_C", ue_wrap::FVector{a.X + 80.f, a.Y, a.Z + 30.f});
         UE_LOGI("[NESTD] host: nest %d, spawner %d cencipede %d, croissant %d", nest ? 1 : 0, sp ? 1 : 0, ran ? 1 : 0,
                 food ? 1 : 0);
+        // The nest lays its pile far off, where the game's clip check sends a player who stands there to the backrooms, and
+        // the cave's own 10 s check ends a pile no player is near: it is brought beside slot 1 at once, on the side away from
+        // the croissant.
+        void* const pile = NearestLiveOf(L"wolfgangEggs_C", p1);
+        const bool brought = pile && E::TeleportTo(pile, ue_wrap::FVector{a.X - 200.f, a.Y, a.Z}, ue_wrap::FRotator{});
+        UE_LOGI("[NESTD] host: the pile brought beside slot 1 (%d)", brought ? 1 : 0);
     }
     // The ids are minted a tick or two after the births: named 5 s on.
     static bool s_named = false;
-    if (host && s_set && !s_named && t >= 55000u) {
+    if (host && s_set && !s_named && t >= s_setAt + 5000u) {
         s_named = true;
         void* const pile = NearestLiveOf(L"wolfgangEggs_C", coop::puppet_drive::Puppet(1).GetActor());
         void* const food = FirstLiveOf(L"prop_food_croissant_C");
         const uint32_t pe = pile ? static_cast<uint32_t>(coop::element::Registry::Get().EidForActor(pile)) : 0;
         UE_LOGI("[NESTD] host: pile eid %u a=%.1f", pe, NestA(pile));
-        // The nest lays its pile far off, where the game's clip check sends a player who stands there to the backrooms;
-        // the host's pile is brought beside slot 1, since the host's reach check measures the host's copy.
-        void* const p1 = coop::puppet_drive::Puppet(1).GetActor();
-        ue_wrap::FVector a{};
-        const bool brought = pile && p1 && E::TryGetActorLocation(p1, a) &&
-                             E::TeleportTo(pile, ue_wrap::FVector{a.X - 200.f, a.Y, a.Z}, ue_wrap::FRotator{});  // the side away from the croissant
-        UE_LOGI("[NESTD] host: the pile brought beside slot 1 (%d)", brought ? 1 : 0);
         chat::Say("nestfeed pile " + std::to_string(pe));
         chat::Say("nestfeed food " + std::to_string(food ? coop::element::Registry::Get().EidForActor(food) : 0));
     }
@@ -270,7 +271,7 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
         }
     }
     static bool s_said = false;
-    if (!s_said && t >= 80000u) {
+    if (!s_said && t >= (host && s_set ? s_setAt + 30000u : 80000u)) {
         s_said = true;
         void* const pile = FirstLiveOf(L"wolfgangEggs_C");
         void* held = nullptr;
@@ -280,7 +281,7 @@ void NestFeedStep(coop::net::Session& session, bool host, uint64_t t) {
         if (held && R::IsLive(held)) name = R::ClassNameOf(held);
         UE_LOGI("[NESTD] %s pile=%d a=%.1f holds=%ls", who, pile ? 1 : 0, NestA(pile), name.empty() ? L"nothing" : name.c_str());
     }
-    if (host && s_set && t >= 90000u) {
+    if (host && s_set && t >= s_setAt + 40000u) {
         static bool s_done = false;
         if (!s_done) {
             s_done = true;
