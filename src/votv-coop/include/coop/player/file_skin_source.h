@@ -4,9 +4,20 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 namespace coop::file_skins {
+
+// Whether a skin can be worn now: Making while its file is read and built.
+enum class Wearable : uint8_t { Yes, Making, No };
+
+// The answer for one skin: with Yes, its mesh and its picture's texture, live at the call.
+struct Answer {
+    Wearable state = Wearable::No;
+    void* mesh = nullptr;
+    void* texture = nullptr;
+};
 
 struct Source {
     std::string (*title)(const std::string& name) = nullptr;  // any thread

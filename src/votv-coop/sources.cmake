@@ -50,6 +50,7 @@ set(VOTVCOOP_SOURCES
     src/coop/skin_file/skin_file_build.cpp
     src/coop/skin_file/skin_file_selftest.cpp
     src/coop/skin_file/skin_library.cpp
+    src/coop/skin_file/skin_maker.cpp
     src/coop/skin_file/skin_source.cpp
     src/coop/skin_file/skin_worker.cpp
     src/coop/requester_feedback/requester_feedback.cpp

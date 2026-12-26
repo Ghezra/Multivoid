@@ -186,6 +186,8 @@ void* Mannequin() {
     return g_mannequin && R::IsLiveByIndex(g_mannequin, g_mannequinIdx) ? g_mannequin : nullptr;
 }
 
+void* StockMesh() { return Mannequin() ? g_nativeMesh : nullptr; }
+
 void OnDisconnect() {
     UE_ASSERT_GAME_THREAD("skin_preview::OnDisconnect");
     HideMannequin();

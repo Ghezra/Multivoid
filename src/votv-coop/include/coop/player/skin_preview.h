@@ -37,6 +37,10 @@ Wear WearOf(const std::string& name);
 // The live mannequin, or null while none stands. Game thread.
 void* Mannequin();
 
+// The stock body mesh the standing mannequin was spawned with, read before any skin went on; null while none stands.
+// Game thread.
+void* StockMesh();
+
 // How far, in degrees, the mannequin's head still is from looking straight ahead, where Tick turns it and where a picture is
 // taken from. False while it cannot be read (no mannequin, a body without the look). Game thread.
 bool HeadOffDeg(float& outDeg);
