@@ -8,6 +8,7 @@
 #include "coop/creatures/murderfur_sync.h"
 #include "coop/creatures/nisse_sync.h"
 #include "coop/creatures/served_player.h"
+#include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -260,6 +261,10 @@ void ServeAll() {
                 if (!comp || !R::IsLive(comp) || !ue_wrap::engine::TryGetComponentLocation(comp, at)) continue;
             }
             const uint8_t had = SP::ServedSlot(a);
+            // An Ariral with no element is the host's own (the treehouse's slapper), which no guest sees: it stays the host's.
+            if (had == 0 && std::wcscmp(h.cls, L"npc_arirFollower_C") == 0 &&
+                coop::element::Registry::Get().EidForActor(a) == coop::element::kInvalidId)
+                continue;
             if (h.holdFlag && had != 0 && Holding(a, h.holdFlag)) continue;
             float d2[N::kMaxPeers];
             for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot)
