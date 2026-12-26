@@ -6055,6 +6055,11 @@ msgstr "Omega（红色）"
 
 #: src/coop/player/skin_label.cpp
 msgctxt "skin"
+msgid "Own skin"
+msgstr "自定义皮肤"
+
+#: src/coop/player/skin_label.cpp
+msgctxt "skin"
 msgid "Scrappy Keith"
 msgstr "Scrappy Keith"
 

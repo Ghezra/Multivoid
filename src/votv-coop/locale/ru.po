@@ -6083,6 +6083,11 @@ msgstr "Омега (красный)"
 
 #: src/coop/player/skin_label.cpp
 msgctxt "skin"
+msgid "Own skin"
+msgstr "Свой скин"
+
+#: src/coop/player/skin_label.cpp
+msgctxt "skin"
 msgid "Scrappy Keith"
 msgstr "Scrappy Keith"
 

@@ -6033,6 +6033,11 @@ msgstr ""
 
 #: src/coop/player/skin_label.cpp
 msgctxt "skin"
+msgid "Own skin"
+msgstr ""
+
+#: src/coop/player/skin_label.cpp
+msgctxt "skin"
 msgid "Scrappy Keith"
 msgstr ""
 

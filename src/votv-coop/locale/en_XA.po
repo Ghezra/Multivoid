@@ -4653,6 +4653,10 @@ msgid "Omega (red)"
 msgstr "[[Omega (red)]]"
 
 msgctxt "skin"
+msgid "Own skin"
+msgstr "[[Own skin]]"
+
+msgctxt "skin"
 msgid "Scrappy Keith"
 msgstr "[[Scrappy Keith]]"
 

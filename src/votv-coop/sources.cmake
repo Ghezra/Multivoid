@@ -38,6 +38,7 @@ set(VOTVCOOP_SOURCES
     src/coop/player/local_death_edge.cpp
     src/coop/player/client_model.cpp
     src/coop/player/skin_effects.cpp
+    src/coop/player/file_skin_source.cpp
     src/coop/player/skin_label.cpp
     src/coop/player/skin_registry.cpp
     src/coop/player/skin_registry_selftest.cpp
@@ -48,6 +49,9 @@ set(VOTVCOOP_SOURCES
     src/coop/skin_file/skin_file.cpp
     src/coop/skin_file/skin_file_build.cpp
     src/coop/skin_file/skin_file_selftest.cpp
+    src/coop/skin_file/skin_library.cpp
+    src/coop/skin_file/skin_source.cpp
+    src/coop/skin_file/skin_worker.cpp
     src/coop/requester_feedback/requester_feedback.cpp
     src/coop/save/save_block.cpp
     src/coop/save/save_button_disable.cpp

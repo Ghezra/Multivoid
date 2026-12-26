@@ -13,6 +13,7 @@
 #include "harness/session_runtime.h"
 #include "harness/world_boot.h"
 #include "coop/session/rig_ready.h"
+#include "coop/skin_file/skin_source.h"
 
 #include "harness/autotest.h"
 #include "harness/autotest_dispatch.h"
@@ -666,6 +667,7 @@ void Start() {
     coop::dev::host_code_drill::Install();  // [dev] k2_drill: subscribes to host_code's lists when the row names an arm
     coop::dev::mods_drill::Install();  // [dev] mods_drill: subscribes before the notice, which its row reset must precede
     coop::mods_notice::Install();  // the other mods beside ours, told in the game's hint feed once per set
+    coop::skin_file::InstallSkinSource();  // the player's own skin files, asked through coop/player/file_skin_source
     GT::Post([] { harness::hint_feed_wiring::Install(); });   // the hint feed's chat sink, world context and switches: game-thread state, wired before its first line
     coop::server_settings_sync::BindSession(session_runtime::Session());
     coop::server_settings_sync::SubscribeRows();

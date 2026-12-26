@@ -1,0 +1,290 @@
+// coop/skin_file/skin_library.cpp -- see coop/skin_file/skin_library.h.
+
+#include "coop/skin_file/skin_library.h"
+
+#include "coop/net/sha256.h"
+#include "coop/player/skin_registry.h"
+#include "coop/skin_file/skin_file.h"
+#include "coop/skin_file/skin_worker.h"
+#include "coop/text/utf8_codec.h"
+#include "ue_wrap/core/log.h"
+#include "ue_wrap/core/paths.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cwctype>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <set>
+#include <utility>
+
+namespace coop::skin_file::library {
+namespace {
+
+namespace fs = std::filesystem;
+
+struct Record {
+    std::wstring leaf;
+    fs::path path;
+    uintmax_t size = 0;
+    fs::file_time_type time{};
+    std::string name;     // "" until hashed, and for a file that cannot be read or is too large
+    std::string title;
+    bool adult = false;
+    State state = State::Checking;
+    bool listed = false;
+    bool unread = false;  // its refusal is the read's: the next walk reads it again
+};
+
+struct Store {
+    std::mutex mu;
+    std::vector<Record> files;    // every skin file of the folder, by name
+    std::string pick;
+    size_t checking = 0;          // the running walk's check jobs not done
+    bool walking = false, again = false;
+    std::atomic<uint32_t> serial{1};
+};
+
+// Never destroyed: the worker's thread may still be in a job when the process's statics go.
+Store& Shared() {
+    static Store* const store = new Store;
+    return *store;
+}
+
+std::vector<Entry> ViewOf(const std::vector<Record>& files) {
+    std::vector<Entry> out;
+    std::set<std::string> seen;
+    for (const Record& r : files) {
+        if (!r.listed || (!r.name.empty() && !seen.insert(r.name).second)) continue;
+        out.push_back({r.name, coop::text::ToUtf8(r.leaf), r.title, r.adult, r.state});
+    }
+    return out;
+}
+
+bool Beyond(const std::vector<Record>& files) {
+    return std::any_of(files.begin(), files.end(), [](const Record& r) { return !r.listed; });
+}
+
+bool SameView(const std::vector<Entry>& a, const std::vector<Entry>& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const Entry& x, const Entry& y) {
+        return x.name == y.name && x.file == y.file && x.title == y.title && x.adult == y.adult && x.state == y.state;
+    });
+}
+
+// The `.mvskin` files of the folder, by name; nothing read.
+std::vector<Record> ListFolder() {
+    std::vector<Record> out;
+    const std::wstring data = ue_wrap::paths::ModDataDir();
+    if (data.empty()) return out;
+    std::error_code ec;
+    for (fs::directory_iterator it(fs::path(data) / L"skins", ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code e;
+        if (it->symlink_status(e).type() != fs::file_type::regular) continue;
+        if (::_wcsicmp(it->path().extension().c_str(), L".mvskin") != 0) continue;
+        Record r;
+        r.path = it->path();
+        r.leaf = r.path.filename().wstring();
+        r.size = it->file_size(e);
+        if (e) r.size = 0;
+        r.time = it->last_write_time(e);
+        out.push_back(std::move(r));
+    }
+    std::sort(out.begin(), out.end(),
+              [](const Record& a, const Record& b) { return ::_wcsicmp(a.leaf.c_str(), b.leaf.c_str()) < 0; });
+    return out;
+}
+
+std::string NameOf(const std::vector<uint8_t>& data) {
+    uint8_t id[32];
+    return coop::net::Sha256(data.data(), data.size(), id) ? coop::skins::FileSkinName(id) : std::string();
+}
+
+void Walk();
+
+// Under mu: the walk has no job left. A Refresh asked meanwhile starts the next one.
+void Finish(Store& s) {
+    if (s.again) {
+        s.again = false;
+        worker::Post(worker::Queue::Library, &Walk);
+    } else {
+        s.walking = false;
+    }
+}
+
+// One file read and checked, its record set.
+void CheckFile(const fs::path& path) {
+    Store& s = Shared();
+    struct Done {   // counted however the job ends
+        Store& s;
+        ~Done() {
+            std::lock_guard<std::mutex> lk(s.mu);
+            if (--s.checking == 0) Finish(s);
+        }
+    } done{s};
+
+    std::vector<uint8_t> data;
+    const Read read = ReadBytes(path, data);
+    std::string name, title;
+    bool adult = false;
+    State state = State::Refused;
+    if (read == Read::Ok) {
+        Skin skin;
+        const Refusal refused = Check(data.data(), data.size(), skin);
+        if (refused == Refusal::None) {
+            state = State::Ready;
+            name = coop::skins::FileSkinName(skin.id);
+            title = std::move(skin.title);
+            adult = skin.adult;
+        } else {
+            name = NameOf(data);
+            UE_LOGW("skin_library: %s is refused: %s", ue_wrap::log::Text(path.filename().wstring()).c_str(),
+                    RefusalName(refused));
+        }
+    } else {
+        UE_LOGW("skin_library: %s is refused: it %s", ue_wrap::log::Text(path.filename().wstring()).c_str(),
+                read == Read::TooLarge ? "is too large" : "cannot be read");
+    }
+
+    std::lock_guard<std::mutex> lk(s.mu);
+    const std::vector<Entry> before = ViewOf(s.files);
+    for (Record& r : s.files) {
+        if (r.path != path) continue;
+        r.name = std::move(name);
+        r.title = std::move(title);
+        r.adult = adult;
+        r.state = state;
+        r.unread = read == Read::Unreadable;
+        break;
+    }
+    if (!SameView(before, ViewOf(s.files))) s.serial.fetch_add(1);
+}
+
+void Walk() {
+    Store& s = Shared();
+    std::vector<Record> fresh = ListFolder();
+    std::vector<Record> old;
+    std::string pick;
+    {
+        std::lock_guard<std::mutex> lk(s.mu);
+        old = s.files;
+        pick = s.pick;
+    }
+    std::map<std::wstring, const Record*> known;
+    for (const Record& r : old) known.emplace(r.leaf, &r);
+    for (Record& r : fresh) {
+        const auto it = known.find(r.leaf);
+        if (it != known.end() && it->second->size == r.size && it->second->time == r.time && !it->second->unread) {
+            r.name = it->second->name;
+            r.title = it->second->title;
+            r.adult = it->second->adult;
+            r.state = it->second->state;
+        } else if (r.size == 0 || r.size > kMaxBytes) {
+            r.state = State::Refused;  // unread: its size says it
+        }
+    }
+    // The pick's file, when no record has its name yet: the files are hashed until it is found.
+    const bool picked = coop::skins::IsFileSkin(pick) &&
+                        std::any_of(fresh.begin(), fresh.end(), [&](const Record& r) { return r.name == pick; });
+    if (coop::skins::IsFileSkin(pick) && !picked) {
+        std::vector<uint8_t> data;
+        for (Record& r : fresh) {
+            if (worker::Stopping()) return;
+            if (!r.name.empty() || r.state != State::Checking || ReadBytes(r.path, data) != Read::Ok) continue;
+            r.name = NameOf(data);
+            if (r.name == pick) break;
+        }
+    }
+    std::vector<fs::path> todo;
+    for (size_t i = 0; i < fresh.size(); ++i) {
+        Record& r = fresh[i];
+        r.listed = i < kMaxListed || (coop::skins::IsFileSkin(pick) && r.name == pick);
+        if (!r.listed || r.state != State::Checking) continue;
+        if (r.name == pick && !pick.empty()) todo.insert(todo.begin(), r.path);  // the pick's first
+        else todo.push_back(r.path);
+    }
+
+    std::lock_guard<std::mutex> lk(s.mu);
+    const std::vector<Entry> before = ViewOf(s.files);
+    const bool beyondBefore = Beyond(s.files);
+    s.files = std::move(fresh);
+    const std::vector<Entry> after = ViewOf(s.files);
+    if (!SameView(before, after) || beyondBefore != Beyond(s.files)) {
+        s.serial.fetch_add(1);
+        UE_LOGI("skin_library: %zu skin file(s), %zu listed, %zu to check", s.files.size(), after.size(), todo.size());
+    }
+    s.checking = todo.size();
+    for (const fs::path& path : todo) worker::Post(worker::Queue::Library, [path] { CheckFile(path); });
+    if (todo.empty()) Finish(s);
+}
+
+}  // namespace
+
+void Refresh(const std::string& pick) {
+    Store& s = Shared();
+    std::lock_guard<std::mutex> lk(s.mu);
+    s.pick = pick;
+    if (s.walking) {
+        s.again = true;
+        return;
+    }
+    s.walking = true;
+    worker::Post(worker::Queue::Library, &Walk);
+}
+
+uint32_t Serial() { return Shared().serial.load(); }
+
+bool Walking() {
+    Store& s = Shared();
+    std::lock_guard<std::mutex> lk(s.mu);
+    return s.walking;
+}
+
+bool More() {
+    Store& s = Shared();
+    std::lock_guard<std::mutex> lk(s.mu);
+    return Beyond(s.files);
+}
+
+std::vector<Entry> Entries() {
+    Store& s = Shared();
+    std::lock_guard<std::mutex> lk(s.mu);
+    return ViewOf(s.files);
+}
+
+bool Find(const std::string& name, State& state, fs::path& path) {
+    Store& s = Shared();
+    std::lock_guard<std::mutex> lk(s.mu);
+    for (const Record& r : s.files) {
+        if (!r.listed || r.name != name) continue;
+        state = r.state;
+        path = r.path;
+        return true;
+    }
+    return false;
+}
+
+std::string TitleOf(const std::string& name) {
+    Store& s = Shared();
+    std::lock_guard<std::mutex> lk(s.mu);
+    for (const Record& r : s.files)
+        if (r.listed && r.state == State::Ready && r.name == name) return r.title;
+    return {};
+}
+
+Read ReadBytes(const fs::path& path, std::vector<uint8_t>& out) {
+    out.clear();
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return Read::Unreadable;
+    out.resize(kMaxBytes + 1);
+    in.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(out.size()));
+    const size_t got = static_cast<size_t>(in.gcount());
+    if (in.bad() || got > kMaxBytes) {
+        out.clear();
+        return in.bad() ? Read::Unreadable : Read::TooLarge;
+    }
+    out.resize(got);
+    return Read::Ok;
+}
+
+}  // namespace coop::skin_file::library

@@ -2,6 +2,7 @@
 
 #include "coop/player/skin_label.h"
 
+#include "coop/player/file_skin_source.h"
 #include "coop/player/skin_registry.h"
 #include "l10n/l10n.h"
 #include "l10n/mark.h"
@@ -66,6 +67,10 @@ bool ReadsAsId(const std::string& label) {
 }  // namespace
 
 std::string Of(const std::string& skin) {
+    if (coop::skins::IsFileSkin(skin)) {
+        std::string title = coop::file_skins::TitleOf(skin);
+        return title.empty() ? std::string(l10n::Tc("skin", "Own skin")) : title;
+    }
     const Label* const l = Find(skin);
     return l ? std::string(l10n::Tc("skin", l->msgid)) : skin;
 }
@@ -95,6 +100,8 @@ bool RunSelftest() {
         }
         for (const char* const pak : {"hl_einstein_v2sc", "kerfur_of_mine"})
             expect(Of(pak) == pak, std::string(pak) + " comes back unchanged");
+        const std::string file = "file-" + std::string(40, '0');  // no file's: no title to give
+        expect(Of(file) != file && !Of(file).empty(), "a skin file of no known title is not read by its name");
 
         verdict = firstFail.empty();
         if (verdict) UE_LOGI("skin_label selftest: %d/%d PASS", pass, total);
