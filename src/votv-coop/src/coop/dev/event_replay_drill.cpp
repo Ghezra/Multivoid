@@ -19,6 +19,7 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/world/world_singleton.h"
 
+#include <algorithm>
 #include <windows.h>
 
 #include <cstdint>
@@ -48,19 +49,21 @@ bool Breaks() {
     return on;
 }
 
-// The breaks mode's read: each box's broken flag as a mask and the minigame of each broken box, in box order.
+// The breaks mode's read: each box's broken flag as a mask and the minigame of each broken box, by save key.
 std::string ReadBoxes(unsigned long long* maskOut = nullptr) {
     namespace SB = ue_wrap::serverbox;
-    std::vector<void*> boxes;
-    SB::ReadServerList(boxes);
+    std::vector<SB::FarmBox> boxes;
+    SB::ReadFarm(boxes);   // its order means nothing: by save key, so both peers' masks name the same boxes
+    std::sort(boxes.begin(), boxes.end(),
+              [](const SB::FarmBox& a, const SB::FarmBox& b) { return R::ToString(a.key) < R::ToString(b.key); });
     const bool repair = SB::EnsureRepairResolved();
     unsigned long long mask = 0;
     std::string types;
     for (size_t i = 0; i < boxes.size() && i < 64; ++i) {
-        if (!boxes[i] || !R::IsLive(boxes[i]) || !SB::ReadIsBroken(boxes[i])) continue;
+        if (!SB::ReadIsBroken(boxes[i].box)) continue;
         mask |= 1ull << i;
         SB::RepairState r;
-        types += (repair && SB::ReadRepairState(boxes[i], r)) ? std::to_string(r.minigame) : std::string("?");
+        types += (repair && SB::ReadRepairState(boxes[i].box, r)) ? std::to_string(r.minigame) : std::string("?");
         types += ',';
     }
     if (maskOut) *maskOut = mask;
@@ -119,11 +122,11 @@ void HostTick(coop::net::Session* s) {
         }
         if (Breaks()) {
             // Every box the save holds broken is fixed first, so the rows' breaks read as new bits.
-            std::vector<void*> boxes;
-            ue_wrap::serverbox::ReadServerList(boxes);
+            std::vector<ue_wrap::serverbox::FarmBox> boxes;
+            ue_wrap::serverbox::ReadFarm(boxes);
             int fixed = 0;
-            for (void* b : boxes)
-                if (b && R::IsLive(b) && ue_wrap::serverbox::ReadIsBroken(b) && ue_wrap::serverbox::CallFix(b)) ++fixed;
+            for (const auto& b : boxes)
+                if (ue_wrap::serverbox::ReadIsBroken(b.box) && ue_wrap::serverbox::CallFix(b.box)) ++fixed;
             g_boxesBefore = ReadBoxes();
             UE_LOGI("%shost: %d box(es) fixed first, then %s", kHead, fixed, g_boxesBefore.c_str());
             const bool ok = EF::HostFire(EF::FireKind::RunEvent, L"break_RomeoSierra", L"None") &&

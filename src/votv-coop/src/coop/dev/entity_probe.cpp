@@ -455,6 +455,10 @@ void Tick(coop::net::Session* session) {
         NailHammerStep(*session, host, t);
         return;
     }
+    if (CamNameMode()) {
+        CamNameStep(*session, host, t);
+        return;
+    }
     if (CreepMode()) {
         CreepStep(*session, host, t);
         return;

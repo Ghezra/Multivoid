@@ -210,11 +210,11 @@ void SrvAlertStep(bool host, uint64_t t) {
     static uint64_t s_report = 0;
     if (t >= 55000u && t <= 80000u && t >= s_report) {
         s_report = t + 3000u;
-        std::vector<void*> boxes;
-        ue_wrap::serverbox::ReadServerList(boxes);
+        std::vector<ue_wrap::serverbox::FarmBox> boxes;
+        ue_wrap::serverbox::ReadFarm(boxes);
         int broken = 0;
-        for (void* b : boxes)
-            if (b && ue_wrap::serverbox::ReadIsBroken(b)) ++broken;
+        for (const auto& b : boxes)
+            if (ue_wrap::serverbox::ReadIsBroken(b.box)) ++broken;
         UE_LOGI("[SRVALERT] %s t=%llu: broken %d of %zu", host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), broken,
                 boxes.size());
         // The alert's console line, on this machine's own terminal (what its player reads), and the console it shows.
@@ -265,12 +265,13 @@ void SrvAlertStep(bool host, uint64_t t) {
                 plugged ? 1 : 0, after[0], after[1], after[2], after[3]);
     } else if (s_step == 1 && t >= 60000u) {
         s_step = 2;
-        std::vector<void*> boxes;
-        ue_wrap::serverbox::ReadServerList(boxes);
+        std::vector<ue_wrap::serverbox::FarmBox> boxes;
+        ue_wrap::serverbox::ReadFarm(boxes);
         bool broke = false;
         // The server breaker's own path, break_type(its type), which calls the console's Server Alert (breakServer does not).
-        for (void* b : boxes) {
-            if (broke || !b || ue_wrap::serverbox::ReadIsBroken(b)) continue;
+        for (const auto& fb : boxes) {
+            void* const b = fb.box;
+            if (broke || ue_wrap::serverbox::ReadIsBroken(b)) continue;
             const int32_t to = R::FindPropertyOffset(R::ClassOf(b), L"type");
             ue_wrap::ParamFrame f(to >= 0 ? R::FindDispatchFunctionCached(R::ClassOf(b), L"break_type") : nullptr);
             if (f.valid() && f.Set<int32_t>(L"type", *reinterpret_cast<int32_t*>(static_cast<char*>(b) + to)) && ue_wrap::Call(b, f))

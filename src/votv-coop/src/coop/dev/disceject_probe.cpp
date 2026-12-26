@@ -58,9 +58,18 @@ void* Box() {
     FS::EnsureResolved(FS::DeviceKind::ServerBox);
     FD::EnsureResolved();
     SB::EnsureResolved();
-    std::vector<void*> boxes;
-    SB::ReadServerList(boxes);
-    return boxes.empty() ? nullptr : boxes[0];
+    // Both peers must name one box: the farm's order means nothing, so the first by save key.
+    std::vector<SB::FarmBox> farm;
+    SB::ReadFarm(farm);
+    void* best = nullptr;
+    std::wstring bestKey;
+    for (const SB::FarmBox& b : farm) {
+        std::wstring key = R::ToString(b.key);
+        if (best && key >= bestKey) continue;
+        best = b.box;
+        bestKey = std::move(key);
+    }
+    return best;
 }
 
 bool Carries(void* disc) {

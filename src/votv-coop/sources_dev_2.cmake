@@ -86,7 +86,9 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/entity_probe_24.cpp
     src/coop/dev/entity_probe_25.cpp
     src/coop/dev/entity_probe_crate.cpp
+    src/coop/dev/entity_probe_camname.cpp
     src/coop/dev/entity_probe_creep.cpp
+    src/coop/dev/entity_probe_furfur.cpp
     src/coop/dev/entity_probe_nailground.cpp
     src/coop/dev/entity_probe_nailhammer.cpp
     src/coop/dev/entity_probe_breaker.cpp

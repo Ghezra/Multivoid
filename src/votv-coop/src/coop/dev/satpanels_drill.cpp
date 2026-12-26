@@ -412,10 +412,11 @@ void HostReconnect(coop::net::Session* s) {
     for (int32_t d = 0; d < 5; ++d) lowered += D::WriteCalibration(d, 0.f) ? 1 : 0;
     // The chain stops at the first server that does not answer: every broken one repaired first.
     int repaired = 0;
-    std::vector<void*> servers;
-    if (ue_wrap::serverbox::EnsureBreakResolved() && ue_wrap::serverbox::ReadServerList(servers))
-        for (void* box : servers)
-            if (ue_wrap::serverbox::ReadIsBroken(box) && ue_wrap::serverbox::ApplyBreak(box, false)) ++repaired;
+    std::vector<ue_wrap::serverbox::FarmBox> servers;
+    ue_wrap::serverbox::ReadFarm(servers);
+    if (ue_wrap::serverbox::EnsureBreakResolved())
+        for (const auto& b : servers)
+            if (ue_wrap::serverbox::ReadIsBroken(b.box) && ue_wrap::serverbox::ApplyBreak(b.box, false)) ++repaired;
     UE_LOGI("[SATPANELS] host lowers the first five dishes to nothing (%d lowered) and repairs %d server(s)", lowered,
             repaired);
 }

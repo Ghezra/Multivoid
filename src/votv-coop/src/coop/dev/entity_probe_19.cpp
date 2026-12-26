@@ -132,11 +132,11 @@ void KfixStep(bool host, uint64_t t) {
     }
     if (host && s_step == 1 && t >= 45000u) {
         s_step = 2;
-        std::vector<void*> boxes;
-        ue_wrap::serverbox::ReadServerList(boxes);
+        std::vector<ue_wrap::serverbox::FarmBox> boxes;
+        ue_wrap::serverbox::ReadFarm(boxes);
         int broke = 0;
         for (size_t i = 0; i < boxes.size() && broke < 2; ++i)
-            if (boxes[i] && !ue_wrap::serverbox::ReadIsBroken(boxes[i]) && ue_wrap::serverbox::CallBreakServer(boxes[i])) ++broke;
+            if (!ue_wrap::serverbox::ReadIsBroken(boxes[i].box) && ue_wrap::serverbox::CallBreakServer(boxes[i].box)) ++broke;
         UE_LOGI("[KFIX] host: %d of %zu servers broken", broke, boxes.size());
     }
     const bool presser = s_clientPress ? slot1 : host;
@@ -206,11 +206,11 @@ void KfixStep(bool host, uint64_t t) {
     static uint64_t s_report = 0;
     if (t < 42000u || t > 225000u || t < s_report) return;
     s_report = t + 3000u;
-    std::vector<void*> boxes;
-    ue_wrap::serverbox::ReadServerList(boxes);
+    std::vector<ue_wrap::serverbox::FarmBox> boxes;
+    ue_wrap::serverbox::ReadFarm(boxes);
     int broken = 0;
-    for (void* b : boxes)
-        if (b && ue_wrap::serverbox::ReadIsBroken(b)) ++broken;
+    for (const auto& b : boxes)
+        if (ue_wrap::serverbox::ReadIsBroken(b.box)) ++broken;
     const int32_t stOff = omega ? R::FindPropertyOffset(R::ClassOf(omega), L"state") : -1;
     ue_wrap::FVector kp{};
     if (kprop) E::TryGetActorLocation(kprop, kp);
