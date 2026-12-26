@@ -392,7 +392,10 @@ void PayOwed(coop::net::Session& session) {
 
 uint32_t ClientApplies(int slot) { return g_clientApplies[slot]; }
 
-bool ReadLocalActive(bool& out) { return ReadCurrent(out); }
+bool ReadLocalActive(bool& out) {
+    ResolvePass();  // the lane's tick asks for the class only once a peer is connected
+    return ReadCurrent(out);
+}
 
 void OnDisconnect() {
     g_trigger = nullptr;

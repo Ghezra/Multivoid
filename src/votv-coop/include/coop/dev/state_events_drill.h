@@ -1,9 +1,10 @@
 // coop/dev/state_events_drill.h -- [dev] the balance, the base alarm and the drive slots are told by the game's own
 // events (`[dev] state_events_drill=<arm>`; VOTVCOOP_STATE_EVENTS_DRILL, the same value on both peers). One run, two
-// players, `rig: VERDICT state-events PASS|FAIL|INVALID`; a bound only says INVALID.
+// players (alone: one), `rig: VERDICT state-events PASS|FAIL|INVALID`; a bound only says INVALID.
 //   green       -- the host adds points, flips the alarm and back, seats a drive it spawns in a free slot and pulls it
 //                  out; the client's copy follows each; then the client runs its own alarm off and on, and the host's
 //                  trigger follows.
+//   alone       -- a host with no guest makes the same acts, and each must still stand as its game set it.
 //   balance_red, alarm_red, drive_red -- the named lane keeps no mark of the change, so the run must FAIL at that step.
 // The drive's seating is no proof of the lane by itself: the client's copy of the drive lies in its own slot's box and
 // the game seats it there, told or not. The pull-out is what judges it, and drive_red fails there.

@@ -43,7 +43,7 @@ namespace EL = coop::element;
 namespace R  = ue_wrap::reflection;
 namespace RV = coop::rig_verdict;
 
-enum class Arm : uint8_t { Off, Green, BalanceRed, AlarmRed, DriveRed };
+enum class Arm : uint8_t { Off, Green, Alone, BalanceRed, AlarmRed, DriveRed };
 
 constexpr const char* kTag = "state-events";
 constexpr int      kSlot = 1;            // the client the drill judges
@@ -73,7 +73,7 @@ struct Msg { uint32_t word = 0; uint32_t value = 0; };
 Arm CurrentArm() {
     static const Arm arm = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::state_events_drill);
-        return v == "green" ? Arm::Green : v == "balance_red" ? Arm::BalanceRed : v == "alarm_red" ? Arm::AlarmRed
+        return v == "green" ? Arm::Green : v == "alone" ? Arm::Alone : v == "balance_red" ? Arm::BalanceRed : v == "alarm_red" ? Arm::AlarmRed
              : v == "drive_red" ? Arm::DriveRed : Arm::Off;
     }();
     return arm;
@@ -136,7 +136,7 @@ void End(RV::Outcome outcome, const char* fmt, ...) {
     std::vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
     RV::Say(kTag, outcome, "%s", buf);
-    Send(kEnded, 0);
+    if (CurrentArm() != Arm::Alone) Send(kEnded, 0);
     g_ended = true;
 }
 
@@ -193,12 +193,26 @@ bool HostHolds() {
     return true;
 }
 
-// The act is checked on the host at the word's own tick, then said.
+void StepPassed();
+
+// The act is checked on the host at the word's own tick, then said. With no peer there is nobody to say it to: an act that
+// stands passes its step, and one undone since is the fault this arm looks for.
 void SayDue() {
+    const bool alone = CurrentArm() == Arm::Alone;
     if (!HostHolds()) {
         const uint32_t word = g_sayWord;
         g_sayWord = 0;
+        if (alone) {
+            End(RV::Outcome::Fail, "alone, step %d: the host's act (value %d) was undone", static_cast<int>(g_step), g_value);
+            return;
+        }
         End(RV::Outcome::Invalid, "word %u: the host itself no longer stands at value %d", word, g_value);
+        return;
+    }
+    if (alone) {
+        Fact("alone: step %d stands at value %d", static_cast<int>(g_step), g_value);
+        g_sayWord = 0;
+        StepPassed();
         return;
     }
     Send(g_sayWord, static_cast<uint32_t>(g_value));
@@ -304,7 +318,14 @@ void StepPassed() {
     case HostStep::AlarmBack:    Next(HostStep::DriveLay); return;
     case HostStep::DriveLay:     Next(HostStep::DriveIn); return;
     case HostStep::DriveIn:      Next(HostStep::DriveOut); return;
-    case HostStep::DriveOut:     Next(HostStep::ClientFirst); return;
+    case HostStep::DriveOut:
+        if (CurrentArm() != Arm::Alone) {
+            Next(HostStep::ClientFirst);
+            return;
+        }
+        g_step = HostStep::Done;
+        End(RV::Outcome::Pass, "alone: the balance, the alarm and slot role=%d stood as the host's game set them", g_role);
+        return;
     case HostStep::ClientFirst:  Next(HostStep::ClientSecond); return;
     case HostStep::ClientSecond:
         g_step = HostStep::Done;
@@ -364,6 +385,15 @@ void HostTick() {
         return;
     }
     const uint64_t now = ::GetTickCount64();
+    if (CurrentArm() == Arm::Alone && g_session->connected()) {
+        End(RV::Outcome::Invalid, "alone: a peer is connected");
+        return;
+    }
+    if (g_step == HostStep::Arm && CurrentArm() == Arm::Alone) {
+        if (coop::host_world_settle::Settled()) Next(HostStep::Balance);
+        else if (now - g_stepMs > kBoundMs) End(RV::Outcome::Invalid, "the host's world did not settle within 90 s");
+        return;
+    }
     if (g_step == HostStep::Arm) {
         if (!g_session->connected()) {
             g_stepMs = now;
