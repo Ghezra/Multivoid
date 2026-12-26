@@ -298,6 +298,7 @@ void StepSkeleton() {
         return;
     }
     const auto t0 = clock::now();
+    g_noSkeleton = true;  // until it is read, so a read that faults does not stand another actor at each tick
     static void* const cls = R::FindClass(L"SkeletalMeshActor");
     void* const actor = cls ? E::SpawnActor(cls, E::GetCameraLocation()) : nullptr;
     void* comp = nullptr;
@@ -311,12 +312,12 @@ void StepSkeleton() {
         E::DestroyActor(actor);
     }
     if (!read) {
-        g_noSkeleton = true;
         Fail(comp ? "the skeleton was not read" : "no component with Dr. Kel's mesh could be stood", true);
         return;
     }
     UE_LOGI("skin_maker: the skeleton of %zu bones read in %.2f ms", skeleton.size(), Ms(t0));
     g_skeleton = std::make_shared<const SK::SkeletonData>(std::move(skeleton));
+    g_noSkeleton = false;
     Post();
 }
 
@@ -347,11 +348,12 @@ FS::Answer Ask(const std::string& name) {
     if (g_failed.count(name)) return {FS::Wearable::No};
     const bool walking = library::Walking();  // read first: a walk that ends before the find has published its files
     library::State state{};
-    fs::path file;
-    if (!library::Find(name, state, &file))
+    if (!library::Find(name, state, nullptr))
         return {walking ? FS::Wearable::Making : FS::Wearable::No};  // may yet be found
-    if (coop::dev::own_skin_red::Holds(file)) return {FS::Wearable::Making};  // [dev] the drill's held skin
-    if (state == library::State::Refused) return {FS::Wearable::No};
+    if (state == library::State::Refused) return {FS::Wearable::No};  // asked each tick while it is the stored pick
+    fs::path file;
+    if (library::Find(name, state, &file) && coop::dev::own_skin_red::Holds(file))
+        return {FS::Wearable::Making};  // [dev] the drill's held skin
     if (state == library::State::Ready) Queue(name);
     return {FS::Wearable::Making};
 }
