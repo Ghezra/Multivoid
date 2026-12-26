@@ -8,7 +8,8 @@
 //           the one verdict once every viewer has answered.
 //   A VIEWER (the host and each other client) reads slot 1's body as it is shown here. While slot 1 is dead the fall
 //           must be displayed with the head under the height the body's middle stood at, before slot 1 is alive again;
-//           60 ticks after STANDING the fall must be over and the head at least 30 cm over the middle.
+//           after STANDING, 60 ticks from the first pose that reads slot 1 alive, the fall must be over and the head at
+//           least 30 cm over the middle.
 // "rig: VERDICT dead-body PASS|FAIL|INVALID"; any viewer's FAIL is said at once. Every verdict is decided by an event; a
 // bound of 90 s on a wait only says INVALID. Red: dead_body_drill=red (the dying peer's ragdoll bit leaves a death out),
 // so the body stands and the run must FAIL at the revive.

@@ -51,7 +51,7 @@ enum class View : uint8_t { AwaitDeath, Lying, Rising, Passed };
 
 constexpr const char* kTag = "dead-body";
 constexpr int      kVictim = 1;            // the slot that dies
-constexpr int      kStandTicks = 60;       // between the word STANDING and its judgement
+constexpr int      kStandTicks = 60;       // from the first pose of the living body to its judgement: the stand settles
 constexpr uint64_t kBoundMs = 90000;       // a wait that ends on no event says INVALID after this
 constexpr float    kStandHeadCm = 30.f;    // a standing head over the body's middle, at the least
 
@@ -89,7 +89,8 @@ uint32_t g_viewers = 0, g_answered = 0;  // the viewing clients at DIE, and thos
 View     g_view = View::AwaitDeath;
 bool     g_stood = false;              // the body's middle was read while slot 1 was alive
 float    g_stoodZ = 0.f;
-int      g_standTicks = -1;            // -1 until STANDING arrives, then down to 0
+bool     g_standing = false;           // STANDING arrived
+int      g_standTicks = -1;            // -1 until this viewer reads slot 1 alive after STANDING, then down to 0
 
 uint32_t Token(uint32_t word) { return word | (static_cast<uint32_t>(PL::Registry::Get().LocalPeerId()) << 8); }
 
@@ -134,14 +135,14 @@ void HostMayPass() {
 void OnWord(uint32_t word, int slot) {
     if (!g_isHost) {
         if (word == kDie) g_die = true;
-        else if (word == kStanding) g_standTicks = kStandTicks;
+        else if (word == kStanding) g_standing = true;
         else if (word == kEnded) g_ended = true;
         return;
     }
     switch (word) {
     case kReady: g_ready = true; return;
     case kStanding:
-        g_standTicks = kStandTicks;
+        g_standing = true;
         Send(kStanding);
         return;
     case kPassed:
@@ -246,7 +247,6 @@ void ViewerPassed() {
 }
 
 void ViewerTick() {
-    if (g_standTicks > 0) --g_standTicks;
     const PL::PuppetLife life = PL::Registry::Get().LifeOf(kVictim);
     const coop::RemotePlayer& puppet = coop::puppet_drive::Puppet(kVictim);
     ue_wrap::FVector body{}, head{};
@@ -279,7 +279,13 @@ void ViewerTick() {
         g_since = ::GetTickCount64();
         return;
     case View::Rising: {
-        if (g_standTicks != 0) return;
+        // The word is reliable and the poses are not, so the settle begins at the first pose that carries the living body: its
+        // health and its ragdoll bit come in one packet.
+        if (g_standTicks < 0) {
+            if (g_standing && read && life == PL::PuppetLife::Alive) g_standTicks = kStandTicks;
+            return;
+        }
+        if (--g_standTicks > 0) return;
         const bool gotHead = read && HeadOf(puppet, head);
         const bool shown = puppet.IsRagdollDisplayed();
         const float over = gotHead ? head.Z - body.Z : 0.f;
@@ -301,7 +307,7 @@ void ViewerBound() {
     if (g_view == View::Passed || ::GetTickCount64() - g_since <= kBoundMs) return;
     Invalid(g_view == View::AwaitDeath ? "slot 1 never died here"
             : g_view == View::Lying    ? "slot 1's body neither lay down nor woke"
-                                       : "slot 1 never said it stands");
+                                       : "slot 1 never said it stands, or was never read alive again");
 }
 
 // ---- HOST --------------------------------------------------------------------------------------
@@ -372,6 +378,7 @@ void Tick(coop::net::Session* session) {
 }
 
 void OnDisconnect() {
+    if (g_dieSaid && !g_ended) RV::Say(kTag, RV::Outcome::Invalid, "the last peer left before the verdict");
     g_started = g_ended = false;
     g_read = 0;
     g_since = 0;
@@ -380,6 +387,7 @@ void OnDisconnect() {
     g_viewers = g_answered = 0;
     g_view = View::AwaitDeath;
     g_stoodZ = 0.f;
+    g_standing = false;
     g_standTicks = -1;
 }
 
