@@ -129,6 +129,7 @@ struct Picker {
     bool hasPicture = false;                // the image shows the skin's picture, and not a dark tile
     NS::PictureList list;
     std::vector<std::string> names;         // the open list's rows, by skin name; empty for a row that is no skin
+    std::vector<std::wstring> labels;       // ... and each row's words, which the drill reads
     std::vector<bool> rowHasPicture;        // which of them show their picture
     // What the image was last given: the skin and its texture (none: the dark tile). Drawn again only when either
     // moves.
@@ -237,9 +238,11 @@ void OpenList(Picker& p) {
     std::vector<Option> offered;
     if (p.offer) p.offer(offered);
     p.names.clear();
+    p.labels.clear();
     std::vector<NS::PictureList::Row> rows;
     int selected = -1;
     const auto add = [&](NS::PictureList::Row row, const std::string& name) {
+        p.labels.push_back(row.label);
         rows.push_back(std::move(row));
         p.names.push_back(name);
     };
@@ -658,6 +661,19 @@ std::string SkinListName(const coop::config_registry::Row* skinRow, size_t i) {
 void* SkinListButton(const coop::config_registry::Row* skinRow, size_t i) {
     detail::profile::Picker* const p = PickerOf(skinRow);
     return p ? p->list.RowButton(static_cast<int>(SkinRow(*p, i))) : nullptr;
+}
+
+void SkinListReveal(const coop::config_registry::Row* skinRow, size_t i) {
+    detail::profile::Picker* const p = PickerOf(skinRow);
+    if (p) p->list.Reveal(static_cast<int>(SkinRow(*p, i)));
+}
+
+bool SkinListLine(const coop::config_registry::Row* skinRow, size_t line, std::wstring& label, std::string& name) {
+    const detail::profile::Picker* const p = PickerOf(skinRow);
+    if (!p || !p->list.IsOpen() || line >= p->labels.size() || line >= p->names.size()) return false;
+    label = p->labels[line];
+    name = p->names[line];
+    return true;
 }
 
 }  // namespace ui::mod_settings

@@ -70,15 +70,20 @@ void AnnounceIfChanged(const coop::net::SkinRecord& before) {
         coop::player_handshake::AnnounceLocalSkin(*s, g_record);
 }
 
+uint32_t g_saidOnlyYou = 0;  // how often TellOnlyYou has spoken in this process, which a drill reads
+
 // A skin file is this player's alone: said once a session, when somebody else is there to see the backup.
 void TellOnlyYou() {
     if (g_toldOnlyYou) return;
     g_toldOnlyYou = true;
+    ++g_saidOnlyYou;
     coop::hint_feed::Say(l10n::T("Only you see this skin. The others see your backup skin."),
                          coop::hint_feed::Kind::Notice);
 }
 
 }  // namespace
+
+uint32_t SaidOnlyYou() { return g_saidOnlyYou; }
 
 void SetInitialSkin(const std::string& pick, const std::string& backup) {
     // A MALFORMED ini value falls back to the STOCK BODY. The retired `kDefaultSkinName`

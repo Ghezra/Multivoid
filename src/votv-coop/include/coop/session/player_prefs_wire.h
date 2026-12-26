@@ -57,6 +57,11 @@ enum class SkinVerdict : uint8_t { Good, FalseLayout, FalseContent };
 // on behind a FalseContent record; `out` is then "nothing said".
 SkinVerdict JudgeSkinRecord(const uint8_t* p, size_t n, coop::net::SkinRecord* out, size_t* used);
 
+// How many received records this process's judge has refused, for a drill; the selftest sets it back after its own
+// refused cases. Any thread.
+uint32_t RefusedSkinRecords();
+void SetRefusedSkinRecords(uint32_t n);
+
 // The Join's prefs flags byte: no bit past kJoinPrefsBits. Reason: "unknown bits".
 const char* CheckJoinPrefsByte(uint8_t b, Mode mode = Mode::Exact);
 

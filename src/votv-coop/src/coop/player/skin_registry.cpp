@@ -2,6 +2,8 @@
 
 #include "coop/player/skin_registry.h"
 
+#include "coop/dev/own_skin_red.h"  // [dev] the drill's red arm of the record
+
 #include "ue_wrap/core/asset_registry.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
@@ -274,7 +276,7 @@ coop::net::SkinRecord RecordOf(const std::string& pick, const std::string& backu
     if (const uint8_t number = ShippedNumber(pick)) return {number, 0, {}};
     const uint8_t shipped = ShippedNumber(backup);
     const uint8_t number = shipped ? shipped : ShippedNumber(kNativeSkinName);
-    if (IsFileSkin(pick)) return {number, 0, {}};
+    if (IsFileSkin(pick) && !coop::dev::own_skin_red::Is(coop::dev::own_skin_red::Arm::Name)) return {number, 0, {}};
     return {number, 1, pick};
 }
 

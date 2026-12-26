@@ -59,6 +59,9 @@ public:
     // Once per game tick while open: a picked row's callback, a close asked by the catcher, Escape, a world change.
     void Tick();
 
+    // A Normal row scrolled into view, when the list scrolls.
+    void Reveal(int row);
+
     // The row's button, for a drill that posts a click; null when not open, out of range or not a Normal row.
     void* RowButton(int row) const;
 

@@ -182,6 +182,10 @@ bool        SkinListOpen(const coop::config_registry::Row* skinRow);            
 size_t      SkinListRows(const coop::config_registry::Row* skinRow);              // skins it lists, 0 when not open
 std::string SkinListName(const coop::config_registry::Row* skinRow, size_t i);    // the skin its i-th picks, or empty
 void*       SkinListButton(const coop::config_registry::Row* skinRow, size_t i);  // its button, or null
+void        SkinListReveal(const coop::config_registry::Row* skinRow, size_t i);  // its i-th skin scrolled into the list
+// Every row of the open list as it stands, a heading and a disabled row too: its words, and the skin it picks (empty for
+// those two). False past the last row or when the list is not open.
+bool        SkinListLine(const coop::config_registry::Row* skinRow, size_t line, std::wstring& label, std::string& name);
 
 // ---- the Binds screen's key rows, for the drill ----
 

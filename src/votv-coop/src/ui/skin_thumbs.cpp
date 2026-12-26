@@ -2,6 +2,7 @@
 
 #include "ui/skin_thumbs.h"
 
+#include "coop/dev/own_skin_red.h"  // [dev] the drill's red arm of the pass-over
 #include "coop/player/client_model.h"
 #include "coop/player/skin_preview.h"
 #include "coop/player/skin_registry.h"
@@ -104,6 +105,7 @@ bool FileHasBytes(const std::wstring& path) {
 
 // A skin file still being made: its picture waits, and the others are taken meanwhile.
 bool Making(const std::string& name) {
+    if (coop::dev::own_skin_red::Is(coop::dev::own_skin_red::Arm::Baker)) return false;  // [dev] nothing is passed over
     return coop::skins::IsFileSkin(name) && coop::client_model::CanWear(name) == coop::client_model::Wearable::Making;
 }
 

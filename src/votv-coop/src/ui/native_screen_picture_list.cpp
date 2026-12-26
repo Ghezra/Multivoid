@@ -313,6 +313,11 @@ void PictureList::Tick() {
     if (closeAsked_ || escape_.Take(pressId)) Close();
 }
 
+void PictureList::Reveal(int row) {
+    void* const btn = RowButton(row);
+    if (scroll_ && btn) U::ScrollWidgetIntoView(scroll_, btn);
+}
+
 void* PictureList::RowButton(int row) const {
     return open_ && row >= 0 && row < static_cast<int>(parts_.size()) ? parts_[static_cast<size_t>(row)].btn : nullptr;
 }

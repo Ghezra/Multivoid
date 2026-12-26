@@ -194,6 +194,7 @@ bool RunSelftest() {
             {"judge: a false layout", Record(0, 1, 3, 3), SkinVerdict::FalseLayout, 0, {}},
             {"judge: nothing", {}, SkinVerdict::FalseLayout, 0, {}},
         };
+        const uint32_t refused = RefusedSkinRecords();  // these cases are no records received: taken back below
         for (const JudgeCase& c : judged) {
             coop::net::SkinRecord record{9, 0, ""};
             size_t used = 99;
@@ -201,6 +202,7 @@ bool RunSelftest() {
             if (got == c.want && used == c.used && record == c.record) ++pass;
             else if (!firstFail) firstFail = c.what;
         }
+        SetRefusedSkinRecords(refused);
         // The writer and the reader, there and back: every shipped number, a pak with the longest value, and tag 0 with
         // a value of its own, which is not written.
         int there = 0;

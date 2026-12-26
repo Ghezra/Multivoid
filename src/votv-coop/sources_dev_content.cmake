@@ -52,4 +52,8 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/backup_skin_drill_judge.cpp
     src/coop/dev/skin_load_drill.cpp
     src/coop/dev/skin_load_drill_steps.cpp
+    src/coop/dev/own_skin_red.cpp
+    src/coop/dev/own_skin_drill.cpp
+    src/coop/dev/own_skin_drill_peers.cpp
+    src/coop/dev/own_skin_drill_lists.cpp
 )

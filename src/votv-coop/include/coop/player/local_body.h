@@ -12,6 +12,7 @@
 
 #include "coop/net/skin_record.h"
 
+#include <cstdint>
 #include <string>
 
 namespace coop::net { class Session; }
@@ -33,6 +34,9 @@ std::string LocalSkinNameCopy();
 
 // Render-thread-safe copy of the backup: the shipped skin shown where the pick cannot be worn.
 std::string LocalBackupSkinCopy();
+
+// How often "Only you see this skin" has been said in this process, for a drill. Game thread.
+uint32_t SaidOnlyYou();
 
 // A session ended: what was said once a session may be said again. Game thread.
 void OnSessionEnd();

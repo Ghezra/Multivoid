@@ -3,6 +3,7 @@
 #include "coop/skin_file/skin_maker.h"
 
 #include "coop/atomic_file/atomic_file.h"
+#include "coop/dev/own_skin_red.h"  // [dev] the drill's red arm of the pak, and the skin it holds as being made
 #include "coop/player/local_body.h"
 #include "coop/player/skin_preview.h"
 #include "coop/player/skin_registry.h"
@@ -230,7 +231,8 @@ void Load() {
     const auto t2 = clock::now();
     if (mounted && !PM::Unmount(pak)) UE_LOGW("skin_maker: the pak of %s did not unmount", g_job->name.c_str());
     std::error_code ec;
-    if (!fs::remove(w.pak, ec)) UE_LOGW("skin_maker: the pak of %s could not be removed", g_job->name.c_str());
+    if (!coop::dev::own_skin_red::Is(coop::dev::own_skin_red::Arm::Pak) && !fs::remove(w.pak, ec))
+        UE_LOGW("skin_maker: the pak of %s could not be removed", g_job->name.c_str());
     const double unmountMs = Ms(t2);
     const auto t3 = clock::now();
     void* const tex = made.mesh.Get() ? ue_wrap::umg::CreateTextureFromImageBytes(w.picture.data(), w.picture.size())
@@ -345,7 +347,10 @@ FS::Answer Ask(const std::string& name) {
     if (g_failed.count(name)) return {FS::Wearable::No};
     const bool walking = library::Walking();  // read first: a walk that ends before the find has published its files
     library::State state{};
-    if (!library::Find(name, state)) return {walking ? FS::Wearable::Making : FS::Wearable::No};  // may yet be found
+    fs::path file;
+    if (!library::Find(name, state, &file))
+        return {walking ? FS::Wearable::Making : FS::Wearable::No};  // may yet be found
+    if (coop::dev::own_skin_red::Holds(file)) return {FS::Wearable::Making};  // [dev] the drill's held skin
     if (state == library::State::Refused) return {FS::Wearable::No};
     if (state == library::State::Ready) Queue(name);
     return {FS::Wearable::Making};

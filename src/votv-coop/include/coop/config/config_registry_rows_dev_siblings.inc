@@ -268,3 +268,5 @@
 #include "coop/config/config_registry_rows_dev_state_events.inc"
 // What custom skins cost: its drill and red, their own file, one concept.
 #include "coop/config/config_registry_rows_dev_skin_load.inc"
+// A player's own skin files: the drill and its reds, their own file, one concept.
+#include "coop/config/config_registry_rows_dev_own_skin.inc"
