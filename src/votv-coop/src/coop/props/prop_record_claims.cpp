@@ -147,17 +147,18 @@ std::vector<SR::RecordField> EveryPeerFieldsFor(void* actor) {
     return ResolveFor(R::ClassOf(actor)).everyPeer;
 }
 
-AcceptFn ClientRecordAcceptFor(void* actor) {
-    if (!actor || g_claims.empty()) return nullptr;
-    return ResolveFor(R::ClassOf(actor)).accept;
-}
-
-void NoteClientRecordRefused(void* actor, uint8_t slot) {
+Judged JudgeClientRecord(void* actor, uint8_t slot, const SR::SaveRecord& rec) {
+    if (!actor || g_claims.empty()) return Judged::Take;
+    const AcceptFn accept = ResolveFor(R::ClassOf(actor)).accept;
+    if (!accept) return Judged::Take;
+    const Judged judged = accept(actor, slot, rec);
+    if (judged != Judged::Refuse) return judged;
     const std::wstring cls = R::ClassNameOf(actor);
     ++g_clientRecordRefused[cls];
-    if (g_clientRecordSaid.size() >= kMaxKeptSaid || !g_clientRecordSaid.insert(cls).second) return;
-    UE_LOGW("prop_save_data: HOST refused slot %u's client-authored record of %ls at its claimed fields -- the actor keeps its own "
-            "value there and the lane's own state delivers it (said once per class, the first slot)", static_cast<unsigned>(slot), cls.c_str());
+    if (g_clientRecordSaid.size() < kMaxKeptSaid && g_clientRecordSaid.insert(cls).second)
+        UE_LOGW("prop_save_data: HOST refused slot %u's client-authored record of %ls at its claimed fields -- the actor keeps its own "
+                "value there and the lane's own state delivers it (said once per class, the first slot)", static_cast<unsigned>(slot), cls.c_str());
+    return judged;
 }
 
 void NoteKept(void* actor, uint8_t slot, uint32_t replaced) {

@@ -71,6 +71,9 @@ CFG_INT(picture_drill_life, "picture_drill_life", "dev", 1, 1, 2, "VOTVCOOP_PICT
 CFG_FLAG(picture_claim_off, "picture_claim_off", "dev", false, "VOTVCOOP_PICTURE_CLAIM_OFF",
     "Developer red arm of the picture drill's record arm (the HOST): never set. The lane does not claim the pieces' record field, "
     "so a client's record writes the host's frame's name and the drill must say FAIL.")
+CFG_FLAG(mv_name_record_off, "mv_name_record_off", "dev", false, "VOTVCOOP_MV_NAME_RECORD_OFF",
+    "Developer red arm of a guest's picture on an item (the HOST): never set. The host refuses a client's record that names a picture "
+    "of the host's by the client's `mv_` name, as it refuses a name it never announced, so the host's copy keeps the class default.")
 CFG_FLAG(picture_drill_no_deny, "picture_drill_no_deny", "dev", false, "VOTVCOOP_PICTURE_DRILL_NO_DENY",
     "Developer red arm of the picture drill's deny arm (the HOST): never set. The host decides to deny a Want for a picture it no "
     "longer keeps and sends no denial, so the client's ask stays outstanding and the drill must say FAIL.")

@@ -521,15 +521,12 @@ void TickMirrors() {
         if (!host && !SR::ClassesReady(h.rec, SR::ClassLoad::Budgeted)) continue;
         const SR::ClassLoad load = host ? SR::ClassLoad::LookupOnly : SR::ClassLoad::Immediate;
         // The host writes a client's record into its mirror, so the fields a lane claims of the class (a picture's name) stay
-        // the mirror's own when the class's judge refuses the record's value: the host's paint watch then never follows a file
-        // the host did not announce (the same judge as the awaited birth, prop_save_data::TryApply).
+        // the mirror's own when the class's judge does not take the record's value: the host's paint watch then never follows a
+        // file the host did not announce (the same judge as the awaited birth, prop_save_data::TryApply).
         SR::RecordKeep keep;
         if (host) {
-            const coop::prop_record_claims::AcceptFn accept = coop::prop_record_claims::ClientRecordAcceptFor(mirror);
-            if (accept && !accept(mirror, s, h.rec)) {
-                keep.fields = coop::prop_record_claims::OwnedFieldsFor(mirror);
-                coop::prop_record_claims::NoteClientRecordRefused(mirror, s);
-            }
+            namespace PC = coop::prop_record_claims;
+            if (PC::JudgeClientRecord(mirror, s, h.rec) != PC::Judged::Take) keep.fields = PC::OwnedFieldsFor(mirror);
         }
         const bool ok = SR::ApplyRecord(mirror, h.rec, load, keep.fields.empty() ? nullptr : &keep);
         // A prop's loadData runs its init, which turns its physics back on: the mirror is detached, falls out of the hand

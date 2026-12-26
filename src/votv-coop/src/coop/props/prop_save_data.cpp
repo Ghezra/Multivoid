@@ -268,7 +268,7 @@ bool AllowIntent(uint8_t senderSlot, bool* firstRefusal = nullptr) {
 // claimed class would write the field that lane arbitrates with a compare-and-swap.
 // `intentSlot` is the client slot whose record intent this is, -1 for the host's own record. On the HOST a client's
 // intent keeps the host's own values at the fields a lane owns of the class (prop_record_claims). The record the host
-// awaits from that very slot (ExpectRecordFor) is exempt unless the class's claim judges it and refuses: it births a NEW
+// awaits from that very slot (ExpectRecordFor) is exempt unless the class's claim judges it and does not take it: it births a NEW
 // prop from what the dropper held. MTA drops a client's change to a protected key whole and sends nothing back
 // (CGame.cpp:2745-2752); this splices the owned fields out of a record that also carries fields the client may set. The
 // re-publish puts the author's copy right at a HostOnly field only: an EveryPeer field is the author's own to keep, and its
@@ -294,10 +294,9 @@ bool TryApply(void* actor, const std::wstring& key, const SR::SaveRecord& rec, i
         keep.fields = coop::prop_record_claims::OwnedFieldsFor(actor);   // empty for almost every class: asked first
         if (!keep.fields.empty() && !s_maskDrop && coop::prop_record_awaits::AwaitsRecordFrom(key, static_cast<uint8_t>(intentSlot))) {
             // The awaited record births a new prop from what the dropper held, so it is exempt from the keep, unless the class's
-            // lane judges the record (prop_record_claims AcceptFn) and refuses it: then its fields stay in the keep.
-            const coop::prop_record_claims::AcceptFn accept = coop::prop_record_claims::ClientRecordAcceptFor(actor);
-            if (!accept || accept(actor, static_cast<uint8_t>(intentSlot), rec)) keep.fields.clear();
-            else coop::prop_record_claims::NoteClientRecordRefused(actor, static_cast<uint8_t>(intentSlot));
+            // lane judges the record (prop_record_claims AcceptFn) and does not take it: then its fields stay in the keep.
+            if (coop::prop_record_claims::JudgeClientRecord(actor, static_cast<uint8_t>(intentSlot), rec) ==
+                coop::prop_record_claims::Judged::Take) keep.fields.clear();
         }
     } else if (!host && !s_clientKeepOff) {
         // MTA's client applies the server's element data unconditionally (CElementRPCs.cpp:84-100) and never sends a key it does not

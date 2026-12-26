@@ -188,6 +188,11 @@ bool WriteTexture(void* obj, void* texture) {
     return Call(mat, f);
 }
 
+bool MaterialPending(void* obj) {
+    static R::InstanceOffset s_dynmat(L"dynmat");
+    return obj && s_dynmat.Of(obj) >= 0 && !DynMatOf(obj);
+}
+
 bool ReadTexture(void* obj, void*& texture) {
     texture = nullptr;
     Piece piece = Piece::Poster;

@@ -198,6 +198,7 @@ bool HasFrame(void* obj) {
 // POST of a hidden paint: the class's default texture over whatever the body set. A default that cannot be read, or a write that
 // does not take, writes a null texture instead (fail closed), and the class says so once.
 void WriteDefault(void* obj, PP::Piece piece) {
+    if (PP::MaterialPending(obj)) return;  // nothing shows a picture yet, and the material it gets starts at the default
     Default& d = g_default[R::ClassOf(obj)];
     if (d.have && d.texture.Raw() && !d.texture.Get()) {   // the texture it held is gone: read it again
         d.have = false;

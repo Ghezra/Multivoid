@@ -166,8 +166,11 @@ by the paint gate) and holds a name whose copy is not bound yet until it is; the
 (`prop_act_state::ForEachHeld`). A joiner takes each name in the join snapshot after its copies exist, a copy the host births with a
 name takes it at the engine's birth drain. The pieces' `filename` is declared on every peer (`coop/props/prop_record_claims`,
 every-peer scope): no record writes it but its owner, and the record the host awaits from a client (a dropped piece) is kept to a
-name the host announced for that piece's list. The shape is MTA's: the server judges a client's change to a synced element and sends
-the authoritative value back when it refuses, and element data reaches a joiner with the entity.
+name the host announced for that piece's list. A guest lists a host picture it holds under its own `mv_<16 hex>` name, and its
+record carries that name: the host reads it back to its own row of that id in the piece's list, writes and paints that name on the
+piece, and the record lands with the field kept; the same answer holds for the guest's hand mirror (red `mv_name_record_off`). The
+shape is MTA's: the server judges a client's change to a synced element and sends the authoritative value back when it refuses, and
+element data reaches a joiner with the entity.
 
 ### The bytes [?]
 

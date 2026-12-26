@@ -59,6 +59,10 @@ bool Paint(void* obj, Piece piece);
 // material yet or the engine call did not run.
 bool WriteTexture(void* obj, void* texture);
 
+// The piece has no dynamic material yet: its class has the field and it is empty, so no picture can show on it, and the
+// material it is given later starts at the default texture. False for a class without the field. Game thread.
+bool MaterialPending(void* obj);
+
 // The texture parameter "tex" of the piece's dynamic material as it reads now, null when none is set. False when the piece has no
 // material yet or the engine call did not run. Game thread.
 bool ReadTexture(void* obj, void*& texture);
