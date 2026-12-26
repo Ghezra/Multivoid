@@ -131,6 +131,9 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/garbage_gun_sync.cpp
     src/coop/props/open_container_sync.cpp
     src/coop/building/building_ask.cpp
+    src/coop/building/building_fix_act.cpp
+    src/coop/props/vacuum_pull.cpp
+    src/coop/interactables/camera_arrival.cpp
     src/coop/creatures/kerfur_hold_sync.cpp
     src/coop/world/halloween_sync.cpp
     src/coop/world/prank_sync.cpp

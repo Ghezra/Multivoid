@@ -36,6 +36,7 @@
 #include "coop/interactables/car_charger_sync.h"
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
 #include "coop/player/chair_seat.h"      // a player sitting on a chair
+#include "coop/props/vacuum_pull.h"
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host
 #include "coop/props/coast_grab.h"
@@ -159,6 +160,7 @@ void Install(coop::net::Session& session) {
     coop::wall_preview_sync::Install(&session);  // a wall builder's preview: its holder sends it, each mirror shows it
     coop::atv_passenger::Install(&session);  // this player in an ATV's passenger spot
     coop::building_ask::Install(&session);  // a client's building acts, asked of the host
+    coop::vacuum_pull::Install();  // a guest's vacuum moves the resting copies it pulls
     coop::camera_arrival::Install(&session);  // a camera named here takes what the host said of it before
     coop::camera_watch_sync::Install(&session);  // a camera's green light: any player watches it
     coop::camera_aim_sync::Install(&session);  // a camera points where its turner pointed it

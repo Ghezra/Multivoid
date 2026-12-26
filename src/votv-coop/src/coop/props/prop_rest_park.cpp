@@ -64,7 +64,7 @@ uint64_t g_nextGuard = 0;   // when the guard's order is rebuilt
 size_t g_cursor = 0;
 std::vector<void*> g_order;          // the guard's round-robin order of parked copies
 std::unordered_set<void*> g_yielded; // the copies given to this player's look: the look pass walks these alone
-unsigned g_yields = 0, g_reparks = 0, g_stackFreed = 0, g_touchFreed = 0;
+unsigned g_yields = 0, g_reparks = 0, g_stackFreed = 0, g_touchFreed = 0, g_pullFreed = 0;
 ue_wrap::FVector g_bodyAt{};   // this player's body on the last tick
 // The prop this player last held, and where it was on the last tick: one that still moves after the let-go knocks copies too.
 void* g_lastMover = nullptr;
@@ -367,6 +367,31 @@ void FreeStackOn(void* actor) {
         }
         frontier.swap(next);
     }
+}
+
+void FreePulled(const FVector& at, float radius, const FVector* aim, float aimCm) {
+    if (!On()) return;
+    std::vector<void*> freed;
+    for (auto it = g_parked.begin(); it != g_parked.end();) {
+        Entry& e = it->second;
+        const FVector d{e.loc.X - at.X, e.loc.Y - at.Y, e.loc.Z - at.Z};
+        const float d2 = d.X * d.X + d.Y * d.Y + d.Z * d.Z;
+        const float along = aim ? d.X * aim->X + d.Y * aim->Y + d.Z * aim->Z : 0.f;
+        void* const actor = e.ref.Get();
+        if (e.yielded || d2 > radius * radius || (aim && (along <= 0.f || d2 - along * along > aimCm * aimCm)) || !actor ||
+            actor != it->first || StaysOff(actor)) {
+            ++it;
+            continue;
+        }
+        GiveBody(actor);
+        it = g_parked.erase(it);
+        coop::prop_rest_sync::NoteLocalMove(actor);   // held again at the host's rest once it is still
+        freed.push_back(actor);
+        if (++g_pullFreed <= 3 || (g_pullFreed % 50) == 0)
+            UE_LOGI("prop_rest_park: a parked '%ls' in a vacuum's pull -- given its physics (#%u)", R::ClassNameOf(actor).c_str(),
+                    g_pullFreed);
+    }
+    for (void* a : freed) FreeStackOn(a);
 }
 
 void Tick(coop::net::Session& session) {

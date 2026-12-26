@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include "ue_wrap/core/types.h"
+
 namespace coop::net {
 class Session;
 }
@@ -47,6 +49,10 @@ void FreeStackOn(void* actor);
 // every parked copy that prop comes within a few cm of gets its physics (and what rests on or in that copy), so a carried or
 // dropped prop knocks into copies as it would into the host's; and so does this player's own body as it walks, but for what
 // it stands on, so its push is the game's and body_push's claim streams it. Called from Tick.
+
+// CLIENT: a vacuum's pull reaches these now (coop/props/vacuum_pull): every parked copy within `radius` of `at`, and with `aim`
+// only those ahead of it within `aimCm` of its line, is given its physics, and what rests on or in each.
+void FreePulled(const ue_wrap::FVector& at, float radius, const ue_wrap::FVector* aim, float aimCm);
 
 // A drive or a hand now moves `actor`: it is no longer parked at rest here.
 void Forget(void* actor);

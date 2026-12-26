@@ -1198,6 +1198,8 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_treasurechest_c", L"bndevt__prop_treasurechest_sphere_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", L"prop_treasurechest_c.bndevt__prop_treasurechest_sphere_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0x649026d5ed312459ull},
     {L"prop_treasurechest_c", L"op__finishedfunc", L"prop_treasurechest_c.op__finishedfunc", 0x6a2d5d90ab51fa2dull, 0x3a1d5a14496a82e4ull},
     {L"prop_uncalibrator_c", L"playerhanduse_lmb", L"prop_uncalibrator_c.playerhanduse_lmb", 0x5de5f12d89a97b5eull, 0xab406ed8495a737eull},
+    {L"prop_vacuum_c", L"receivetick", L"prop_vacuum_c.receivetick", 0x6082ffdfa2cda429ull, 0xe9366f3f4050b4e8ull},
+    {L"prop_vacuum2_c", L"suck", L"prop_vacuum2_c.suck", 0x43e91a1425fdfc85ull, 0x1a1c00bebc501501ull},
     {L"prop_vacuum2_c", L"gather", L"prop_vacuum2_c.gather", 0x6a2d5d90ab51fa2dull, 0xdddfd79655f10503ull},
     {L"prop_wallbuilder_c", L"addwall", L"prop_wallbuilder_c.addwall", 0x6a2d5d90ab51fa2dull, 0x50a4fa06060201ebull},
     {L"prop_wallbuilder_c", L"playerhanduse_lmb", L"prop_wallbuilder_c.playerhanduse_lmb", 0x5de5f12d89a97b5eull, 0x5c1420e9306f1a7dull},

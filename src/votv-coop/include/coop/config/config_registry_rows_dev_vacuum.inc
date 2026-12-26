@@ -13,3 +13,6 @@ CFG_ENUM(vacuum_drill, "vacuum_drill", "dev", "off", "off|run|alone", "VOTVCOOP_
     "guest's take of what the first one pulls is refused, the first takes it, and what a leaver pulled is left for another. "
     "alone is a host with no guest vacuuming a thing in. The host says 'rig: VERDICT vacuum PASS|FAIL|INVALID'. Reds (the "
     "host): prop_act_parked_off, prop_act_any_row. Lines tagged [VACUUM-DRILL].")
+CFG_FLAG(vacuum_pull_off, "vacuum_pull_off", "dev", false, "VOTVCOOP_VACUUM_PULL_OFF",
+    "Developer red arm of the vacuum drill (the CLIENT): never set. A guest's vacuum does not free the resting copies it pulls "
+    "(coop/props/vacuum_pull), so nothing it aims at moves and the drill never sees one pulled.")
