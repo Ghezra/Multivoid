@@ -10,6 +10,7 @@
 
 #include "coop/dev/director/director.h"
 #include "coop/dev/frame_gaps.h"
+#include "coop/dev/set_clock.h"
 #include "coop/net/session.h"
 #include "coop/player/client_model.h"
 #include "coop/player/local_body.h"
@@ -61,6 +62,7 @@ constexpr int kRows = 3, kCols = 5;
 constexpr float kRowFirstCm = 500.f, kRowStepCm = 200.f, kColStepCm = 150.f, kLandedCm = 100.f;
 constexpr float kLookCm[3] = {200.f, 1000.f, 3000.f};
 constexpr float kLookSideCm = 60.f;
+constexpr float kNoon = 0.5f;                   // the look arm's time of day: a picture at 30 m needs daylight
 constexpr float kFloorNormalZ = 0.7f;           // a hit steeper than this is no floor to stand on
 constexpr const char* kScientists[4] = {"sci_v1sc", "walter_v1sc", "rvi_scientist_v1sc", "luther_v1sc"};
 
@@ -395,6 +397,24 @@ void ReadAndMake() {
     SkinsBegin(files, skeleton);
 }
 
+// The player put on the landscape by the game's own teleport, then the step `then` once the body stands there.
+void LandTick(void* local, Step then) {
+    if (!g_landTried) {
+        g_landTried = true;
+        if (!FW::LandOnLandscape(local, &g_landAt, "skin_load_drill")) {
+            Invalid("no stand on the landscape was found");
+            return;
+        }
+    }
+    FVector at{};
+    if (!E::TryGetActorLocation(local, at) || std::hypot(at.X - g_landAt.X, at.Y - g_landAt.Y) >= kLandedCm) return;
+    g_stand = at;
+    g_half = E::GetActorCharacterHalfHeight(local);
+    Fact("placed on the landscape at (%.0f,%.0f,%.0f)", static_cast<double>(at.X), static_cast<double>(at.Y),
+         static_cast<double>(at.Z));
+    Next(then);
+}
+
 void CostTick() {
     void* const local = Local();
     if (!local) {
@@ -402,23 +422,7 @@ void CostTick() {
         return;
     }
     switch (g_step) {
-    case Step::Land: {
-        if (!g_landTried) {
-            g_landTried = true;
-            if (!FW::LandOnLandscape(local, &g_landAt, "skin_load_drill")) {
-                Invalid("no stand on the landscape was found");
-                return;
-            }
-        }
-        FVector at{};
-        if (!E::TryGetActorLocation(local, at) || std::hypot(at.X - g_landAt.X, at.Y - g_landAt.Y) >= kLandedCm) return;
-        g_stand = at;
-        g_half = E::GetActorCharacterHalfHeight(local);
-        Fact("placed on the landscape at (%.0f,%.0f,%.0f)", static_cast<double>(at.X), static_cast<double>(at.Y),
-             static_cast<double>(at.Z));
-        Next(Step::View);
-        return;
-    }
+    case Step::Land: LandTick(local, Step::View); return;
     case Step::View: {
         if (++g_ticks < kSettleTicks) return;   // the camera follows the landed body
         std::vector<std::pair<float, float>> places;
@@ -610,7 +614,7 @@ void CostTick() {
 // The look arm's pair: the scientist left of the custom skin, at the spots of distance g_look.
 bool PlacePair(void* local) {
     for (int side = 0; side < 2; ++side) {
-        const FVector at = g_spots[static_cast<size_t>(g_look * 2 + side)];
+        const FVector at = g_spots[static_cast<size_t>(side)];
         void* body = g_bodies[side].Get();
         if (body) {
             E::SetActorLocationAndRotation(body, at, ue_wrap::FRotator{0.f, g_yaw + 180.f, 0.f});
@@ -644,24 +648,20 @@ void LookTick() {
         return;
     }
     switch (g_step) {
-    case Step::LookView: {
-        g_stand = {};
-        if (!E::TryGetActorLocation(local, g_stand)) return;
-        g_half = E::GetActorCharacterHalfHeight(local);
-        std::vector<std::pair<float, float>> places;
-        for (const float d : kLookCm) {
-            places.push_back({d, -kLookSideCm});
-            places.push_back({d, kLookSideCm});
+    case Step::Land: LandTick(local, Step::LookView); return;
+    case Step::LookView:
+        if (g_look == 0 && g_ticks == 0 && !coop::dev::set_clock::ApplyTimeFraction(kNoon)) {
+            Invalid("the clock was not set to noon");
+            return;
         }
-        if (!PickView(local, places)) return;
-        Clock();
-        g_look = 0;
+        if (++g_ticks < kSettleTicks) return;   // the camera follows the landed body
+        if (!PickView(local, {{kLookCm[g_look], -kLookSideCm}, {kLookCm[g_look], kLookSideCm}})) return;
+        if (!g_clockOn) Clock();
         Next(Step::LookPlace);
         return;
-    }
     case Step::LookPlace: {
         if (!PlacePair(local)) return;
-        const FVector l = g_spots[static_cast<size_t>(g_look * 2)], r = g_spots[static_cast<size_t>(g_look * 2 + 1)];
+        const FVector l = g_spots[0], r = g_spots[1];
         const FVector middle{(l.X + r.X) * 0.5f, (l.Y + r.Y) * 0.5f, (l.Z + r.Z) * 0.5f};
         E::SetControlRotation(ctrl, coop::director::LookAt(E::GetCameraLocation(), middle));
         Frames(FW::kWarmFrames);
@@ -694,7 +694,7 @@ void LookTick() {
     case Step::LookNext:
         if (!FramesPassed()) return;
         if (++g_look < static_cast<int>(std::size(kLookCm))) {
-            Next(Step::LookPlace);
+            Next(Step::LookView);
             return;
         }
         Pass("look: three shots, a scientist left and %s right, at 2, 10 and 30 m", SkinFile(0));
@@ -736,7 +736,7 @@ void StepsTick(coop::net::Session& session) {
         return;
     case Step::Make:
         if (SkinsTick() != Making::Done) return;
-        Next(ArmOf() == Arm::Cost ? Step::Land : Step::LookView);
+        Next(Step::Land);
         return;
     default:
         if (ArmOf() == Arm::Cost) CostTick();
