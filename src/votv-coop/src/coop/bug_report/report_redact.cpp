@@ -1,8 +1,7 @@
 // coop/bug_report/report_redact.cpp -- see coop/bug_report/report_core.h. Apply scans a line left to right; at each position
 // the first rule that matches wins, and every other byte is copied:
-//   1. the marks (ue_wrap::log::Addr, Name, Text) -> addr#N(<class>), name#N (name#self for the
-//      reporter's own), text#N, N in order of first appearance; a mark with no close on the line
-//      -> addr#?(open) (name#?(open), text#?(open)) and the rest of the line dropped
+//   1. the marks (ue_wrap::log::Addr, Name, Text) -> addr#N(<class>), name#N (name#self for the reporter's own),
+//      text#N, N in order of first appearance; an unclosed mark -> addr#?(open) and so on, the rest of the line dropped
 //   2. GNS's own render of an IP identity, `ip:` + the address, which no site can mark
 //   3. this machine's folders, the longest form that matches: local app data -> %LOCALAPPDATA%,
 //      the profile -> %USERPROFILE%, the game's -> %GAME%, each only at a name's end; then any other
@@ -11,6 +10,7 @@
 //   5. a lowercase hex run of 32 (a player id), of 8 followed by `...` (a ShortId), or of 8 that
 //      is the first 8 of an id the bundle holds -> player#N, keyed by the first 8
 //   6. a join code, a backstop (nothing logs one): `ABCD-2345` anywhere, or the value of a code / codeTag key -> code#
+//   7. a skin file: `file-` and 40 hex, its name, or 64 lowercase hex, its id -> skin#N, keyed by the first 40
 // The reporter's own id and key print as player#self and key#self. The address token is
 // addr#N(<class>), N counting distinct host parts (coop::net::endpoint_log::HostPart).
 
@@ -43,6 +43,18 @@ bool IsAsciiLetter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 
 char Lower(char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; }
 bool IsUpperOrDigit(char c) { return IsDigit(c) || (c >= 'A' && c <= 'Z'); }
 bool IsAlnum(char c) { return IsDigit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+// The hex digits of a skin file's name behind `file-` at `at`: 40 of them, in any case; kNone when it is no such name.
+size_t SkinFileHexAt(std::string_view l, size_t at) {
+    constexpr std::string_view kPrefix = "file-";
+    if (l.size() - at < kPrefix.size() + 40 || (at > 0 && IsWordChar(l[at - 1]))) return kNone;
+    for (size_t k = 0; k < kPrefix.size(); ++k)
+        if (Lower(l[at + k]) != kPrefix[k]) return kNone;
+    const size_t begin = at + kPrefix.size();
+    size_t e = begin;
+    while (e < l.size() && IsHex(l[e])) ++e;
+    return e - begin == 40 ? begin : kNone;
+}
 
 // The dashed form of a join code at `at`: `ABCD-2345`, on word edges, 9 bytes.
 bool DashedCodeAt(std::string_view l, size_t at) {
@@ -344,6 +356,13 @@ std::string Redactor::TextToken(std::string_view value) {
     return "text#" + std::to_string(it->second);
 }
 
+std::string Redactor::SkinToken(std::string_view hex40) {
+    std::string key(hex40);
+    for (char& c : key) c = Lower(c);
+    const auto it = skins_.emplace(std::move(key), static_cast<int>(skins_.size()) + 1).first;
+    return "skin#" + std::to_string(it->second);
+}
+
 std::string Redactor::UserToken(std::string_view segment) {
     std::string key(segment);
     for (char& c : key) c = Lower(c);
@@ -451,6 +470,15 @@ std::string Redactor::Apply(std::string_view line) {
                 continue;
             }
         }
+        if (Lower(c) == 'f') {
+            const size_t hexBegin = SkinFileHexAt(line, i);
+            if (hexBegin != kNone) {
+                out += SkinToken(line.substr(hexBegin, 40));
+                ++counts_.skins;
+                i = hexBegin + 40;
+                continue;
+            }
+        }
         if (c == 'c') {
             const size_t valueBegin = CodeValueBegin(line, i);
             if (valueBegin != kNone) {
@@ -479,6 +507,12 @@ std::string Redactor::Apply(std::string_view line) {
                 ++e;
             }
             const size_t len = e - i;
+            if (lower && len == 64) {
+                out += SkinToken(line.substr(i, 40));
+                ++counts_.skins;
+                i = e;
+                continue;
+            }
             if (lower && (len == 32 || len == 8)) {
                 const std::string_view first8 = line.substr(i, 8);
                 const bool shortId = len == 8 && line.substr(e, 3) == "...";

@@ -38,6 +38,11 @@ constexpr const char* kStarterSkins[] = {
     "walter_v1sc", "sci_v1sc", "rvi_scientist_v1sc", "luther_v1sc",
 };
 
+// The form of a skin file's name: this, then this many hex digits of the file's id.
+constexpr const char kFilePrefix[] = "file-";
+constexpr size_t kFilePrefixLen = sizeof(kFilePrefix) - 1;
+constexpr size_t kFileHexLen = 40;
+
 // The shipped skins, by number. APPEND ONLY: a number never moves and is never reused.
 
 // The built-in ones are the game's own anthro-kerfur bodies, loaded by asset path. No pak, and materials
@@ -189,6 +194,8 @@ bool ReadPakSkins(std::vector<SkinEntry>& out) {
             why = "its package name is not a skin name ([A-Za-z0-9_-], up to 48 characters)";
         else if (SameName(name, kNativeSkinName) || BuiltinSkinPath(name))
             why = "it carries the name of one of the game's own skins";
+        else if (IsFileSkin(name))
+            why = "its name is the form of a player's own skin file";
         else if (m.count > 1)
             why = "its package holds more than one skeletal mesh";
         else if (std::none_of(textures.begin(), textures.end(), [&](const std::wstring& t) {
@@ -235,6 +242,26 @@ const char* ShippedName(uint8_t number) {
     return nullptr;
 }
 
+bool IsFileSkin(const std::string& name) {
+    if (name.size() != kFilePrefixLen + kFileHexLen || ::_strnicmp(name.c_str(), kFilePrefix, kFilePrefixLen) != 0)
+        return false;
+    for (size_t i = kFilePrefixLen; i < name.size(); ++i) {
+        const char c = name[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+    }
+    return true;
+}
+
+std::string FileSkinName(std::span<const uint8_t> id) {
+    static const char kDigits[] = "0123456789abcdef";
+    std::string out = kFilePrefix;
+    for (size_t i = 0; i < kFileHexLen / 2 && i < id.size(); ++i) {
+        out.push_back(kDigits[id[i] >> 4]);
+        out.push_back(kDigits[id[i] & 0xF]);
+    }
+    return out;
+}
+
 bool OthersMayLack(const std::string& pick) { return !pick.empty() && ShippedNumber(pick) == 0; }
 
 const char* BackupName(uint8_t number) {
@@ -245,8 +272,10 @@ const char* BackupName(uint8_t number) {
 coop::net::SkinRecord RecordOf(const std::string& pick, const std::string& backup) {
     if (pick.empty()) return {};
     if (const uint8_t number = ShippedNumber(pick)) return {number, 0, {}};
-    const uint8_t number = ShippedNumber(backup);
-    return {number ? number : ShippedNumber(kNativeSkinName), 1, pick};
+    const uint8_t shipped = ShippedNumber(backup);
+    const uint8_t number = shipped ? shipped : ShippedNumber(kNativeSkinName);
+    if (IsFileSkin(pick)) return {number, 0, {}};
+    return {number, 1, pick};
 }
 
 std::string BackupFrom(const std::string& stored, const std::string& pick) {

@@ -46,9 +46,11 @@ SkinVerdict JudgeSkinRecord(const uint8_t* p, size_t n, coop::net::SkinRecord* o
     *used = coop::net::ReadSkinRecord(p, n, &record);
     *out = {};
     if (*used == 0) return SkinVerdict::FalseLayout;
-    // A pak skin's name becomes a LoadObject package path component, and a shipped skin is sent by its number.
+    // A pak skin's name becomes a LoadObject package path component, a shipped skin is sent by its number, and a
+    // player's own skin file is never sent.
     const bool pak = record.tag == 1;
-    if (pak && (!coop::skins::IsValidSkinName(record.value) || coop::skins::ShippedNumber(record.value) != 0))
+    if (pak && (!coop::skins::IsValidSkinName(record.value) || coop::skins::ShippedNumber(record.value) != 0 ||
+                coop::skins::IsFileSkin(record.value)))
         return SkinVerdict::FalseContent;
     *out = std::move(record);
     return SkinVerdict::Good;

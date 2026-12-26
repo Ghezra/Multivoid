@@ -187,6 +187,10 @@ bool RunSelftest() {
             {"judge: a path", Named(2, "../x"), SkinVerdict::FalseContent, 7, {}},
             {"judge: a shipped name as a pak's", Named(2, "walter_v1sc"), SkinVerdict::FalseContent, 14, {}},
             {"judge: the stock body's name as a pak's", Named(2, "dr_kel"), SkinVerdict::FalseContent, 9, {}},
+            {"judge: a skin file's name as a pak's", Named(2, "file-0123456789abcdef0123456789abcdef01234567"),
+             SkinVerdict::FalseContent, 48, {}},
+            {"judge: a skin file's name in capitals", Named(2, "FILE-0123456789ABCDEF0123456789ABCDEF01234567"),
+             SkinVerdict::FalseContent, 48, {}},
             {"judge: a false layout", Record(0, 1, 3, 3), SkinVerdict::FalseLayout, 0, {}},
             {"judge: nothing", {}, SkinVerdict::FalseLayout, 0, {}},
         };

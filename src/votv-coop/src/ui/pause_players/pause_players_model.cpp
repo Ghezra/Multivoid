@@ -80,7 +80,8 @@ bool Moderator(int slot, unsigned short playerNo) {
 void TakeShown(Entry& e) {
     if (e.isLocal) {
         const coop::net::SkinRecord& record = coop::local_body::LocalSkinRecord();
-        e.worn = coop::net::WornName(record, &coop::skins::BackupName);
+        const std::string& pick = coop::local_body::LocalSkinName();  // a skin file's record names its backup alone
+        e.worn = coop::skins::IsFileSkin(pick) ? pick : coop::net::WornName(record, &coop::skins::BackupName);
         e.shown = coop::local_body::BodySkin();
         e.notHere = record.tag == 1 && e.shown != record.value;
         return;

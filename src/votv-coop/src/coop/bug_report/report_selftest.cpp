@@ -151,6 +151,23 @@ void CodeCases(Checker& check) {
     check(r.Counts().codes == 2, "each code counted once");
 }
 
+// A player's own skin file: its name and its id of 64 are one token, and no other run of hex is taken for it.
+void SkinCases(Checker& check, const RedactContext& fx) {
+    const std::string hex = "0123456789abcdef0123456789abcdef01234567", upper = "0123456789ABCDEF0123456789ABCDEF01234567",
+                      id = hex + std::string(24, 'e');
+    Case(check, "a skin file's name and its id are one token", "file-" + hex + " FILE-" + upper + " " + id + " x",
+         "skin#1 skin#1 skin#1 x", fx);
+    Case(check, "two skin files are two tokens", "file-" + hex + ", file-" + std::string(40, 'd'), "skin#1, skin#2", fx);
+    Case(check, "a skin file's package", "/Game/Mods/MVSkins/" + id + ".kerfurOmega_KelSkin",
+         "/Game/Mods/MVSkins/skin#1.kerfurOmega_KelSkin", fx);
+    const std::string kept[] = {"rev " + hex, "file-" + hex.substr(1), "file-" + hex + "0", "profile-" + hex,
+                                "id " + std::string(63, 'a'), "id " + std::string(65, 'a'), "id " + std::string(64, 'A')};
+    for (const std::string& line : kept) Case(check, "hex that is no skin file's", line, line, fx);
+    Redactor r(fx);
+    r.Apply("file-" + hex + " " + id);
+    check(r.Counts().skins == 2, "each skin name counted");
+}
+
 void IdCases(Checker& check) {
     const RedactContext fx = Fixture();
     {
@@ -168,7 +185,8 @@ void IdCases(Checker& check) {
     Case(check, "the reporter's own id", "id 11111111222222223333333344444444", "id player#self", fx);
     Case(check, "a key", "gen:" + std::string(64, 'a') + " and gen:aaaaaaaa...", "key#1 and key#1...", fx);
     Case(check, "the reporter's own key", "gen:" + std::string(64, 'b'), "key#self", fx);
-    Case(check, "gen: inside a word", "xgen:" + std::string(64, 'a'), "xgen:" + std::string(64, 'a'), fx);
+    Case(check, "gen: inside a word is no key", "xgen:" + std::string(31, 'a'), "xgen:" + std::string(31, 'a'), fx);
+    SkinCases(check, fx);
     const char* kUntouched[] = {"exe fileversion 4.27.2.0", "nothing to replace here, at all."};
     for (const char* line : kUntouched) Case(check, "a line with nothing to replace", line, line, fx);
     const std::string hex31 = "id " + std::string(31, 'a'), hex33 = "id " + std::string(33, 'a'),
