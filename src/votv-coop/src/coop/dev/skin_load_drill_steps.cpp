@@ -536,6 +536,7 @@ void CostTick() {
     case Step::AfterCollect:
         if (!FramesPassed()) return;
         MemLine("after all wear Dr. Kel, pins dropped, two collections");
+        Fact("the mounted list names %d of the %d paks before the unmount", SkinsListed(), SkinsCount());
         SkinsUnmountAll();
         Frames(kGcFrames);
         Next(Step::Unmounted);
@@ -543,6 +544,7 @@ void CostTick() {
     case Step::Unmounted:
         if (!FramesPassed()) return;
         MemLine("after unmount of all");
+        Fact("the mounted list names %d of the %d paks after the unmount", SkinsListed(), SkinsCount());
         E::ForceGarbageCollection();
         Frames(kGcFrames);
         Next(Step::Collect3);

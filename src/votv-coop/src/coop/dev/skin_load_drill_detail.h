@@ -41,6 +41,7 @@ const char* SkinFile(int i);
 bool SkinWear(void* body, int i, double& ms);
 void SkinsDropPins();                 // the mesh and picture of every skin unpinned
 void SkinsUnmountAll();
+int SkinsListed();                    // how many of the skins' paks the mounted list names; -1 when it cannot be read
 int SkinsMeshesAlive();               // by a weak check: the object's slot and serial, never the pointer alone
 int SkinsTexturesAlive();
 void* SkinMesh(int i);                // the loaded mesh while its slot still holds it, else null

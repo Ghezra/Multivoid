@@ -413,6 +413,22 @@ void SkinsUnmountAll() {
     if (refused) Fact("unmount: %d pak(s) answered no", refused);
 }
 
+int SkinsListed() {
+    std::vector<std::wstring> mounted;
+    if (!PM::Mounted(mounted)) return -1;
+    int n = 0;
+    for (int i = 0; i < g_count; ++i) {
+        const std::wstring name = g_skins[static_cast<size_t>(i)].pakPath.filename().wstring();
+        if (name.empty()) continue;
+        for (const std::wstring& entry : mounted) {
+            if (entry.find(name) == std::wstring::npos) continue;
+            ++n;
+            break;
+        }
+    }
+    return n;
+}
+
 int SkinsMeshesAlive() {
     int n = 0;
     for (int i = 0; i < g_count; ++i) n += g_skins[static_cast<size_t>(i)].mesh.Alive() ? 1 : 0;
