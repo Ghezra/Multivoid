@@ -24,15 +24,16 @@ namespace coop::net { class Session; }
 namespace coop::host_intent {
 
 // Every state has an ending the world announces: a PENDING intent ends at a world change that did not bind, a BOUND one at the
-// Gameplay edge that consumes it or at a later world that settles as not Gameplay (the menu), whichever comes.
+// Gameplay edge that consumes it or at a later world that settles as not Gameplay (the menu), whichever comes. A drop the player
+// did not call off is told once, at the next Gameplay edge with no session and no join (host_notice::SayPlayingAlone); the menu and
+// a new arm forget it.
 enum class State { None, PendingLoad, PendingVersion, Bound };
 
 // What the host window asks of a hosted session: host_start::StartHostingWorld's arguments but the slot, which is the game's.
 struct Values {
     std::string name;            // the session's name, UTF-8
     bool        listed = true;
-    bool        locked = false;
-    std::string password;
+    std::string password;        // empty: anyone may join
     bool        direct = false;  // an open port; false = Automatic (brokered)
 };
 
@@ -44,7 +45,7 @@ void SetSession(coop::net::Session* session);
 void Install();
 
 // Arm an intent on the MAIN MENU's slot screen `screen` with its selected slot, and take the script gate's hold. False, with `why`
-// for the player (nothing armed), when `screen` is not that screen or no slot is selected. An intent already armed is dropped
+// for the log (nothing armed), when `screen` is not that screen or no slot is selected. An intent already armed is dropped
 // first (superseded). Game thread.
 bool Arm(void* screen, const Values& values, std::string& why);
 

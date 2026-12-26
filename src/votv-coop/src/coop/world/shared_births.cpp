@@ -56,8 +56,7 @@ constexpr Each kEach[] = {
     // A guest's own shot or throw, held on its machine until the host's own is confirmed (coop/shots/shot_hosted).
     {L"prop_funGun_fireballgun_C", L"fireball_C", nullptr, Own::EachAndShared},
     {L"prop_plunger_C", L"plungerProjectile_C", nullptr, Own::EachAndShared},
-    {L"prop_erieHold_evil_C", L"erieDrag_C", nullptr, Own::EachAndShared},
-    {L"prop_erieHold_C", L"erieDrag_C", nullptr, Own::EachAndShared},  // the plain hold's throw branches on a null
+    {L"prop_erieHold_evil_C", L"erieDrag_C", nullptr, Own::EachAndShared},  // its last hit; a thrown hold's is the host's
     // A guest's own cigarette burns its own bed. A bottle or a nest it breaks goes in its game alone, and the host only
     // destroys its own copy, so what they bear would be nobody's. A swarm stings its own machine's player only.
     {L"cig_C", L"fire_C", nullptr, Own::EachAndShared},
@@ -65,11 +64,6 @@ constexpr Each kEach[] = {
     {L"prop_beebox_C", L"waspSwarm_C", nullptr, Own::EachAndShared},  // the host's apply of a guest's honey bears none
     {L"prop_waspnest_C", L"waspSwarm_C", nullptr, Own::EachAndShared},
     {L"prop_waspnest_bee_C", L"waspSwarm_C", nullptr, Own::EachAndShared},
-    // The Erie alive a guest picks up: its game makes the drag for its own hands, and the host shows one in the puppet's
-    // (coop/creatures/erie_sync).
-    {L"eriePlushLive_C", L"erieDrag_C", nullptr, Own::EachAndShared},
-    {L"eriePlushLive_evil_C", L"erieDrag_evil_C", nullptr, Own::EachAndShared},
-    {L"eriePlushLive_good_C", L"erieDrag_good_C", nullptr, Own::EachAndShared},
     // A held Kavotia or Igetis gun's shot: a guest's is taken back as its fire returns and asked of the host
     // (coop/shots/shot_hosted), a host's is drawn by its fire cue (coop/shots/shot_show).
     {L"prop_funGun_kavotia_C", L"kavotiaShot_C", nullptr, Own::EachPlayers},

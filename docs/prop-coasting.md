@@ -55,21 +55,32 @@ The row ends by the rest rule when its body sleeps and its leader is in no hand.
 join cap (the cap less the let-go and push reserve) waits, and is opened when a slot frees or when its body sleeps, so
 its rest pose still travels the row End; a tied pair moved with no cause at all is not covered `[?]`: every arm of the
 constraint-join drill moves its pair by a hand, so none reads that case. Every later correction of a copy's resting place is logged with its distance as
-`[PROP-CORRECT]`, each one and a 30 s summary (`coop/props/prop_wire_parity`). A receiver parks the prop on the first
-pose and follows the stream the way a carried trash clump is followed -- the fixed-delay interpolation, frozen at the
-last pose across a gap -- where a held prop snaps to each pose; a reliable end edge carries the final pose, the host's
-physics flags and the velocity once the prop has rested or a hand has taken it, and closes the stream's generation so
-a pose still in flight cannot park the prop again (`coop/props/prop_drive_stream`). An end that carries no velocity leaves
-the copy asleep at its pose, on the host after a client's row as on every receiver, so no second simulation settles it a
-centimetre away `[?]` until the body-push drill's rest compare reads it. The author sends that End only when its own
-body has stood still and is asleep, read from the engine's awake flag for that one prop while its row is open (the
-engine's sleep notification is a multicast no seam of ours sees), so a body still creeping on a support keeps streaming.
-A body the engine keeps awake while it stands still (not past the send epsilons for 5 s, `kAwakeRestMs`) ends too: a
-coffee maker plugged in with a coffee bag lying on it read 0 cm/s and about 180 contact hits a second on the host and
-never slept, so its coast never ended, every client's copy stayed parked and the maker's records waited there for good;
-with the rule its End goes 5 s after it stops and the records land `[V]` (`coffee_drill`, three peers, arm 2). Each class
-that first ends this way is said once (`<class> rest awake`). An awake prop in contact with a moving pawn moves past the
-epsilons and keeps its row, at one 1 Hz beat while it is still. The body-push drill has the pusher step back 150 cm after each End before it marks the rest, so a prop is
+`[PROP-CORRECT]`, each one and a 30 s summary (`coop/props/prop_wire_parity`). On the first pose a receiver takes the
+copy and follows the stream the way a held prop and a carried trash clump are followed -- the delayed interpolation,
+frozen at the last pose across a gap. A client's copy whose root is a static mesh that simulates, with no Character
+attached and itself attached to nothing, is locked on its body's six axes and goes on simulating, so a hand takes it as
+it takes a free prop; the lock is made anew after each pose written (`coop/props/copy_lock`). Any other copy, and every
+copy on the host, is parked, its mesh no longer simulating (`coop/props/prop_park`) `[?]`. A reliable end edge carries
+the final pose, the host's physics flags and the velocity once the prop has rested or a hand has taken it, and closes
+the stream's generation so a pose still in flight cannot take the prop again (`coop/props/prop_drive_stream`). An end
+that carries no velocity leaves the copy asleep at its pose, on the host after a client's row as on every receiver, so
+no second simulation settles it a centimetre away `[?]` until the body-push drill's rest compare reads it. The host ends
+its own coast once the body has stood still for half a second and is asleep. A still body that is awake also ends once a
+player stands beside it: the local player's body or a puppet's within the push's 1.5 m of the prop, neither dead nor
+lying as a ragdoll, on a prop the body push would take (`body_push::PlayerBeside`), with no constraint tying it, since a
+cable can draw it on slowly. A figure against a prop may keep its body awake `[?]`, and under an open row nobody can push
+it. A body the engine keeps awake while it stands still
+(not past the send epsilons for 5 s, `kAwakeRestMs`) ends too: a coffee maker plugged in with a coffee bag on it read
+0 cm/s and about 180 contact hits a second and never slept, so its records waited for good `[V]` (`coffee_drill`, three
+peers, arm 2); each class that first ends this way is said once (`<class> rest awake`). A pried body, which may start to move later, and a woken computer part, which would be opened again at its next read,
+wait for sleep (`CoastCause::Pried`, `Woken`) `[?]`. When a client's rest End is applied, the host opens its own coast row
+on the prop, since a cable or a neighbour can move the host's copy on (`prop_drive_host::CoastAfterClientEnd`) `[?]`; it
+ends by the same rule. A client that syncs a prop sends its End only when its own body has stood still and is
+asleep, read from the engine's awake flag for that one prop while its row is open (the engine's sleep notification is a
+multicast no seam of ours sees), so a body still creeping on a support keeps streaming; the 5 s rule above ends its still, awake one too. The
+cost is bounded: an awake prop in contact with a pawn costs its syncer one 1 Hz beat (the row stays open), since a prop
+leaning on a player is not at rest, its support moves with the player; the row ends when the body sleeps. The body-push
+drill has the pusher step back 150 cm after each End before it marks the rest, so a prop is
 not held awake by the pawn it was measured against; a dev row (`open_row_trace`, default off) says each open row's awake flag
 and pose delta once a second. While the host's row is open on a body that stands still, the host says its pose again
 once a second (`prop_drive_rules::kStillAgainMs`), since a pose is a datagram: one lost, or one that reached a client

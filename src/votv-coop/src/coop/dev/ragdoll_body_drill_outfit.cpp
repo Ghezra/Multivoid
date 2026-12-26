@@ -1,294 +1,113 @@
+// coop/dev/ragdoll_body_drill_outfit.cpp -- the skin arm's judge of a skin's outfit (kerfur_maid's dress): one on each of
+// the body's two meshes, posed by it, with its shadow, drawn for the same players, and hidden while it is.
+
 #include "ragdoll_body_drill_detail.h"
 
-#include "coop/player/local_body.h"
-#include "coop/player/puppet_drive.h"
-#include "coop/player/remote_player.h"
 #include "coop/player/skin_effects.h"
-#include "coop/player/skin_outfit.h"
-#include "coop/session/player_handshake.h"
+#include "coop/player/skin_registry.h"
+
 #include "ue_wrap/actors/puppet.h"
-#include "ue_wrap/actors/whiteboard.h"
-#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/engine/engine.h"
-#include "ue_wrap/engine/engine_hurt_flash.h"
+#include "ue_wrap/engine/engine_bones.h"
+#include "ue_wrap/engine/engine_pose_follower.h"
 #include "ue_wrap/engine/engine_skel_physics.h"
 
+#include <cmath>
+
 namespace coop::dev::ragdoll_body_drill::detail {
-namespace E = ue_wrap::engine;
-namespace Pup = ue_wrap::puppet;
-
-bool CheckDress(void* actor, void* parent, bool visible) {
-    void* dress = skin_effects::OutfitComponent(actor);
-    if (!dress || !parent || E::GetComponentAttachParent(dress) != parent) {
-        Fail("Maid layer missing or attached to the wrong mesh");
-        return false;
-    }
-    const int collision = E::GetComponentCollisionEnabled(dress);
-    if (collision != 0) {
-        Fail("Maid collision mode %d, expected NoCollision", collision);
-        return false;
-    }
-    bool hidden = false;
-    if (!E::ReadComponentHiddenInGame(dress, hidden) || hidden == visible || E::IsComponentVisible(dress) != visible) {
-        Fail("Maid layer incorrectly visible");
-        return false;
-    }
-    return true;
-}
-
 namespace {
-constexpr char kGamer[] = "kerfur_gamer";
-constexpr char kDressed[] = "kerfur_gamer:maid";
-constexpr char kHost[] = "kerfur_omega_nc:maid";
-enum class Step { Start, Base, Dress, Color, Flash, Restore, Remove, Staged };
-struct State {
-    Step step = Step::Start;
-    std::string original;
-    ue_wrap::CachedObjRef mid, cloth, face, glow;
-    ue_wrap::FLinearColor before{};
-};
-State state;
 
-bool MatchingGlow(const ue_wrap::FLinearColor& body) {
-    void* target = E::GetTextureParameterValue(state.mid.Get(), L"ag");
-    if (state.step == Step::Start) state.glow.Set(target);
-    if (!target || target != state.glow.Get()) {
-        Fail("Gamer lost or replaced the glow target");
+namespace E = ue_wrap::engine;
+
+constexpr float kPoseCm = 3.f;
+
+bool Drawn(void* component) {
+    bool visible = false, hidden = true;
+    return E::ReadComponentVisible(component, visible) && E::ReadComponentHiddenInGame(component, hidden) && visible && !hidden;
+}
+
+// The Gamer's colours: read off its material at each judging of the same body, seconds apart, they must have moved.
+bool JudgeGamer(void* body, const char* when) {
+    static void* s_body = nullptr;
+    static ue_wrap::FLinearColor s_last{};
+    ue_wrap::FLinearColor now{};
+    if (!coop::skin_effects::ReadGamerColor(body, now)) {
+        Fail("%s: the Gamer's body wears no material of its colours", when);
         return false;
     }
-    std::vector<uint8_t> pixels;
-    int32_t width = 0, height = 0;
-    const char* why = nullptr;
-    ue_wrap::whiteboard_draw::FlushRenderThread();
-    if (!ue_wrap::whiteboard_draw::ReadTargetPixels(target, pixels, width, height, &why) ||
-        pixels.size() != 256 * 256 * 4) {
-        Fail("Gamer glow read failed: %s (%dx%d)", why ? why : "unexpected size", width, height);
+    const bool same = s_body == body && s_last.R == now.R && s_last.G == now.G && s_last.B == now.B;
+    s_body = body;
+    s_last = now;
+    if (same) {
+        Fail("%s: the Gamer's colour did not move (%.2f, %.2f, %.2f)", when, static_cast<double>(now.R), static_cast<double>(now.G),
+             static_cast<double>(now.B));
         return false;
     }
-    // The centres of the two lit islands in glow1. The mask has unequal channel
-    // gains, so compare the unlit and full channels of the HSV sweep in BGRA order.
-    const float rgb[] = {body.B, body.G, body.R};
-    for (int pixel : {10 * 256 + 43, 118 * 256 + 145}) {
-        const auto* p = &pixels[pixel * 4];
-        for (int channel = 0; channel < 3; ++channel) {
-            if ((rgb[channel] == 0.f && p[channel] > 4) || (rgb[channel] == 2.f && p[channel] < 64)) {
-                Fail("Gamer glow at (%d,%d) RGB (%d,%d,%d) differs from body (%g,%g,%g)",
-                     pixel % 256, pixel / 256, p[2], p[1], p[0], body.R, body.G, body.B);
-                return false;
-            }
-        }
-        Fact("Gamer glow at (%d,%d) RGB (%d,%d,%d)", pixel % 256, pixel / 256, p[2], p[1], p[0]);
-    }
+    Fact("%s: the Gamer's colour is (%.2f, %.2f, %.2f)", when, static_cast<double>(now.R), static_cast<double>(now.G),
+         static_cast<double>(now.B));
     return true;
 }
 
-bool MatchingGamer(void* actor, const ue_wrap::FLinearColor& body) {
-    if (!MatchingGlow(body)) return false;
-    void* face = E::PuppetBodyMaterial(actor, true, 1);
-    ue_wrap::FLinearColor screen{};
-    if (!face || face != state.face.Get() || face != E::PuppetBodyMaterial(actor, false, 1) ||
-        !E::GetVectorParameterValue(face, L"color", screen) ||
-        screen.R != body.R || screen.G != body.G || screen.B != body.B) {
-        Fail("Gamer face RGB (%g,%g,%g) differs from body (%g,%g,%g)",
-             screen.R, screen.G, screen.B, body.R, body.G, body.B);
-        return false;
-    }
-    return true;
-}
-
-bool Standing(void* actor) {
-    return CheckDress(actor, Pup::GetMeshPlayerVisibleComponent(actor), true);
-}
-
-void StageJoin() {
-    if (MySlot() == 2) {
-        auto& host = puppet_drive::Puppet(0);
-        auto& client = puppet_drive::Puppet(1);
-        if (!host.valid() || !client.valid() || !client.HasPose() ||
-            host.AppliedSkin().empty() || client.AppliedSkin().empty()) return;
-        if (host.AppliedSkin() != kHost || client.AppliedSkin() != kDressed) {
-            Fail("late join received host=%s client=%s", host.AppliedSkin().c_str(), client.AppliedSkin().c_str());
-            return;
-        }
-        if (Standing(host.actor()) && Standing(client.actor())) Pass("Join and RosterRow both carried Maid");
-        return;
-    }
-    if (state.step == Step::Start) {
-        state.original = local_body::LocalSkinName();
-        local_body::RequestSkin(IsHost() ? kHost : kDressed);
-        state.step = Step::Dress;
-    }
-    if (IsHost() && state.step == Step::Dress && local_body::LocalSkinName() == kHost &&
-        skin_effects::OutfitComponent(Local()) &&
-        puppet_drive::Puppet(1).AppliedSkin() == kDressed && Standing(Local()) && Standing(puppet_drive::Puppet(1).actor())) {
-        Fact("outfits staged for late join");
-        state.step = Step::Staged;
-    }
-}
-
-void Wear() {
-    if (state.step == Step::Start) {
-        state.original = local_body::LocalSkinName();
-        local_body::RequestSkin(kGamer);
-        state.step = Step::Base;
-    } else if (state.step == Step::Base && Heard(Word::Go, 1)) {
-        local_body::RequestSkin(kDressed);
-        state.step = Step::Dress;
-    } else if (state.step == Step::Dress && local_body::LocalSkinName() == kDressed &&
-               skin_effects::OutfitComponent(Local()) && Standing(Local())) {
-        Tell(Word::Staged, 0, 1);
-        state.step = Step::Remove;
-    } else if (state.step == Step::Remove && Heard(Word::Go, 2)) {
-        local_body::RequestSkin(kGamer);
-        state.step = Step::Staged;
-    }
-}
-
-void RepairTick() {
-    using skin_outfit::RepairFault;
-    if (!IsHost()) {
-        if (state.step != Step::Start) return;
-        state.original = local_body::LocalSkinName();
-        state.step = Step::Staged;
-        local_body::RequestSkin(kDressed);
-        return;
-    }
-    auto& peer = puppet_drive::Puppet(1);
-    if (peer.AppliedSkin() != kDressed) return;
-    void* actor = peer.actor();
-    void* body = E::PuppetBodyMaterial(actor, true, 0);
-    void* target = E::GetTextureParameterValue(body, L"ag");
-    void* dress = skin_effects::OutfitComponent(actor);
-    if (state.step == Step::Start) {
-        if (!Standing(actor)) return;
-        Fact("host shows the announced outfit");
-        if (!target) {
-            Fail("Gamer has no target before the fault");
-            return;
-        }
-        state.mid.Set(body);
-        state.glow.Set(target);
-        skin_outfit::SetRepairFault(RepairFault::Draw, actor);
-        skin_effects::TickGamer();
-        if (!skin_effects::NeedsReapply(actor)) {
-            Fail("Gamer paint failure left the applied appearance valid");
-            return;
-        }
-        Fact("injected Gamer target failure; applied appearance invalidated");
-        state.step = Step::Base;
-        return;
-    }
-    if (skin_effects::NeedsReapply(actor) || state.mid.Is(body)) return;
-    ue_wrap::FLinearColor color{};
-    if (!target || state.glow.Is(target) || !E::GetVectorParameterValue(body, L"color", color)) {
-        Fail("Gamer recovery did not build a new working target and material");
-        return;
-    }
-    state.step = Step::Start;
-    state.mid.Set(body);
-    state.face.Set(E::PuppetBodyMaterial(actor, true, 1));
-    if (!MatchingGamer(actor, color) || !Standing(actor)) return;
-    Fact("appearance convergence rebuilt Gamer MID, screen and glow target");
-
-    skin_outfit::SetRepairFault(RepairFault::Dress, actor);
-    peer.ApplySkin(kHost);
-    if (skin_effects::OutfitComponent(actor) != dress || E::PuppetBodyMaterial(actor, true, 0) != body) {
-        Fail("failed rig teardown lost the Maid handle or changed the body");
-        return;
-    }
-    peer.ApplySkin(kHost);
-    if (peer.AppliedSkin() != kHost || !skin_effects::OutfitComponent(actor) ||
-        skin_effects::OutfitComponent(actor) == dress) {
-        Fail("retry did not remove the old Maid layer and apply the new rig");
-        return;
-    }
-    Pass("flash faults, Gamer rebuild and Maid teardown verified");
-}
 }  // namespace
 
-void OutfitTick() {
-    if (!Ready()) return;
-    if (ArmOf() == Arm::SkinRepair) return RepairTick();
-    if (ArmOf() == Arm::SkinJoin) return StageJoin();
-    if (!IsHost()) return Wear();
-    auto& peer = puppet_drive::Puppet(1);
-    void* actor = peer.actor();
-    void* dress = skin_effects::OutfitComponent(actor);
-    void* body = E::PuppetBodyMaterial(actor, true, 0);
-    switch (state.step) {
-    case Step::Start:
-        if (peer.AppliedSkin() != kGamer) return;
-        state.mid.Set(body);
-        state.face.Set(E::PuppetBodyMaterial(actor, true, 1));
-        if (!body || !state.face.Get() || body != E::PuppetBodyMaterial(actor, false, 0) ||
-            !E::GetVectorParameterValue(body, L"color", state.before) ||
-            (state.before.R < 1.9f && state.before.G < 1.9f && state.before.B < 1.9f)) {
-            Fail("Gamer material, screen or HSV value missing");
-            return;
+bool JudgeOutfit(void* body, const std::string& skin, const char* when) {
+    if (skin != "kerfur_maid" && coop::skins::OutfitOf(skin) != coop::skins::Outfit::Maid) return true;
+    if (coop::skins::BaseSkin(skin) == coop::skins::kGamerSkinName && !JudgeGamer(body, when)) return false;
+    const auto outfits = coop::skin_effects::OutfitsOf(body);
+    void* const meshes[2] = {ue_wrap::puppet::GetMeshPlayerVisibleComponent(body), ue_wrap::puppet::GetNativeBodyMeshComponent(body)};
+    constexpr const char* kMesh[2] = {"own-eyes mesh", "whole mesh"};
+    for (int i = 0; i < 2; ++i) {
+        void* const outfit = outfits[static_cast<size_t>(i)];
+        void* const mesh = meshes[i];
+        if (!outfit) {
+            Fail("%s: the maid wears no dress on the %s", when, kMesh[i]);
+            return false;
         }
-        if (!MatchingGamer(actor, state.before)) return;
-        Tell(Word::Go, 1, 1);
-        state.step = Step::Dress;
-        return;
-    case Step::Dress:
-        if (peer.AppliedSkin() != kDressed) {
-            if (Heard(Word::Staged, 1)) Fail("outfit-only change did not reach host");
-            return;
+        bool ownerNo1 = false, ownerOnly1 = false, ownerNo2 = false, ownerOnly2 = false;
+        if (!E::ReadSight(outfit, ownerNo1, ownerOnly1) || !E::ReadSight(mesh, ownerNo2, ownerOnly2)) {
+            Invalid("%s: whom the dress or the body is drawn for did not read", when);
+            return false;
         }
-        if (!Standing(actor)) return;
-        state.cloth.Set(E::ComponentMaterial(dress, 0));
-        state.step = Step::Color;
-        return;
-    case Step::Color: {
-        ue_wrap::FLinearColor now{};
-        if (!state.cloth.Get() || body != state.mid.Get() || !E::GetVectorParameterValue(body, L"color", now)) {
-            Fail("outfit swap lost its dress material or replaced Gamer");
-            return;
+        if (ownerNo1 != ownerNo2 || ownerOnly1 != ownerOnly2) {
+            Fail("%s: the dress and the %s are not drawn for the same players (not the owner %d, %d; only the owner %d, %d)", when, kMesh[i],
+                 ownerNo1, ownerNo2, ownerOnly1, ownerOnly2);
+            return false;
         }
-        // Wait for a full channel to go dark, so a frozen first frame cannot pass.
-        const bool changed = (now.R == 0.f && state.before.R == 2.f) || (now.G == 0.f && state.before.G == 2.f) ||
-                             (now.B == 0.f && state.before.B == 2.f);
-        if (!changed) return;
-        if (!MatchingGamer(actor, now)) return;
-        peer.SetVitals(0.f, peer.GetFood(), peer.GetSleep());
-        state.step = Step::Flash;
-        return;
+        const bool drawn = Drawn(mesh);
+        if (Drawn(outfit) != drawn) {
+            Fail("%s: the dress is %s while the %s is %s", when, drawn ? "hidden" : "drawn", kMesh[i], drawn ? "drawn" : "hidden");
+            return false;
+        }
+        if (!drawn) {
+            Fact("%s: outfit ok, hidden with the %s", when, kMesh[i]);
+            continue;
+        }
+        if (E::GetComponentAttachParent(outfit) != mesh) {
+            Fail("%s: the dress is not on the %s", when, kMesh[i]);
+            return false;
+        }
+        float worst = 0.f;
+        for (const wchar_t* bone : {L"pelvis", L"head", L"forearm_L", L"lowerLeg_R"}) {
+            ue_wrap::FVector a{}, b{};
+            if (!E::GetBoneWorldLocationByName(outfit, bone, a) || !E::GetBoneWorldLocationByName(mesh, bone, b)) {
+                Invalid("%s: a bone of the dress or the body did not read", when);
+                return false;
+            }
+            worst = std::fmax(worst, std::sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z)));
+        }
+        if (worst > kPoseCm) {
+            Fail("%s: the dress stands %.0f cm off the pose of the %s (max %.0f)", when, static_cast<double>(worst), kMesh[i],
+                 static_cast<double>(kPoseCm));
+            return false;
+        }
+        bool c1 = false, d1 = false, h1 = false, c2 = true, d2 = false, h2 = true;
+        if (!E::ReadComponentShadowFlags(outfit, c1, d1, h1) || !E::ReadComponentShadowFlags(mesh, c2, d2, h2) || c1 != c2 || h1 != h2) {
+            Fail("%s: the dress's shadow (cast %d, hidden %d) is not that of the %s (%d, %d)", when, c1, h1, kMesh[i], c2, h2);
+            return false;
+        }
+        Fact("%s: outfit ok on the %s, %.1f cm off the pose, shadow cast %d hidden %d", when, kMesh[i], static_cast<double>(worst), c1, h1);
     }
-    case Step::Flash:
-        if (!peer.IsHurtFlashing()) return;
-        if (!body || body == state.mid.Get() || body != E::ComponentMaterial(dress, 0)) {
-            Fail("hurt flash missed body or Maid");
-            return;
-        }
-        state.step = Step::Restore;
-        return;
-    case Step::Restore: {
-        if (peer.IsHurtFlashing()) return;
-        ue_wrap::FLinearColor restored{};
-        if (!body || body != state.mid.Get() || body != E::PuppetBodyMaterial(actor, false, 0) ||
-            !E::GetVectorParameterValue(body, L"color", restored) ||
-            E::ComponentMaterial(dress, 0) != state.cloth.Get() || E::PuppetBodyMaterial(actor, true, 1) != state.face.Get()) {
-            Fail("flash did not restore Gamer, dress and face");
-            return;
-        }
-        if (!MatchingGamer(actor, restored)) return;
-        Tell(Word::Go, 1, 2);
-        state.step = Step::Remove;
-        return;
-    }
-    case Step::Remove:
-        if (peer.AppliedSkin() != kGamer) return;
-        if (dress || !body || body != state.mid.Get()) Fail("removal retained Maid or replaced Gamer");
-        else Pass("Gamer RGB and ear glow verified, Maid followed, flashed, restored and detached");
-        return;
-    default: return;
-    }
-}
-
-void OutfitReset() {
-    if (!state.original.empty()) local_body::RequestSkin(state.original);
-    skin_outfit::SetRepairFault(skin_outfit::RepairFault::None);
-    state = State{};
+    return true;
 }
 
 }  // namespace coop::dev::ragdoll_body_drill::detail

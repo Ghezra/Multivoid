@@ -9,6 +9,7 @@
 
 #include "coop/player/skin_preview.h"
 
+#include "coop/dev/skin_thumb_probe.h"
 #include "coop/player/client_model.h"
 #include "coop/player/skin_effects.h"
 #include "ue_wrap/actors/puppet.h"
@@ -17,6 +18,7 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_bones.h"
 
 #include <chrono>
 #include <cmath>
@@ -37,6 +39,8 @@ int32_t     g_mannequinIdx = -1;
 std::string g_appliedSkin;   // the skin the last apply ran for
 bool        g_appliedOk = false;  // whether that apply put it on
 void*       g_nativeMesh = nullptr;  // the mannequin's own stock body mesh, read at its spawn
+bool        g_looks = false;         // the head was turned to g_lookAt on the last tick
+ue_wrap::FVector g_lookAt{};
 const char* g_why = "not asked for yet";   // what stands between a request and a worn skin, for WhyNot
 
 // The keep-alive and the request: the game thread's alone (every caller is the Profile section's tick, the dev probe's tick or
@@ -67,6 +71,10 @@ void SpawnMannequin() {
         return;
     }
     E::SetActorEnableCollision(m, false);  // display-only: no block, no pickup, no step-on
+    // A host with nobody connected opens the settings in a paused game, and the head still has to turn there.
+    if (!coop::dev::skin_thumb_probe::StaysPaused())
+        for (void* mesh : {Pup::GetMeshPlayerVisibleComponent(m), Pup::GetNativeBodyMeshComponent(m)})
+            if (!E::SetTickableWhenPaused(mesh, true)) UE_LOGW("skin_preview: the mannequin takes no pose while the game is paused");
     g_mannequin    = m;
     g_mannequinIdx = R::InternalIndexOf(m);
     g_appliedSkin.clear();  // force a fresh apply on the next Tick
@@ -79,11 +87,12 @@ void SpawnMannequin() {
 
 void HideMannequin() {
     if (!g_mannequin) return;
-    coop::skin_effects::OnBodyDestroyed(g_mannequin);
+    coop::skin_effects::OnBodyDestroyed(g_mannequin);   // the face is an actor of its own
     if (R::IsLiveByIndex(g_mannequin, g_mannequinIdx)) E::DestroyActor(g_mannequin);
     g_mannequin    = nullptr;
     g_mannequinIdx = -1;
     g_nativeMesh   = nullptr;
+    g_looks        = false;
     g_appliedSkin.clear();
     UE_LOGI("skin_preview: mannequin hidden");
 }
@@ -122,12 +131,13 @@ void Tick() {
         g_hasPending = false;
         want = g_pendingSkin;
     }
-    // A Maid outfit the mannequin lost (skin_effects) is put on again with its skin.
+    // A Gamer body that lost a material it paints (skin_effects) is dressed again.
     if (!want.empty() && (want != g_appliedSkin || coop::skin_effects::NeedsReapply(g_mannequin))) {
         g_appliedOk = CM::ApplySkinToBody(g_mannequin, want, g_nativeMesh);
         g_why = g_appliedOk ? "the skin is worn"
                             : g_nativeMesh ? "the skin's body mesh did not apply" : "the class's own body has no mesh, so the skin did not apply";
         if (g_appliedOk) {
+            coop::skin_effects::FaceRunsInPause(g_mannequin);
             UE_LOGI("skin_preview: applied '%s' to mannequin", want.c_str());
         } else {
             UE_LOGW("skin_preview: apply '%s' failed (mesh missing?) -- mannequin keeps previous",
@@ -152,6 +162,15 @@ void Tick() {
         camLoc.Z - 20.f };
     E::SetActorLocation(g_mannequin, pos);
     E::SetActorRotation(g_mannequin, ue_wrap::FRotator{0.f, camRot.Yaw + 180.f, 0.f});
+
+    // Straight ahead, level with the head. Undriven, the AnimBP looks at the player's camera, lower and to one side, and a
+    // body whose mesh was just set looks at the look variable's default, a point near the world's origin.
+    ue_wrap::FVector head{};
+    g_looks = E::GetBoneWorldLocationByName(Pup::GetSkeletalMeshComponent(g_mannequin), L"head", head);
+    if (!g_looks) return;
+    constexpr float kLookDist = 10000.f;   // far, so a bone's sway barely turns the line
+    g_lookAt = {head.X - fwd.X * kLookDist, head.Y - fwd.Y * kLookDist, head.Z};
+    Pup::DriveHeadLookAtWorld(g_mannequin, g_lookAt);
 }
 
 Wear WearOf(const std::string& name) {
@@ -161,6 +180,8 @@ Wear WearOf(const std::string& name) {
 }
 
 const char* WhyNot() { return g_why; }
+
+bool HeadOffDeg(float& outDeg) { return g_looks && Mannequin() && Pup::HeadLookOffDeg(g_mannequin, g_lookAt, outDeg); }
 
 void* Mannequin() {
     return g_mannequin && R::IsLiveByIndex(g_mannequin, g_mannequinIdx) ? g_mannequin : nullptr;

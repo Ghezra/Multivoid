@@ -198,8 +198,11 @@ cooked skeletal mesh on the game's own anthro skeleton, so the animation Bluepri
 skin unchanged; only the mesh and one texture parameter swap. Three sources
 (`coop/player/skin_registry`): the stock body; the game's own kerfur-robot bodies, loaded by
 asset path, with the variant's effect rig rebuilt on the player body, the face screen, the glow
-and the particles (`coop/player/skin_effects`); and converter paks under the game's mod pak
-folder, where a single-skin pak's file stem is the skin's name. The starter bundle carries four
+and the particles, and for the maid her dress, a second mesh over the body and posed by it
+(`coop/player/skin_effects`, `ue_wrap/engine/engine_pose_follower`); and pak skins, listed from the game's own
+asset registry: a skeletal mesh directly under `/Game/Mods/VOTVCoop` whose package name is the skin's name, with a
+texture in the package `tex_<name>`. A pak's file name means nothing, and one pak may hold several skins. The list
+is read once in a game's run. The starter bundle carries four
 scientists, and a new identity rolls one of them at random. The local first-person body wears the
 same skin as the puppet and is re-applied across pawn generations (`coop/player/local_body`).
 Where a pak cannot be worn, its player shows their backup, by design, and nothing is downloaded
@@ -409,38 +412,26 @@ took an item, as the host's do, and without the empty blank none of the client's
 game's own blank is not yet re-proved.
 A bag worn, pocketed or held travels as what it holds, not as its slot number, up to 512 records a bag, three deep and 4096 in all; a profile an older build stored is converted once at the join, copying the bags nobody else names while it fits in 4 MiB,
 and the guest is told how many came back empty: the old profile is then kept beside the new as `<guid>.v3.json`, a later, different one as `<guid>.v3-<hash>.json`, never over a kept one `[?]` (`coop/dev/carried_drill`). The
-same profile carries the player's vitals (health, food, sleep, the flashlight charge, the food tolerances and the
-buffs), which the game keeps in place on that same save object, and where the player stood: a first join starts from
-the game's own defaults at the start point (the KPP gate in a fresh game, day 0 to 2; beside the base's bed from day
-3), a returning player gets their numbers back and appears at the last spot they were standing on (on the ground, not
-ragdolled, not seated: a position read while driving the ATV is not a place a body can be put back), and one who left
-dead starts a fresh life. The vitals and the position ride a change of the items at once and otherwise go every 30
-seconds, or for a large profile every second per 16 KiB of it `[?]`. The host holds the newest profile of every player
-in memory for as long as the hosted world lives, so a rejoin gets back what the player left with, and writes the
-profiles to disk only with its own world save (`coop/player/player_profile_store`): a pocketed item has left the world
-and entered the profile, so a stored profile newer than the saved world would hold that item twice after a host
-restart, and an older one would lose it. A host that quits without saving takes its players' profiles back to its last
-save together with its world. A stored profile that does not read is renamed to `<name>.unread-<time>`, its player
-starts again with the starter kit, and the host is told. One whose files cannot be renamed keeps them, nothing of that
-player is saved for the rest of the hosted world, and the host is told that instead. The copy that is written is the
-one taken when the game gathered the world into its save object, which during a game event is not the moment of the
-save (see [join.md](join.md), the save transfer). The profiles are keyed by the file the world is in, under
-`multivoid\coop_players\<save>\` in the game's `SaveGames`; one world is written under more than one name (a quicksave
-writes a new subsave file, a plain save after loading one writes the main slot), so a save to another slot first
-copies the whole set beside that file. A New game under an old name clears its profiles (and sets them aside instead
-while another game hosts that name). A profile reaches the host up to a second after its pickup, so a save inside that
-second holds one a pickup behind. Every start moves what an earlier build left in `Mods\Multivoid\coop_players` there,
-for each save that exists (the rest stays); one that cannot be moved is used where it is and tried again; across
-drives the source waits as `<save>.moved` for a later start. Where both places hold a set the new one is used and the
-old one is set aside as `<save>.kept-<time>`, as is what the mod's folder holds under a name a save is newly written
-to. A kept folder lies in `SaveGames\multivoid\coop_players` (one that could not be put there stays in
-`Mods\Multivoid\coop_players`, which the next mod update empties): to use it, close the game, rename the save's folder
-there to `<save>.old` and the kept one to `<save>`. Two games cannot start hosting the same save; a save written under
-another save's name while that one is hosted elsewhere replaces it, as in the game itself. The identity a set is filed
-under (`coop/player_data` for the sets) is a key in the game's `SaveGames\multivoid`, sealed to the Windows install: a
-sent folder is useless on another PC (a running program is not stopped), and one account is one player, two installs
-included, the first started bringing its key `[?]` (`coop/net/peer_identity`;
-[install.md](install.md#your-player-key)). The world-side effect of a pickup or a drop is on the props lane.
+same profile carries the player's vitals (health, food, sleep, the flashlight charge, the food
+tolerances and the buffs), which the game keeps in place on that same save object, and where
+the player stood: a first join starts from the game's own defaults at the start point (the KPP gate in a fresh game, day 0 to 2; beside the
+base's bed from day 3), a
+returning player gets their numbers back and appears at the last spot they were standing on
+(on the ground, not ragdolled, not seated: a position read while driving the ATV is not a place
+a body can be put back), and one who left dead starts a fresh life. The vitals and the position ride a change of the items at once and otherwise go every
+30 seconds, or for a large profile every second per 16 KiB of it `[?]`. The host holds the newest profile of every player in memory for as long as the hosted
+world lives, so a rejoin gets back what the player left with, and writes the profiles to disk
+only with its own world save (`coop/player/player_profile_store`): a pocketed item has left the
+world and entered the profile, so a stored profile newer than the saved world would hold that
+item twice after a host restart, and an older one would lose it. A host that quits without
+saving takes its players' profiles back to its last save together with its world. A stored profile that does not read is renamed to `<name>.unread-<time>`, its player starts again with the starter kit, and the host is told. One whose files cannot be renamed keeps them, nothing of that player is saved for the rest of the hosted world, and the host is told that instead. The copy that
+is written is the one taken when the game gathered the world into its save object, which during
+a game event is not the moment of the save (see [join.md](join.md), the save transfer). The
+profiles are keyed by the file the world is in, under `coop_players\<save>\` in the hosting game's mod folder (`Mods\Multivoid`); one world is written under more than one name (a
+quicksave writes a new subsave file, a plain save after loading one writes the main slot), so a save to another slot first copies the whole set beside that file. A New
+game under an old name clears its profiles (and sets them aside instead, as `<save>.kept-<time>`, while another game hosts that name; when a held file allows neither, that run of the game reads and writes no profile under the name `[?]`). A profile reaches the host up to a second after its pickup, so a save inside that second holds one a pickup behind.
+Two games cannot start hosting the same save; a save written under another save's name while that one is hosted elsewhere replaces it, as in the game itself. The identity a set is filed under is a key in each player's own mod folder, sealed to the
+Windows install: a copy of that folder is useless on another PC (a running program is not stopped), and each mod folder is one player `[?]` (`coop/net/peer_identity`; [install.md](install.md#your-player-key)). The world-side effect of a pickup or a drop is on the props lane.
 
 With the host's rule `net.hunger_shared` (Slower hunger in larger groups; off by default) each player's hunger runs at
 players^-0.44 of the game's rate, 74% for two and 54% for four, written on each peer's own player through the game's own
@@ -504,7 +495,6 @@ dead peer through the ragdoll bit of its next pose. A joiner who holds a counted
 | After a revive the player can drift horizontally from where it woke, metres over seconds; the cause is unmeasured | `[V]` `harness/autotest/death_state_probe.cpp` reads the position back |
 | Damage a puppet takes on another machine is dropped by design; only the victim's own contacts count | `[V]` `coop/player/player_damage` |
 | A puppet's gravity gun component shoots for no one: its tick read this machine's player, so each other player added a shot and a recharge of its own | `[V]` `coop/player/puppet_gravgun` (on the fork's build: two clicks in one recharge shot twice with two others joined, once after); the drill is `coop/dev/puppet_gravgun_drill` (its rig proof is owed `[?]`) |
-| A third-party bundle pak cannot be discovered: bundle membership is a fixed table | `[V]` `coop/player/skin_registry` |
 
 ## Other levels
 

@@ -20,13 +20,15 @@ CFG_FLAG(hs_drill_host, "hs_drill_host", "dev", false, "VOTVCOOP_HS_DRILL_HOST",
     "(ui/host_session_settings), whose values are the net.lobby_* rows. PASS when the intent is consumed and `rig: READY hosting` follows, FAIL the moment it is "
     "dropped. With net.lobby_hosting automatic, net.lobby_listed on and the master down, the same walk is the dead-master arm.")
 CFG_FLAG(hs_drill_port, "hs_drill_port", "dev", false, "VOTVCOOP_HS_DRILL_PORT",
-    "With hs_drill_host: after the window's key steps the drill reads the window's port row under both answers of \"Hosted with\" "
-    "(greyed and \"usually not needed\" under Automatic, the port under Open port), leaves it on Open port with a picture of it in "
-    "coop-screenshots, and at hosting judges the session's open port against it. The run sets net.port off the default (mp.py "
-    "--port); on the default the drill is INVALID. Changes no setting.")
+    "With hs_drill_host: after the window's key steps the drill reads the line naming the save and the player limit, then types "
+    "blanks in the password box (which ask no password), types a password, unticks Show in the server browser and erases the "
+    "password, and reads the line under the answers after each: it must say who can join the game they make, and for an Open port "
+    "game (net.lobby_hosting direct) name net.port. A picture of each in coop-screenshots. Then the hidden game is hosted and its "
+    "open port judged. An Open port run sets net.port off the default (mp.py --port); on the default the drill is INVALID. The "
+    "run's settings must open the window listed, with no password.")
 CFG_FLAG(hs_drill_port_red, "hs_drill_port_red", "dev", false, "VOTVCOOP_HS_DRILL_PORT_RED",
-    "RED of the window's port row (with hs_drill_port): under Open port the window paints the default port whatever net.port says, "
-    "so with net.port off the default the walk must end FAIL (`under Open port the port row reads`). Changes no setting.")
+    "RED of the window's port line (with hs_drill_port and net.lobby_hosting direct): the window names the default port whatever "
+    "net.port says, so with net.port off the default the walk must end FAIL (`the window says of the port`). Changes no setting.")
 CFG_FLAG(hs_drill_port_busy, "hs_drill_port_busy", "dev", false, "VOTVCOOP_HS_DRILL_PORT_BUSY",
     "With hs_drill_host and net.lobby_hosting direct: the drill binds a plain IPv4 UDP socket on net.port and holds it, and the "
     "host's check of the port counts this process's own sockets. PASS when the window's Host is refused and the status line names "
@@ -39,6 +41,9 @@ CFG_FLAG(hs_bind_red, "hs_bind_red", "dev", false, "VOTVCOOP_HS_BIND_RED",
     "RED of the host intent (coop/session/host_intent): the bind of an armed intent to the game's lib_C::loadLevel refuses, as if "
     "the game's load had not come from the armed Play, so the load drops the intent (`hs: intent dropped (loadLevel did not "
     "bind)`) and no session starts. Read once per process. A run with it on must end on that line; it changes no setting.")
+CFG_FLAG(hs_alone_red, "hs_alone_red", "dev", false, "VOTVCOOP_HS_ALONE_RED",
+    "RED of the host intent's play-alone notice (with hs_bind_red and hs_drill_expect_alone): a drop that should be told is not "
+    "marked, so no notice comes at the world's Gameplay edge and the walk must end FAIL. Changes no setting.")
 CFG_FLAG(hs_sp_red, "hs_sp_red", "dev", false, "VOTVCOOP_HS_SP_RED",
     "RED of the plain Play: with hs_drill alone, the drill arms the host intent on the slot before it calls the game's plain Play, as "
     "if the product left an intent standing, so the world that loads consumes it (`hs: world ready, intent consumed -> hosting`). The "
@@ -53,6 +58,19 @@ CFG_FLAG(hs_drill_expect_fallback, "hs_drill_expect_fallback", "dev", false, "VO
     "the host says so (host_notice's unlisted notice, after `host_start: the announce failed`): PASS needs that notice before "
     "`rig: READY hosting`, and a run where it never came is FAIL. Run it with net.lobby_listed on, net.lobby_hosting automatic and "
     "net.master_custom naming nothing that answers. Changes no setting.")
+CFG_FLAG(hs_drill_expect_alone, "hs_drill_expect_alone", "dev", false, "VOTVCOOP_HS_DRILL_EXPECT_ALONE",
+    "With hs_drill_host and hs_bind_red: the drop `loadLevel did not bind` is expected, and the walk waits for the world's "
+    "Gameplay edge (`hs: world ready, no intent`). PASS when exactly one failed notice has been said there and it is the "
+    "play-alone one; none or another is FAIL. In every other arm that notice is a FAIL. Without hs_bind_red the walk is "
+    "INVALID. Changes no setting.")
+CFG_FLAG(hs_drill_relay, "hs_drill_relay", "dev", false, "VOTVCOOP_HS_DRILL_RELAY",
+    "With hs_drill_host: the dead-master arm under Always use the relay. PASS when the start is refused with the relay's own "
+    "reason and the way back to hosting, "
+    "no session hosts and no announce is kept; `rig: READY hosting` is FAIL. Run it with net.online_services on, net.ice relay, net.lobby_hosting "
+    "auto and net.master_custom naming nothing that answers. Changes no setting.")
+CFG_FLAG(hs_drill_relay_red, "hs_drill_relay_red", "dev", false, "VOTVCOOP_HS_DRILL_RELAY_RED",
+    "RED of the relay arm (with hs_drill_relay): the host does not ask net.ice before it falls back to an open port, so the walk must "
+    "end FAIL (`the session is hosting by address with net.ice relay`). Changes no setting.")
 CFG_STRING(hs_drill_slot_good, "hs_drill_slot_good", "dev", "", "VOTVCOOP_HS_DRILL_SLOT_GOOD", false,
     "The slot the hs_drill plays after the version panel's Back (hs_drill_version_back): a slot whose version matches the game's, "
     "named in full as the slot list holds it. Empty ends that arm at once.")

@@ -12,7 +12,9 @@
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/engine/world_identity.h"
 
+#include <cstring>
 #include <exception>
 #include <mutex>
 #include <thread>
@@ -65,6 +67,12 @@ net::Refusal SubstrateRefusal() {
     return {};
 }
 
+bool HostWorldGone(uint32_t worldGeneration) {
+    namespace WI = ue_wrap::world_identity;
+    return worldGeneration != 0 &&
+           (WI::Generation() != worldGeneration || WI::CurrentWorldKind() != WI::WorldKind::Gameplay);
+}
+
 void QueueStart(const net::Config& cfg, uint32_t worldGeneration) {
     std::lock_guard<std::mutex> lk(g_pendMu);
     g_pending = cfg;
@@ -104,6 +112,11 @@ bool PeekDeferredAnnounce(DeferredAnnounce& out) {
     if (!g_deferred.armed) return false;
     out = g_deferred;
     return true;
+}
+
+void SetArmedLocked(bool locked) {
+    std::lock_guard<std::mutex> lk(g_deferredMu);
+    if (g_deferred.armed) g_deferred.locked = locked;
 }
 
 namespace {
@@ -275,8 +288,8 @@ void Say(const std::string& text, host_state::HostStatusKind kind) {
 std::string CouldNotStartText(const net::Refusal& r) {
     const auto& info = net::Describe(r.code);
     char text[1024];
-    // A held UDP port is said by its own sentence alone, which names the port, the holder and what to do; on two lines, so the
-    // Host window's status box holds it.
+    // A held UDP port is said by its own sentence alone, which names the port and the holder on one line and what to do on the
+    // next.
     int port = 0;
     bool sameProgram = false;
     std::string program;
@@ -292,29 +305,90 @@ std::string CouldNotStartText(const net::Refusal& r) {
     // A save another game hosts is said by its own sentence, in place of a connection code.
     if (r.code == net::EndReason::CouldNotStart && r.detail == net::kSaveHostedElsewhereDetail)
         return l10n::T("Could not start multiplayer: another copy of the game is hosting this save. Two games cannot host one save.");
-    if (r.detail.empty())
-        l10n::Fmt(text, sizeof(text), l10n::T("Could not start multiplayer: [%1$s] %2$s"), info.id, l10n::T(info.text));
-    else
-        l10n::Fmt(text, sizeof(text), l10n::T("Could not start multiplayer: [%1$s] %2$s (%3$s)"), info.id, l10n::T(info.text),
-                  r.detail.c_str());
+    // An Automatic host whose player chose the relay and whose game the server list did not take: why, and what the player can do.
+    if (r.code == net::EndReason::CouldNotStart && r.detail == net::kRelayListSilentDetail)
+        return l10n::T("Could not start multiplayer: the server list did not answer, so this game could only start with your address visible, and you chose Always use the relay. Try again in a minute, or change Your address in Settings > Multiplayer: Connection.");
+    if (r.code == net::EndReason::CouldNotStart && r.detail.rfind(net::kRelayListRefusedDetail, 0) == 0) {
+        const std::string phrase = RefusalPhrase(r.detail.substr(std::strlen(net::kRelayListRefusedDetail)));
+        if (phrase.empty())
+            return l10n::T("Could not start multiplayer: the server list refused this game, so it could only start with your "
+                           "address visible, and you chose Always use the relay. To host anyway, change Your address in "
+                           "Settings > Multiplayer: Connection.");
+        l10n::Fmt(text, sizeof(text),
+                  l10n::T("Could not start multiplayer: the server list refused this game (%s), so it could only start with your address visible, and you chose Always use the relay. To host anyway, change Your address in Settings > Multiplayer: Connection."),
+                  phrase.c_str());
+        return text;
+    }
+    // A port Windows would not open is said with its number, in the shape of a held one.
+    if (r.code == net::EndReason::CouldNotStart && r.detail.rfind(net::kUdpPortShutDetail, 0) == 0) {
+        l10n::Fmt(text, sizeof(text),
+                  l10n::T("Windows did not let the game open UDP port %s.\nChange the port in Settings > Multiplayer: Hosting."),
+                  r.detail.c_str() + std::strlen(net::kUdpPortShutDetail));
+        return text;
+    }
+    // Every other refusal is said by its code's own sentence; the code's id and its detail are the log's (RefusalForLog).
+    if (r.code == net::EndReason::CouldNotStart)
+        return l10n::T("Could not start multiplayer: the network part did not start. Try again; if that does not help, restart the "
+                       "game.");
+    l10n::Fmt(text, sizeof(text), l10n::T("Could not start multiplayer: %s"), l10n::T(info.text));
     return text;
 }
 
-void SayCouldNotStart(const net::Refusal& r) { Say(CouldNotStartText(r), host_state::HostStatusKind::Failed); }
+std::string RefusalForLog(const net::Refusal& r) {
+    std::string out = std::string("[") + net::Describe(r.code).id + "] ";
+    // The detail of a held port names another program, a personal value.
+    return out + (r.code == net::EndReason::UdpPortInUse ? "another process holds the UDP port" : ue_wrap::log::Text(r.detail).c_str());
+}
+
+std::string WithHostAgain(std::string said) {
+    said += '\n';
+    said += l10n::T("To host again, leave to the main menu, open Start game and press Host this game.");
+    return said;
+}
+
+void SayCouldNotStart(const net::Refusal& r) {
+    Say(WithHostAgain(CouldNotStartText(r)), host_state::HostStatusKind::Failed);
+}
 
 std::string RefusalWord(const net::lobby::HostInfo& info) {
     return info.refusedWord.empty() ? std::to_string(info.refusedStatus) : info.refusedWord;
 }
 
+std::string RefusalPhrase(const std::string& word) {
+    if (word == "blocked") return l10n::T("you are blocked there");
+    if (word == "build-too-old") return l10n::T("this Multivoid build is too old, update it");
+    return {};
+}
+
+bool RunRefusalPhraseSelftest() {
+    // The last two are an answer with no phrase of its own, as the announcer hands it over (cut to its length), and another.
+    const bool pass = RefusalPhrase("blocked") == l10n::T("you are blocked there") &&
+                      RefusalPhrase("build-too-old") == l10n::T("this Multivoid build is too old, update it") &&
+                      RefusalPhrase("this build is too old to host --").empty() && RefusalPhrase("bad-proof").empty();
+    if (pass) UE_LOGI("host_notice refusal phrase selftest: 4/4 PASS");
+    else UE_LOGE("host_notice refusal phrase selftest FAIL: a server list's answer is worded wrong");
+    return pass;
+}
+
 void SayRefused(const net::lobby::HostInfo& info) {
+    const std::string phrase = RefusalPhrase(RefusalWord(info));
     char text[256];
-    const std::string word = RefusalWord(info);
-    l10n::Fmt(text, sizeof(text), l10n::T("The server list refused to list this game (%s)."), word.c_str());
-    Say(text, host_state::HostStatusKind::Unlisted);
+    const char* said = l10n::T("The server list refused to list this game.");
+    if (!phrase.empty()) {
+        l10n::Fmt(text, sizeof(text), l10n::T("The server list refused to list this game (%s)."), phrase.c_str());
+        said = text;
+    }
+    Say(said, host_state::HostStatusKind::Unlisted);
 }
 
 void SayCancelled() {
     Say(l10n::T("Multiplayer cancelled: you left the world."), host_state::HostStatusKind::Failed);
+}
+
+void SayPlayingAlone() {
+    Say(WithHostAgain(l10n::T("This game is not hosted: the world that loaded is not the one Multivoid was waiting for. You are "
+                              "playing alone.")),
+        host_state::HostStatusKind::Failed);
 }
 
 }  // namespace coop::host_notice

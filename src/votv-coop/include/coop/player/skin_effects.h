@@ -16,16 +16,17 @@
 
 #include "ue_wrap/core/types.h"
 
-#include <optional>
+#include <array>
 #include <string>
 
 namespace coop::skin_effects {
 
-// Remove the old rig before replacing its mesh, then build the builtin rig after the mesh lands.
-// A failed removal retains the rig for the next application attempt.
-bool RemoveRig(void* bodyActor);
-
-// The builtin rig includes:
+// Build (or rebuild on change) the effect rig for `skinName` on `bodyActor`. Called by
+// client_model::ApplySkinToBody after the mesh lands; a non-builtin skin (dr_kel, converter paks)
+// tears any previous rig down and builds nothing. Idempotent for an unchanged skin with a live rig.
+// False when the skin has to be applied again: its kerfur class is still loading, or the Gamer's material was not made.
+//
+// What it builds:
 //   - the base kerfurOmega_C SCS rig plus the variant class's own (ue_wrap/scs_rig: particles,
 //     point light, decals, eff_* audio), TEMPLATE-FAITHFUL: a node the game authors dormant -- the
 //     makeSentient-only joint-life sparks and lifeLight, bAutoActivate/bVisible false -- stays OFF.
@@ -37,20 +38,34 @@ bool RemoveRig(void* bodyActor);
 //     blue/pink/green.
 bool Apply(void* bodyActor, const std::string& skinName);
 
+// A Gamer body (coop/player/gamer_glow) lost a material it paints: its skin is to be applied again.
+bool NeedsReapply(void* bodyActor);
+
 // Tear the rig down before the body actor dies (destroys the face actor;
 // components go down with the actor). RemotePlayer::Destroy calls this right
 // before DestroyActor.
 void OnBodyDestroyed(void* bodyActor);
-void* OutfitComponent(void* actor);
-std::optional<bool> ChangeOutfitOnly(void* actor, const std::string& key);
-bool NeedsReapply(void* actor);
-void TickGamer();
-void SetOutfitPose(void* actor, void* parent);
 
 // Hide/show the rig's scene components -- the ragdoll flop hides the kel
 // meshes (peer_ragdoll, plush style), and floating sparks/light over a hidden
 // body give the trick away. Audio keeps playing (the peer is still there).
 void SetRigVisible(void* bodyActor, bool visible);
+
+// An outfit is a second mesh over the body and posed by it, as the game's updateDrip dresses a kerfur (kerfur_maid's dress);
+// Apply puts one on each of the body's two meshes. Here every outfit is hidden and shown with its mesh: sitting, falling,
+// noclip, the hide setting, a peer's fall. A Gamer body takes this moment's colours. Once a tick; a body with neither costs
+// two compares.
+void Tick();
+
+// The outfits on this body: on mesh_playerVisible, then on the character mesh; null where there is none.
+std::array<void*, 2> OutfitsOf(void* bodyActor);
+
+// The colour this Gamer body was last painted with; false for any other. For a drill.
+bool ReadGamerColor(void* bodyActor, ue_wrap::FLinearColor& out);
+
+// Lets this body's face draw its screen in a paused game too: the face is an actor of its own, whose capture and animation stand
+// still there, and a screen never drawn is black. For the preview's mannequin; nothing for a body without a face.
+void FaceRunsInPause(void* bodyActor);
 
 // The volume the DEFAULT step (lib_C::step via votv_lib::CharacterStep) should
 // run at for this body: `fallback` normally, 0 when a REPLACE-mode rig (mynet)

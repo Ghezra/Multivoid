@@ -263,6 +263,12 @@ bool Session::Start(const Config& cfg, const NetHooks& hooks, Refusal* why) {
             coop::config::ResolveInt(coop::config_registry::rows::net_reliable_rate));
         receiveBudget_.ConfigureStreams(2 * cfg_.sendHz);
     }
+    // The password a host asks starts as this start's and is the host's to change after. A client's start drops what an
+    // earlier hosting left, so no reader of the value takes a client's session for a host's.
+    if (cfg_.role == Role::Host)
+        access_.Seed(cfg_.lobbyPassword);
+    else
+        access_.Unseed();
 
     g_session.store(this, std::memory_order_release);
     SteamNetworkingUtils()->SetGlobalCallback_SteamNetConnectionStatusChanged(
@@ -315,7 +321,7 @@ bool Session::StartLanDirect(Refusal* why) {
         if (hListen == k_HSteamListenSocket_Invalid) {
             UE_LOGE("net: CreateListenSocketIP(port=%u) failed", cfg_.port);
             // A port Windows will not open, a range it has reserved among them: the player is told which port.
-            if (why) why->detail = "UDP port " + std::to_string(cfg_.port) + " could not be opened";
+            if (why) why->detail = kUdpPortShutDetail + std::to_string(cfg_.port);
             return false;
         }
         hListen_.store(hListen);

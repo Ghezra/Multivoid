@@ -17,6 +17,11 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/meadow_selftest_rows.cpp
     src/coop/dev/order_probe.cpp
     src/coop/dev/spawn_order_probe.cpp
+    src/coop/dev/opening_drill.cpp
+    src/coop/dev/opening_drill_guest.cpp
+    src/coop/dev/opening_drill_host.cpp
+    src/coop/dev/opening_drill_press.cpp
+    src/coop/dev/opening_drill_world.cpp
     src/coop/dev/prop_birth_key_probe.cpp
     src/coop/dev/impact_damage_probe.cpp
     src/coop/dev/build_probe.cpp
@@ -64,6 +69,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/native_click_probe.cpp
     src/coop/dev/native_click_probe_aim.cpp
     src/coop/dev/skin_thumb_probe.cpp
+    src/coop/dev/skin_list_drill.cpp
     src/coop/dev/text_field_drill.cpp
     src/coop/dev/direct_password_drill.cpp
     src/coop/dev/connwords_drill.cpp
@@ -150,6 +156,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/hostile_drill_walk.cpp
     src/coop/dev/world_roll_drill.cpp
     src/coop/dev/strike_drill.cpp
+    src/coop/dev/church_roll.cpp
     src/coop/dev/wa_keep_drill.cpp
     src/coop/dev/host_keep_drill.cpp
     src/coop/dev/host_keep_things.cpp
@@ -459,6 +466,10 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/body_push_drill_client.cpp
     src/coop/dev/body_push_drill_host.cpp
     src/coop/dev/body_push_drill_hits.cpp
+    src/coop/dev/setdown_drill.cpp
+    src/coop/dev/setdown_drill_client.cpp
+    src/coop/dev/setdown_drill_held.cpp
+    src/coop/dev/setdown_drill_host.cpp
     src/coop/dev/voice_engine_drill.cpp
     src/coop/dev/voice_engine_drill_camcorder.cpp
     src/coop/dev/voice_engine_drill_host.cpp
@@ -508,6 +519,8 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/live_store_readout.cpp
     src/coop/dev/hotbar_icon_probe.cpp
     src/coop/dev/inventory_pickup_drill.cpp
+    src/coop/dev/inventory_pickup_drill_client.cpp
+    src/coop/dev/inventory_pickup_drill_host.cpp
     src/coop/dev/drone_probe.cpp
     src/coop/dev/native_pile_inert_probe.cpp
     src/coop/dev/pile_late_load.cpp
@@ -517,6 +530,15 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/pile_defer_drill.cpp
     src/coop/dev/pile_defer_drill_host.cpp
     src/coop/dev/pile_orphan_drill.cpp
+    src/coop/dev/pile_take_drill.cpp
+    src/coop/dev/pile_take_drill_reads.cpp
+    src/coop/dev/pile_take_drill_stand.cpp
+    src/coop/dev/pile_take_drill_alone.cpp
+    src/coop/dev/pile_take_drill_host.cpp
+    src/coop/dev/pile_take_drill_guest.cpp
+    src/coop/dev/pile_take_drill_take.cpp
+    src/coop/dev/pile_take_drill_pick.cpp
+    src/coop/dev/pile_take_drill_judge.cpp
     src/coop/dev/chipscrap_drill.cpp
     src/coop/dev/chipscrap_drill_client.cpp
     src/coop/dev/chipscrap_drill_host.cpp
@@ -699,6 +721,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/ragdoll_body_drill_drive.cpp
     src/coop/dev/ragdoll_body_drill_hostile.cpp
     src/coop/dev/ragdoll_body_drill_joints.cpp
+    src/coop/dev/ragdoll_body_drill_outfit.cpp
     src/coop/dev/ragdoll_body_drill_join.cpp
     src/coop/dev/ragdoll_body_drill_push.cpp
     src/coop/dev/ragdoll_body_drill_rounds.cpp

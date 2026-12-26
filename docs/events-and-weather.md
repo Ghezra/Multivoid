@@ -56,62 +56,62 @@ received state is applied through the mutator functions rather than field writes
 dozens of Blueprint listeners (`coop/world/weather_rain`). The actor's lightning timer only flashes the sky and nothing
 in the game starts it `[RD]`, so no lane takes it.
 
-A lightning strike is a transient actor that the world's sources bear from their own Blueprint graphs, so the
-script-body gate watches the strike's own begin play on both roles (`coop/world/weather_lightning`). The host sends
-where its begin play put it. On a client every strike, the host's copy or one the client's own game bore, begins with
-the game's two switches for a strike's damage and blast written (`ue_wrap/world/lightning_strike`), so it is bolt,
-light, sound and flash only; the client takes the blast once, from the host's explosion `[?]`. The outside church's roll
-that throws a storm's strikes is the host's too, and it is thrown around one player picked per roll, so the rate stays
-one world's (`coop/world/storm_target`); a client's own roll is refused `[?]`.
+A lightning strike is a transient actor that the world's sources bear from their own Blueprint graphs, so the script-body
+gate watches the strike's own begin play on both roles (`coop/world/weather_lightning`). The host sends where its begin play
+put it. On a client every strike, the host's copy or one the client's own game bore, begins with the game's two switches for
+a strike's damage and blast written (`ue_wrap/world/lightning_strike`), so it is bolt, light, sound and flash only; the
+client takes the blast once, from the host's explosion `[?]`. The outside church's roll that throws a storm's strikes is the
+host's too, and it is thrown around one player picked per roll, so the rate stays one world's (`coop/world/storm_target`); a
+client's own roll is refused `[?]`. A player in a visited map (the backrooms) is not picked, and with no player in the world
+the roll is refused, as the game's own trip leaves the church behind `[?]`.
 
-Fog is not a flag: the enable flags are config gates, and the active fog is an actor (the rolling
-fog controller, the super fog) that ramps the height-fog density over its own duration and
-destroys itself; the host mirrors the actor's life (`coop/world/weather_fog`). A held lightning rod's strike (its left
-use, at its aim) shows on its holder's machine and its place goes to the host (`RodStrike`), which makes the strike again
-for the world and sends it to every other peer (`[V]` `groupq`, three peers, before the strike's begin-play watch). The red sky is a
-story event actor that the clock's hour pulse toggles at noon on every peer -- a living one ends,
-else a one-percent roll starts one -- dispatched inside the Blueprint, where the script-body gate still sees the toggle: the host sends
-its red sky as each toggle leaves it, and a client refuses its own and runs the host's through the same toggle
-(`coop/world/weather_redsky`). The Bad Sun is a story event actor too, but every peer runs its own copy by the shared
-clock and the harm is local: its widget traces from the local camera and hurts the local player. The host owns whether a
-copy exists -- it sends its state as
-`Spawn Bad Sun` returns and as its copy's own `remove()` returns (the midnight roll stays the host's,
-and now crosses). A client's own `Spawn Bad Sun` is refused at the script-body gate, and a client
-keeps exactly one copy: the host's present spawns one if none lives, and the host's absent destroys
-an inactive copy at once and leaves an active one to fade by its own clock
-(`coop/world/weather_badsun`). The clock half is `[V]` (a client's own copy activates at 07:00); the
-wire half is `[V]` (the lane's drill: a spawn, a refused client spawn, the end, a rejoin and a joiner's
-stale copy, each with its red), the day cycle's midnight route `[V]`, and the cheat menu's `[RD]` (its
-handler needs a Sandbox or flying world). The black fog and the rolling fog the clock rolls
-funnel through the engine's finish-spawning call, where a client-side catch destroys any birth
-the host did not command (`coop/world/weather_event_births`). The black fog's whole show plays round the local
-camera and runs on its own clock for about three minutes, so the host's weather state carries whether one lives: a
-client spawns its own copy at the host's start, or at a join while it runs, and runs it out through its own fade at the host's end (a destroy from outside leaves the ambience muted and plays the end's thump, `[RD]` the blackFog blueprint); the
-eyes its timer spawns are the host's: a client's fog
-is refused its own (`coop/world/weather_fog`) and its player sees the host's as copies (`coop/creatures/owner_entity_sync`).
-The rolling fog's density follows a noise its
-controller seeds at random on each peer; the host's state carries its time, pace and duration too, which a client writes on
-its copy (Ghezra/Multivoid issue 55). The actor rolls that time 0.2 s after it is made, so the host announces its fog only after the script gate has seen the roll, and a client's mirror, which rolls its own at the same delay, gets the host's time written back at once (`coop/world/weather_fog`).
+Fog is not a flag: the enable flags are config gates, and the active fog is an actor (the rolling fog controller, the super
+fog) that ramps the height-fog density over its own duration and destroys itself; the host mirrors the actor's life
+(`coop/world/weather_fog`). A held lightning rod's strike (its left use, at its aim) shows on its holder's machine and its
+place goes to the host (`RodStrike`), which makes the strike again for the world and sends it to every other peer (`[V]`
+`groupq`, three peers, before the strike's begin-play watch). The red sky is a story event actor that the clock's hour pulse
+toggles at noon on every peer -- a living one ends, else a one-percent roll starts one -- dispatched inside the Blueprint,
+where the script-body gate still sees the toggle: the host sends its red sky as each toggle leaves it, and a client refuses
+its own and runs the host's through the same toggle (`coop/world/weather_redsky`). The Bad Sun is a story event actor too,
+but every peer runs its own copy by the shared clock and the harm is local: its widget traces from the local camera and
+hurts the local player. The host owns whether a copy exists -- it sends its state as `Spawn Bad Sun` returns and as its
+copy's own `remove()` returns (the midnight roll stays the host's, and now crosses). A client's own `Spawn Bad Sun` is
+refused at the script-body gate, and a client keeps exactly one copy: the host's present spawns one if none lives, and the
+host's absent destroys an inactive copy at once and leaves an active one to fade by its own clock
+(`coop/world/weather_badsun`). The clock half is `[V]` (a client's own copy activates at 07:00); the wire half is `[V]` (the
+lane's drill: a spawn, a refused client spawn, the end, a rejoin and a joiner's stale copy, each with its red), the day
+cycle's midnight route `[V]`, and the cheat menu's `[RD]` (its handler needs a Sandbox or flying world). The black fog and
+the rolling fog the clock rolls funnel through the engine's finish-spawning call, where a client-side catch destroys any
+birth the host did not command (`coop/world/weather_event_births`). The black fog's whole show plays round the local camera
+and runs on its own clock for about three minutes, so the host's weather state carries whether one lives: a client spawns
+its own copy at the host's start, or at a join while it runs, and runs it out through its own fade at the host's end (a
+destroy from outside leaves the ambience muted and plays the end's thump, `[RD]` the blackFog blueprint); the eyes its timer
+spawns are the host's: a client's fog is refused its own (`coop/world/weather_fog`) and its player sees the host's as copies
+(`coop/creatures/owner_entity_sync`). The rolling fog's density follows a noise its controller seeds at random on each peer;
+the host's state carries its time, pace and duration too, which a client writes on its copy (Ghezra/Multivoid issue 55). The
+actor rolls that time 0.2 s after it is made, so the host announces its fog only after the script gate has seen the roll,
+and a client's mirror, which rolls its own at the same delay, gets the host's time written back at once
+(`coop/world/weather_fog`).
 
-Fireflies are the one peer-symmetric weather: the spawner rolls a ring around the local camera,
-so every peer keeps its own and shares each spawn, and the union is fireflies near everyone
-(`coop/world/firefly_sync`).
+Fireflies are the one peer-symmetric weather: the spawner rolls a ring around the local camera, so every peer keeps its own
+and shares each spawn, and the union is fireflies near everyone (`coop/world/firefly_sync`).
 
 ### Holidays
 
 The game decides its four holiday flags (`isHalloween`, `isChristmas`, `isEaster`, `april1st`) once per level load from the
 machine's own date, in the gamemode's `setJolly`, and each ATV writes an `april1st` of its own at its begin play. A joiner
 whose clock says another day would load the host's save into another holiday: a witch broom that ends itself, a tree that is
-not there, a winter that is not. The host's server row `world.holidays` (`auto`, `none`, or a comma-separated set of halloween,
-christmas, easter and april1st, in any case; `/set world.holidays <set>`, and no other text is taken) is the choice, and only a
-person writes it. What the host's world came to from it is a second row, `world.holidays_today`, which the mod alone writes
-and every client takes: on its session's first tick the host resolves `auto` from the four flags its own world loaded with, an
-explicit set is written into the host's gamemode, and a `/set world.holidays auto` mid-session runs the game's own date logic
-again. A client's `setJolly` is cancelled in a gameplay world and writes the held set instead, before the objects the save
-loads, and each of its ATVs takes the set's `april1st` at its begin play (`coop/world/holiday_sync`). What the host's world
-decided at its own load keeps the date-based flags, since the game decides holidays once per load and the host's load comes
-before its session. A client that holds no `world.holidays_today` when its world loads, or a text that names no holiday, runs
-the game's own date logic and says so once. `[?]` the rig's drill (`coop/dev/holiday_drill`: join, broom, atv) has not run on this build.
+not there, a winter that is not. The host's server row `world.holidays` (`auto`, `none`, or a comma-separated set of
+halloween, christmas, easter and april1st, in any case; `/set world.holidays <set>`, and no other text is taken) is the
+choice, and only a person writes it. What the host's world came to from it is a second row, `world.holidays_today`, which
+the mod alone writes and every client takes: on its session's first tick the host resolves `auto` from the four flags its
+own world loaded with, an explicit set is written into the host's gamemode, and a `/set world.holidays auto` mid-session
+runs the game's own date logic again. A client's `setJolly` is cancelled in a gameplay world and writes the held set
+instead, before the objects the save loads, and each of its ATVs takes the set's `april1st` at its begin play
+(`coop/world/holiday_sync`). What the host's world decided at its own load keeps the date-based flags, since the game
+decides holidays once per load and the host's load comes before its session. A client that holds no `world.holidays_today`
+when its world loads, or a text that names no holiday, runs the game's own date logic and says so once. `[?]` the rig's
+drill (`coop/dev/holiday_drill`: join, broom, atv) has not run on this build.
 
 ### Who rolls
 

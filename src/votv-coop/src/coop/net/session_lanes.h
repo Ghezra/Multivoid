@@ -168,7 +168,6 @@ constexpr bool IsClientRelayableReliableKind(ReliableKind k) {
     // BuryState is not relayable: the host holds the mounds and the holes and sends every row itself; a client authors none.
     // BuryAsk is not relayable either: a dig, a use or a throw is an ask the host judges and runs itself; BuryAnswer is the host's, and
     // BuryCarry (the held item of a use) is a client's word for the host alone.
-    case ReliableKind::TrashPileState:    // symmetric
     case ReliableKind::FireflySpawn:      // each peer spawns near its own camera and shares
     case ReliableKind::OwnerEntitySpawn:  // each peer owns its stalker; every peer must see it
     case ReliableKind::OwnerEntityPose:
@@ -184,8 +183,8 @@ constexpr bool IsClientRelayableReliableKind(ReliableKind k) {
     // peer a record the arbiter has not validated yet, and two of them would build the hook.
     case ReliableKind::InventoryPickup:   // peer-symmetric
     // ChatMessage is not relayable: chat is host-authored. A client's line reaches the host as an intent; the host
-    // commits it with a sequence number and broadcasts an authored line to everyone. The relay fires on the net
-    // thread at receive time, before a sequence number can exist, so a relayed copy would have no position in the
+    // decides who hears it and sends them an authored line, numbered when everyone does. The relay fires on the net
+    // thread at receive time, before either exists, so a relayed copy would reach everyone and have no place in the
     // order. EmailAppend is not relayable either: emails are host-authored, and a client's append is refused at the
     // host's receive edge (client_authorship.h). CommandRequest likewise: the host answers the sender alone.
     case ReliableKind::EmailDelete:       // player-symmetric
@@ -259,6 +258,8 @@ inline bool IsPreWorldSendableKind(ReliableKind k) {
     case ReliableKind::PermissionGrants:
     // A command's answer is a private text line; the receiver touches no world.
     case ReliableKind::CommandReply:
+    // The answer to a chat line: stateless, one line on the screen, and a loading guest may talk.
+    case ReliableKind::ChatAnswer:
     // PropDriveEnd stays gated: it names a prop by eid, which a joiner has only after its world is up,
     // and the world-ready replay re-sends every driven prop's pose in any case. The syncer pair likewise.
     // BuryState stays gated: its rows name mounds and holes of a world the joiner has only once it is up, and the slot's drain starts at

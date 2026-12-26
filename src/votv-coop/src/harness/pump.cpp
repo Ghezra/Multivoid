@@ -35,6 +35,7 @@
 #include "coop/dev/content_button_drill.h"
 #include "coop/dev/nameplate_probe.h"
 #include "coop/dev/skin_thumb_probe.h"
+#include "coop/dev/skin_list_drill.h"
 #include "coop/element/class_load_wait.h"
 #include "coop/session/world_load_episode.h"
 #include "ue_wrap/core/class_resolve.h"
@@ -57,7 +58,7 @@
 #include "coop/dev/mod_settings_drill.h"
 #include "coop/dev/mute_drill.h"
 #include "coop/dev/radio_rule_drill.h"
-#include "coop/dev/settings_opener_drill.h"
+#include "coop/dev/turn_on_drill.h"
 #include "coop/dev/widget_event_probe.h"
 #include "coop/dev/world_singleton_parity.h"
 #include "coop/input/game_window_proc.h"
@@ -67,6 +68,7 @@
 #include "coop/player/revive_protection.h"
 #include "coop/player/leave_in_event.h"
 #include "coop/player/run_end_travel.h"
+#include "coop/player/skin_effects.h"
 #include "coop/player/vidcam_hint.h"
 #include "coop/save/new_save_forget.h"
 #include "coop/session/host_intent.h"
@@ -82,7 +84,6 @@
 #include "ui/host_tools/host_tools_window.h"
 #include "ui/join_cover.h"
 #include "ui/mod_settings/mod_settings.h"
-#include "ui/mod_settings/settings_opener.h"
 #include "ui/nameplate_widget.h"
 #include "ui/net_stats_panel.h"
 #include "ui/object_labels.h"
@@ -322,6 +323,8 @@ void TickFrameTail() {
     coop::dev::nameplate_probe::Tick();
     // [dev] The skin thumbnail probe's main-menu arm (the world arms run on the session tick); a latched enum read when off.
     coop::dev::skin_thumb_probe::TickMenu();
+    // [dev] The skin list drill, at the main menu; a latched read when its row is empty.
+    coop::dev::skin_list_drill::Tick();
     // [dev] Every keyed Init body the script gate sees; a latched read when off.
     coop::dev::init_seam_probe::Tick();
     // [dev] The rig's asset folder written after each of the game's two copies of it (a gamemode's begin play, lib_C::setSettings); a latched read when the row is unset.
@@ -355,10 +358,10 @@ void TickFrameTail() {
     coop::dev::join_resend_drill::OnFrameTail(g_session.load(std::memory_order_acquire));
     // The mod's settings rows in the game's settings screen: the watches, once, and the sections added to a screen that has started.
     ui::mod_settings::OnFrameTail();
-    // The opener's one cursor move onto the row it showed, once the row's painted rect has settled; a bool read with no request.
-    ui::mod_settings::settings_opener::OnFrameTail();
     // The Profile section's skin pictures and list, while that section is on screen; a few flag reads when no screen is up.
     ui::mod_settings::TickProfile();
+    // A skin's dress hidden and shown with its body, in session or out of one; one compare per body without a dress.
+    coop::skin_effects::Tick();
     // [dev] The mod-settings drill: opens the game's settings screen and drives the
     // presses of its rows and buttons; a latched read when the row is off.
     coop::dev::mod_settings_drill::OnFrameTail(g_session.load(std::memory_order_acquire));
@@ -375,9 +378,9 @@ void TickFrameTail() {
     coop::dev::content_button_drill::OnFrameTail();   // [dev] the Players page's Custom content button; a latched read when off
     coop::dev::host_tools_drill::OnFrameTail();    // [dev] the Tools window's drill; a latched read when the row is off
     coop::dev::keys_drill::OnFrameTail();          // [dev] the rebindable keys' drill; a latched read when the row is off
-    // [dev] The settings-opener drill: presses Open Settings on the browser and the code window and judges where the row lands; a
-    // latched read when the row is off.
-    coop::dev::settings_opener_drill::OnFrameTail();
+    // [dev] The turn-on drill: presses Turn on in the browser and the code window and reads the settings file; a latched read
+    // when the row is off.
+    coop::dev::turn_on_drill::OnFrameTail();
     // [dev] The widget event probe: a page with a slider and a scroll box, driven by posted input; a latched read when the row
     // is off.
     coop::dev::widget_event_probe::OnFrameTail();

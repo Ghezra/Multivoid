@@ -19,6 +19,7 @@
 #include "coop/props/fireext_thrust_sync.h"
 #include "coop/props/food_tick_gate.h"
 #include "coop/props/glowstick_sync.h"
+#include "coop/props/hand_give.h"
 #include "coop/props/hacksaw_cut.h"
 #include "coop/props/pack_handover.h"
 #include "coop/props/pack_trash_intent.h"
@@ -55,7 +56,6 @@
 #include "coop/props/trash_channel.h"
 #include "coop/props/trash_clump_pose_stream.h"
 #include "coop/props/trash_collect_sync.h"
-#include "coop/props/trash_pile_sync.h"
 #include "coop/props/clump_birth.h"
 #include "coop/props/trash_roll.h"
 #include "coop/props/dingus_sync.h"
@@ -75,6 +75,7 @@ void OnPeerLeft(int slot) {
     COOP_CLEANUP_STEP("peer-left", coop::props::container_act_host::OnPeerGone(static_cast<uint8_t>(slot)));  // a record it held in escrow goes back
     COOP_CLEANUP_STEP("peer-left", coop::prop_nametag::OnPeerGone(static_cast<uint8_t>(slot)));  // a nametag it had half sent
     COOP_CLEANUP_STEP("peer-left", coop::prop_act_host::OnPeerGone(static_cast<uint8_t>(slot)));  // a take or use it had reserved
+    COOP_CLEANUP_STEP("peer-left", coop::hand_give::OnPeerLeft(static_cast<uint8_t>(slot)));  // a prop it was owed for its hand
 }
 
 void OnDisconnect() {
@@ -83,6 +84,7 @@ void OnDisconnect() {
     COOP_CLEANUP_STEP("disconnect", coop::props::container_act_host::OnDisconnect());  // restore the records held in escrow, drop the tallies and refusals
     COOP_CLEANUP_STEP("disconnect", coop::prop_act_host::OnDisconnect());  // drop the take-or-use tallies, refusals and reservations
     COOP_CLEANUP_STEP("disconnect", coop::snack_act::OnDisconnect());  // drop the snacks marked for publication
+    COOP_CLEANUP_STEP("disconnect", coop::hand_give::OnDisconnect());  // the props owed to a hand or waiting for one
     COOP_CLEANUP_STEP("disconnect", coop::props::container_act_request::OnDisconnect());  // drop the pending container act, its expired records and unsent commits
     COOP_CLEANUP_STEP("disconnect", coop::props::pack_handover::OnDisconnect());  // a backpack held or kept goes
     COOP_CLEANUP_STEP("disconnect", coop::prop_act_request::OnDisconnect());  // drop the pending take or use, its latch and its expired records
@@ -117,7 +119,6 @@ void OnDisconnect() {
     COOP_CLEANUP_STEP("disconnect", coop::props::prop_record_refresh::OnDisconnect());  // session release, counters, the drill red's map
     COOP_CLEANUP_STEP("disconnect", coop::props::prop_can_state::OnDisconnect());  // its counters (what is known of every can goes with the world)
     COOP_CLEANUP_STEP("disconnect", coop::prop_throw::OnDisconnect());  // the thrower's records of its own throws
-    COOP_CLEANUP_STEP("disconnect", coop::trash_pile_sync::OnDisconnect());
     COOP_CLEANUP_STEP("disconnect", coop::pack_trash_intent::OnDisconnect());  // with no session the game's own bagging stands
     COOP_CLEANUP_STEP("disconnect", coop::open_container_sync::OnDisconnect());
     COOP_CLEANUP_STEP("disconnect", coop::doll_sync::OnDisconnect());

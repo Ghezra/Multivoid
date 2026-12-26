@@ -72,13 +72,14 @@ struct ArmResult {
 // Host, and the verdict is the intent's end (without it the Play is the game's plain one). SpRed: the plain-Play red arms an intent
 // before the game's plain Play, as if the product left one standing. ForcedDrop: the intent's Play returns without loading, so the
 // witness drops it, as the verdict expects. ExpectFallback: the dead-master arm. VersionBack: the Launch-anyways panel's Back.
-// Rehost: hosted, back to the menu through the pause menu's Menu, hosted again. PortRowArm: the window's port row is read
-// under both answers of "Hosted with", and the hosted session's open port against it.
+// Rehost: hosted, back to the menu through the pause menu's Menu, hosted again. PortRowArm: the line under the window's
+// answers is read as they change, and the hosted session's open port against it.
 bool PortRowArm();
 bool HostMode();
 bool SpRed();
 bool ForcedDrop();
 bool ExpectFallback();
+bool RelayArm();   // the dead-master arm under net.ice=relay: the start is refused, nothing hosts and no announce is kept
 bool VersionBack();
 bool Rehost();
 
@@ -107,6 +108,10 @@ struct HostVerdict {
 };
 void HostBegin();
 bool HostStartFailed(std::string& text);
+
+// A failed notice that is a verdict by itself, asked at every tick of the walk: the play-alone notice in any arm but the one that
+// expects it, and, with `beforeArm`, a start the window's Host had refused before anything armed. The FAIL's reason, or empty.
+std::string NoticeFail(bool beforeArm);
 HostVerdict HostTick(HostWalk& walk, const coop::host_intent::Tally& tally, uint64_t frame, uint64_t nowMs, uint64_t waitedSinceMs);
 
 // The host window's key steps (hs_drill_window.cpp), run once with the window open before the Host press: a posted Enter and a
@@ -115,8 +120,8 @@ HostVerdict HostTick(HostWalk& walk, const coop::host_intent::Tally& tally, uint
 // page answers Escape with nothing, so the count is what is read). With the menu's keyboard give-back skipped once (ui/native_surface's
 // drill seam) a posted Escape must not reach the menu (the control); the walk presses the bar again (Press), Escape leaves the name
 // box, Escape closes the window with the give-back made, and one more Escape must reach the menu exactly once; the bar is pressed
-// a last time and the window opened again reads the answers it first opened with; with PortRowArm the port row is read
-// then, under both answers. Going: asked again next tick. Press: the window is closed and the walk presses the bar again. Done: on to the Host press. Fail is a decided answer of the product, Invalid a step
+// a last time and the window opened again reads the answers it first opened with; with PortRowArm the line under
+// the answers is then read as they change. Going: asked again next tick. Press: the window is closed and the walk presses the bar again. Done: on to the Host press. Fail is a decided answer of the product, Invalid a step
 // that could not be taken. `WindowDone` is true once Done was said. InstallKeyWatch registers the count's observer (drill on only).
 // SurfaceHeld: whether ui/native_surface holds more surfaces than the other owners held (`before`) when the Host window first stood; the walk asks after the travel, when the window's own
 // must be gone.

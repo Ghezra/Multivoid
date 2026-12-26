@@ -11,6 +11,7 @@
 #include "coop/player/roster.h"
 #include "coop/player/roster_ledger.h"
 #include "coop/player/skin_shown.h"
+#include "coop/session/host_access.h"
 #include "coop/session/host_code.h"
 #include "coop/session/local_grants.h"
 #include "coop/session/rig_ready.h"
@@ -18,6 +19,8 @@
 #include "coop/text/utf8_codec.h"
 #include "coop/voice/voice_chat.h"
 #include "l10n/l10n.h"
+#include "ui/chat/chat_editor.h"
+#include "ui/host_access_window.h"
 #include "ui/moderation_window.h"
 #include "ui/multiplayer_menu.h"
 #include "ui/native_screen.h"
@@ -29,7 +32,6 @@
 #include "ui/pause_players/pause_players_records.h"
 #include "ui/pause_players/pause_players_rights.h"
 #include "ui/pause_players/pause_players_state.h"
-#include "ui/rights_seal_dialog.h"
 #include "ui/skin_thumbs.h"
 #include "ui/world_rules_window.h"
 #include "ue_wrap/core/cached_obj_ref.h"
@@ -197,6 +199,12 @@ void OnMic(int slot) {
     if (g_pageBuilt) Redraw(M::ApplyMic(slot));
 }
 
+// Always registered: the host changed the running game's password, whether or not the page is shown.
+void OnAccessChanged() {
+    Validate();
+    if (g_pageBuilt) detail::StatusRefresh();
+}
+
 // The skins the rows wear, asked of the picture bake (a name already known keeps its state).
 void RequestSkins() {
     std::vector<std::string> names;
@@ -219,10 +227,11 @@ void OnSkin(int slot) {
 
 // ---- the page's close work -----------------------------------------------------------------------------------------
 
-// The model side of the close work, safe when the widgets are gone: the ban window down, the per-open observers off and the
-// pick dropped.
+// The model side of the close work, safe when the widgets are gone: the page's windows down, the per-open observers off and
+// the pick dropped.
 void CloseModelWork() {
     ui::moderation_window::Close("the page closed");
+    ui::host_access_window::Close("the page closed");
     ui::skin_thumbs::Hidden();
     coop::roster::SetRowObserver(nullptr);
     coop::voice_chat::SetMicObserver(nullptr);
@@ -422,9 +431,6 @@ void OnPlayersClicked(void*, void*) {
     void* const sw = Switcher(menu);
     if (g_owner.Show(sw, g_pageBuilt) != NS::PageOwner::ShowResult::Shown) return;
     OpenWork();
-    // The refusal of an edit names this page: the host is asked here about the folder he hosts, for rights a
-    // session started without and for rights put on disk during it. A guest hosts none, so is asked nothing.
-    ui::rights_seal_dialog::AskIfHostedSealed();
 }
 
 bool InSession() {
@@ -465,6 +471,7 @@ void OnResumePost(const sg::Call& c) {
     Validate();
     ++g_seen.resume;
     ui::world_rules_window::Close("the pause menu closed");
+    ui::chat_editor::Close("the pause menu closed");   // opened from the pause menu's Settings
     if (dev::Red("resume")) return;   // the drill's red: the close work is skipped
     ClosePage("resume");
 }
@@ -528,6 +535,7 @@ void OnSessionEnd() {
     Validate();
     ui::world_rules_window::Close("session end");
     ui::moderation_window::Close("session end");
+    ui::host_access_window::Close("session end");
     detail::ShowButton(false);
     if (!dev::Red("sessionend")) ClosePage("session end");   // the drill's red: the switcher is not handed back
     M::Clear();
@@ -581,6 +589,7 @@ void Install() {
     M::Install();
     ui::world_rules_window::Install();
     coop::host_code::changed.Add(&OnHostCodeChanged);
+    coop::host_access::SetOnChanged(&OnAccessChanged);
     page_state::SetPageProbes(&PageLive, &PageShown);
     coop::skin_shown::Subscribe(&OnSkin);
     coop::session::local_grants::AddBitsObserver(&OnBits);
@@ -618,6 +627,9 @@ void* CardPicture(int rank) { return pool::CardPictureNow(rank); }
 uint16_t OpenPort() { return detail::OpenPortNow(); }
 std::wstring PortLine() { return detail::PortTextNow(); }
 void* PortCopyButton() { return detail::PortCopyButtonNow(); }
+void* PasswordChangeButton() { return detail::PasswordChangeButtonNow(); }
+void* PasswordShowButton() { return detail::PasswordShowButtonNow(); }
+std::wstring PasswordLine() { return detail::PasswordTextNow(); }
 std::wstring BandLabel(int which) { return detail::BandLabelNow(which); }
 std::wstring ReplyLine() { return detail::ReplyNow(); }
 int LiveCards() { return pool::RowList().LiveEntries(); }

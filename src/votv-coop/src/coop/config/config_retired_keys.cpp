@@ -15,6 +15,9 @@ struct Retired { const char* key; const char* note; bool drop = false; };
 // Keep the newest first; a line stays here for as long as an ini written by
 // the build that had the key could still be on someone's disk.
 constexpr Retired kRetired[] = {
+    { "net.lobby_locked",
+      "retired because a game you host asks for its password whenever it has one (net.lobby_password); an empty "
+      "password means anyone may join. This line does nothing now and is safe to remove.", true },
     { "freecam",
       "retired because the free camera has a key of its own now, in Settings, Binds (cheats.camera_key, Home by "
       "default), which works while cheats are on. This line does nothing now and is safe to remove.", true },
@@ -75,7 +78,7 @@ constexpr Retired kRetired[] = {
       "line does nothing now and is safe to remove.", true },
     { "player_guid",
       "retired in b144 -- your player identity moved to the file "
-      "multivoid_identity.key in the game's SaveGames\\multivoid folder, which "
+      "multivoid_identity.key in the mod's own folder (Mods\\Multivoid), which "
       "cannot be copied out of a screenshot. This line does nothing now and is "
       "safe to remove." },
     { "net.identity",

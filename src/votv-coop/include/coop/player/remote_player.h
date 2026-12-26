@@ -53,6 +53,7 @@ public:
     // placeholder, in front of the local player, which says nothing of where the peer is.
     bool HasPose() const { return hasPose_; }
     bool Crouched() const { return (curStateBits_ & coop::net::kStateBitCrouched) != 0; }  // by the last pose applied
+    bool Away() const { return (curStateBits_ & coop::net::kStateBitAway) != 0; }  // by the last pose applied
 
     // Receiver-side interpolation, two calls on the game thread. SetTargetPose on each new pose
     // from the wire: computes the error from the current applied pose and opens a kInterpWindowMs
@@ -77,8 +78,7 @@ public:
     // it for a slot whose puppet is no longer valid, so a body gone mid-flash keeps nothing of the flash rooted.
     void ReleaseHurtFlash();
 
-    // An absolute position only (a teleport, no sweep), for the harness; the network path is
-    // SetTargetPose and Tick.
+    // An absolute position only (a teleport, no sweep), for the harness; the network path is SetTargetPose and Tick.
     bool SetLocation(const ue_wrap::FVector& location);
 
     // The engine-reported location; false when the puppet is not valid or the read failed.
@@ -92,10 +92,11 @@ public:
         return hasPose_;
     }
 
-    // The world point the nameplate, the voice speaker and a held item's mirror anchor to: the head
-    // bone of the mesh the peer is rendered by (the ragdoll body while ragdolled, the skin mesh
-    // otherwise), lifted above the skull, its height low-pass filtered (about 70 ms; teleports snap). False when the puppet is
-    // not valid or neither its head bone nor its pivot can be read.
+    uint64_t LastPoseMs() const { return lastPoseMs_; }  // the newest streamed pose, steady-clock ms; 0 = never
+
+    // The world point the nameplate, the voice speaker and a held item's mirror anchor to: the head bone of the mesh
+    // the peer is rendered by (the ragdoll body while ragdolled, the skin mesh otherwise), lifted above the skull, its
+    // height low-pass filtered (about 70 ms; teleports snap). False when the puppet or both bone and pivot cannot be read.
     bool TryGetPlateAnchor(ue_wrap::FVector& out) const;
 
     // The point this peer looks from, for a judge that measures a claim against it: the puppet's camera component
@@ -255,6 +256,8 @@ private:
     // dereferences it at mainPlayer_C offsets. -1 means no puppet.
     int32_t internalIdx_ = -1;
 
+    // The puppet actor sits at the wire pose with no offset, both ends being mainPlayer_C with identical settled
+    // component chains; Spawn logs the live chain as a drift diagnostic only.
     // The head anchor for the nameplate and voice: the head bone of the rendered mesh. X and Y are
     // raw; only the height runs through the low-pass (head bob, crouch blends, the flop), and
     // teleports snap. Mutable, since the filter advances inside a const getter, keyed to real
@@ -329,6 +332,7 @@ private:
     // a snap.
     coop::LerpWindow window_;
     bool             hasPose_ = false;  // first packet snaps; spawn placeholder is fake
+    uint64_t         lastPoseMs_ = 0;   // LastPoseMs
     bool             dirty_ = true;     // true while there's an unapplied change to push to the engine
 };
 

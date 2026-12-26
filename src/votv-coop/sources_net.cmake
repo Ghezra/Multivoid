@@ -14,6 +14,7 @@ set(VOTVCOOP_NET_SOURCES
     src/coop/net/connect_history.cpp
     src/coop/net/connection_tuning.cpp
     src/coop/net/lobby_password.cpp
+    src/coop/net/lobby_access.cpp
     src/coop/net/identity_crypto.cpp
     src/coop/net/identity_key_file.cpp
     src/coop/net/identity_key_file_selftest.cpp
@@ -21,10 +22,6 @@ set(VOTVCOOP_NET_SOURCES
     src/coop/net/identity_seal_selftest.cpp
     src/coop/net/machine_id.cpp
     src/coop/net/peer_identity.cpp
-    src/coop/player_data/player_data_dir.cpp
-    src/coop/player_data/adoption.cpp
-    src/coop/player_data/data_home.cpp
-    src/coop/player_data/home_seal.cpp
     src/coop/net/session.cpp
     src/coop/net/session_receive.cpp
     src/coop/net/session_streams.cpp

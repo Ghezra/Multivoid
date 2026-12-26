@@ -2,6 +2,27 @@
 // Included by config_registry_rows_dev.inc after the coffee rows, before the ATV rows, as _dev_octa.inc is. The entry
 // forms are config_registry_rows.inc's.
 
+CFG_ENUM(pile_take_drill, "pile_take_drill", "dev", "off", "off|alone|hand|vacuum|last|away|join|broom|brick|plate|plate_alone",
+    "VOTVCOOP_PILE_TAKE_DRILL",
+    "Drill (every peer, the same arm; run it on a fresh host world): a take from a trash pile is the host's. The host "
+    "picks and prepares what is acted on and judges; a guest is placed beside it by the game's teleport and uses the "
+    "game's own verbs. hand: a press on a pile whose shared key the host replaced gives the piece "
+    "into the guest's hand, under a host id, gripped while "
+    "falling, 40 cm from the hold point after 60 frames, held 60 more, dropped by one use tap, counts equal. brick, "
+    "plate: the same, falling or not, for a brick off a stack and a computer cover taken off from behind its desk. "
+    "vacuum: the vacuum's verb on two piles about a metre apart until both end, one ask a bit, every piece on both peers "
+    "under one id (run it with net.fakelag_ms=150). last (two guests): both press a pile of one bit: one piece, one "
+    "refused as gone. away: a give to a guest holding a brick: the brick stays, the piece lies. join (two guests, the "
+    "second joining while the first is in): the joiner has no copy of a pile the host emptied and the host's counts of "
+    "one it halved. broom: the host's stroke, the counts equal. alone (no guest): the host's own take asks and sends "
+    "nothing. plate_alone (no guest): the game's own take-off of the cover, held as arm plate holds it. rig: VERDICT "
+    "pile_take PASS|FAIL|INVALID. Reds: prop_act_port_ask_off (hand), prop_act_port_tell_off (broom), hand_give_off "
+    "(hand).")
+
+CFG_FLAG(hand_give_off, "hand_give_off", "dev", false, "VOTVCOOP_HAND_GIVE_OFF",
+    "Drill red (CLIENT, with pile_take_drill on both peers): 1 lets the host's give arrive and says so, and the client "
+    "does not take the prop into its hand, so the drill must FAIL. 0 = the prop is taken, as designed.")
+
 CFG_ENUM(pile_defer_drill, "pile_defer_drill", "dev", "off", "off|check|giveup", "VOTVCOOP_PILE_DEFER_DRILL",
     "Drill (BOTH peers, the same value; run it on a fresh host world that rehosts, with one client): the joiner counts "
     "every pile whose bind was deferred to the quiescence sweep, reads bind_wait's tallies and, 20 s after its "

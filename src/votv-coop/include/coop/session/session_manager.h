@@ -13,6 +13,7 @@
 #include "coop/net/session.h"        // coop::net::Config (the produced start request)
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include <utility>
@@ -186,6 +187,11 @@ void SetPlayerCountSource(int (*fn)());
 // every heartbeat beside the count, under the same contract: the heartbeat worker thread calls it.
 void SetLinksSource(net::lobby::LobbyLinks (*fn)());
 
+// Install the source of whether the running host asks a password, for the beat and a create made again: no value
+// while nobody hosts. Under the same contract: the heartbeat worker thread calls it. coop/session/host_access
+// installs it.
+void SetLockedSource(std::optional<bool> (*fn)());
+
 // Install the source of the host's facts for the master (coop/net/announce_facts: the day, the mode, the description and the
 // players), and the request that readies the game-thread reads of the next beat. Under the same contract: both run on the
 // heartbeat worker thread, reading a snapshot and posting, never touching the engine.
@@ -201,15 +207,5 @@ uint64_t RequestedBeatsSent();
 // The last beat the master answered, with the facts it carried (the announcer logs each one): the event a drill waits on.
 // Any thread.
 net::lobby::AnsweredBeat LastAnsweredBeat();
-
-// Host the env-configured session (net.role=host) the way a hosted Play does at its world's start: announce the lobby
-// HIDDEN (the heartbeat keeps it alive, the browser never lists it: script and test lobbies must
-// not pollute the list), choose the session Config from the master's answer (a P2P host takes its
-// signaling token from it; a LanDirect host announces its listen port; no answer starts a
-// LanDirect listen on `env.port`), and queue the start the harness drains. `env` keeps every field
-// the environment set; only the transport fields come from the answer. Posts to the game thread, where
-// host_start::StartHostingWorld runs; a master
-// that is down is logged and hosting continues.
-void HostFromEnv(const std::string& name, const std::string& world, const coop::net::Config& env);
 
 }  // namespace coop::session_manager

@@ -5,8 +5,6 @@
 // Done (the recover judged) closes the round on both. The host says PASS after the last round closes.
 
 #include "ragdoll_body_drill_detail.h"
-#include "coop/player/skin_effects.h"
-#include "ue_wrap/actors/puppet.h"
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -29,7 +27,7 @@ namespace E = ue_wrap::engine;
 constexpr int kBoothRounds = 2;
 constexpr uint64_t kReadyBoundMs = 300000, kSkinBoundMs = 60000, kTakeBoundMs = 5000, kMoveAfterRiseMs = 1000;
 constexpr float kLandedCm = 100.f;
-constexpr const char* kSkins[] = {"kerfur_gamer:maid", "walter_v1sc"};  // a dressed builtin, then a pak scientist
+constexpr const char* kSkins[] = {"kerfur_gamer:maid", "walter_v1sc"};  // a dressed builtin skin whose colours move, then a pak scientist (scientists.pak)
 constexpr int kSkinMidRound = 3;  // the skin arm's round in which the sender changes skin after the viewer's rise: to the builtin skin
 
 int g_round = 0;                      // 0: waiting for both peers; 1..Rounds(): the round; past it: done
@@ -114,17 +112,7 @@ void ViewerTick() {
             if (NowMs() - g_roundMs > kSkinBoundMs) Invalid("the puppet never wore the skin %s", SkinFor(r));
             return;
         }
-        auto& puppet = coop::puppet_drive::Puppet(driver);
-        if (!puppet.valid() || puppet.IsRagdollDisplayed()) return;
-        if (ArmOf() == Arm::Skin && r == 1) {
-            void* dress = coop::skin_effects::OutfitComponent(puppet.actor());
-            if (!CheckDress(puppet.actor(), ue_wrap::puppet::GetMeshPlayerVisibleComponent(puppet.actor()), true)) return;
-            if (!E::SetComponentCollisionEnabled(dress, 1) || E::GetComponentCollisionEnabled(dress) != 1) {
-                Invalid("could not inject QueryOnly on Maid before the fall");
-                return;
-            }
-            Fact("injected QueryOnly on Maid before the fall");
-        }
+        if (!coop::puppet_drive::Puppet(driver).valid() || coop::puppet_drive::Puppet(driver).IsRagdollDisplayed()) return;
         ViewArm(SpecFor(r));
         g_armed = true;
         Tell(Word::Go, driver, r);
@@ -132,17 +120,10 @@ void ViewerTick() {
     }
     ViewTick();
     if (Finished()) return;
-    if (ViewTake(ViewEvent::Risen)) {
-        auto& puppet = coop::puppet_drive::Puppet(driver);
-        if (ArmOf() == Arm::Skin && r == 1 && !CheckDress(puppet.actor(), puppet.OwnFallenMesh(), true)) return;
-        Tell(Word::Risen, driver, r);
-    }
+    if (ViewTake(ViewEvent::Risen)) Tell(Word::Risen, driver, r);
     if (ViewTake(ViewEvent::Enough)) Tell(Word::Enough, driver, r);
     ViewTake(ViewEvent::Ended);
     if (ViewTake(ViewEvent::Recovered)) {
-        auto& puppet = coop::puppet_drive::Puppet(driver);
-        if (ArmOf() == Arm::Skin && r != 2 &&
-            !CheckDress(puppet.actor(), ue_wrap::puppet::GetMeshPlayerVisibleComponent(puppet.actor()), true)) return;
         Tell(Word::Done, driver, r);
         Advance();
     }
@@ -226,10 +207,13 @@ void DriverTick() {
     // The fall ends on the viewer's word: the viewer says INVALID itself when the fall does not settle in time.
     if (rag && !g_upIssued && Heard(Word::Enough, r)) {
         g_upIssued = true;
+        if (!JudgeOutfit(local, coop::local_body::LocalSkinNameCopy(), "own body down")) return;
         const bool ok = E::ForceMainPlayerGetUp(local);
         Fact("round %d: got up (forceGetUp ok=%d) after the viewer's enough", r, ok ? 1 : 0);
     }
-    if (!rag && Heard(Word::Done, r)) Advance();
+    if (!rag && Heard(Word::Done, r)) {
+        if (JudgeOutfit(local, coop::local_body::LocalSkinNameCopy(), "own body up")) Advance();
+    }
 }
 
 }  // namespace

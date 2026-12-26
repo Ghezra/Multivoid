@@ -12,8 +12,16 @@
 #include "coop/cheats/cheat_told.h"
 #include "coop/commands/commands_selftest.h"
 #include "coop/commands/config_scope_selftest.h"
+#include "coop/comms/chat_channels.h"
+#include "coop/comms/chat_channels_file.h"
+#include "coop/comms/chat_circle.h"
+#include "coop/comms/chat_feed.h"
 #include "coop/comms/chat_rate.h"
+#include "coop/comms/chat_resolve.h"
 #include "coop/comms/chat_sync.h"
+#include "coop/comms/chat_table.h"
+#include "coop/comms/chat_tabs.h"
+#include "coop/comms/chat_words.h"
 #include "coop/comms/mute_notice.h"
 #include "coop/creatures/creature_show_copy.h"
 #include "coop/creatures/creature_show_wire.h"
@@ -32,6 +40,8 @@
 #include "coop/net/end_reason.h"
 #include "coop/net/intent_queue.h"
 #include "coop/net/latest_wins.h"
+#include "coop/net/lobby_access.h"
+#include "coop/net/lobby_announcer.h"
 #include "coop/net/lobby_code.h"
 #include "coop/net/lobby_password.h"
 #include "coop/net/lobby_proof.h"
@@ -45,6 +55,7 @@
 #include "coop/custom_picture/custom_picture.h"
 #include "coop/object_content/content.h"
 #include "coop/permissions/permissions_selftest.h"
+#include "coop/player/away_state.h"
 #include "coop/player/hand_history.h"
 #include "coop/player/plate_style.h"
 #include "coop/player/stat_orders_wire.h"
@@ -56,6 +67,7 @@
 #include "coop/save/save_guard.h"
 #include "coop/server_profile/server_profile.h"
 #include "coop/session/boot_selftests.h"
+#include "coop/skin_file/skin_file.h"
 #include "coop/world/explosion_recipe.h"
 
 namespace harness::session_selftests {
@@ -149,6 +161,8 @@ void RunAll() {
     // And the nameplate spec: a preset table, a fail-closed parse or a stick count that is off changes every plate drawn, and no
     // honest run notices which preset it was in.
     coop::plate_style::RunSelftest();
+    // And the away clock: a time off by one, or a break that does not restart the run, marks a present player as gone.
+    coop::away_state::RunSelftest();
     // And the explosion recipes: a source whose numbers are off, or a pill level left unclamped, blasts
     // with parameters its Blueprint never uses, and no honest run notices.
     coop::explosion_recipe::RunSelftest();
@@ -171,11 +185,34 @@ void RunAll() {
     // separators, a space between two of them, a cap landing mid-character -- none of which a typed
     // drill line reaches.
     coop::chat_sync::RunChatLineSelftest();
+    // And the line numbers a client keeps to show no line twice: a hole, or a number past the ring's size, is met by
+    // no drill of a few lines.
+    coop::chat_sync::RunSeenLinesSelftest();
+    // And the feed's answer on a line it still holds, which only a second seed long after the first asks.
+    coop::chat_feed::RunSelftest();
+    // And the table of the chat's channels, its file and its packing: a row the check lets through reaches every player,
+    // a file a host wrote by hand must stay as it is when it is refused, and no honest host sends the bytes it refuses.
+    coop::chat_channels::RunSelftest();
+    coop::chat_channels_file::RunSelftest();
+    coop::chat_table::RunSelftest();
+    // And where a typed line goes: which sign picks a channel and which leaves the line plain.
+    coop::chat_resolve::RunSelftest();
+    // And the chat's tabs: the counts and what a changed table carries over, which a drill meets only in part.
+    coop::chat_tabs::RunSelftest();
+    // And the cut a long channel name takes in the bar's label.
+    coop::chat_words::RunSelftest();
+    // And who hears a line: the edge of the circle, a place that is no number and a hidden plate are met by no drill.
+    coop::chat_circle::RunSelftest();
     // And the lobby password inside it: if the salt were ignored, every locked lobby would open to
     // one table, and the only visible difference is that joins keep succeeding. The negatives are
     // the test: one password under two host keys must not collide, an empty password must refuse to
     // derive, a tag must not verify against another nonce.
     coop::net::lobby_password::RunSelftest();
+    // And the live password a running host asks: a change that does not move its generation would let the old one in
+    // for a join under way, and no honest run changes it.
+    coop::net::LobbyAccess::RunSelftest();
+    // And what a beat says of that password: a beat that says "open" before it knows would unlock a locked row.
+    coop::net::lobby::RunAnnounceBodySelftest();
     // And the permission model: a resolution that answers wrong reads as working until a player is
     // refused or let in.
     coop::permissions::RunSelftest();
@@ -216,6 +253,9 @@ void RunAll() {
     // a file an older build wrote.
     coop::inventory_wire::RunSelftest();
     coop::player_profile_stream::RunSelftest();
+    // And the skin file: a rule of its check read wrong passes a stranger's bytes to the engine, and a writer one byte off
+    // gives the engine a package it cannot load; no honest run sends either.
+    coop::skin_file::RunSelftest();
     // And the module selftests no LAN drill stages (join beacon, nickname arbiter and trims, novelty cap, the prop turn).
     coop::boot_selftests::RunOnce();
 }

@@ -49,7 +49,7 @@ void RunPresets(Tally& check, bool breakIt) {
           "Classic bar is not bar, greenred");
     for (int p = 0; p < kPresetCount; ++p) {
         const PlateSpec& s = Preset(static_cast<PresetId>(p));
-        check(s.voice && s.bubble, "a preset has the voice icon or the bubble off");
+        check(s.voice && s.bubble && s.away, "a preset has the voice icon, the bubble or the away mark off");
     }
 
     // A preset's tokens, read back as Custom's rows, give the same spec.
@@ -68,8 +68,8 @@ void RunPresets(Tally& check, bool breakIt) {
         check(ParsePreset(PresetToken(static_cast<PresetId>(p)), id) && id == static_cast<PresetId>(p),
               "a preset's token does not parse back to it");
     check(ParsePreset("off", id) && id == PresetId::Off, "off does not parse");
-    check(static_cast<int>(PresetId::Off) == kPresetCount - 1 && std::string(PresetToken(PresetId{})) == "minimal",
-          "off is not last, or the first preset is not minimal");
+    check(static_cast<int>(PresetId::Off) == kPresetCount - 1, "off is not last");
+    check(DefaultPreset() == PresetId::Hud, "the style row's default is not hud");
     check(ParsePreset("classic", id) && id == PresetId::Classic, "classic does not parse");
     check(!ParsePreset("bogus", id) && id == PresetId::Classic, "an unknown preset parsed or touched the out");
     check(!ParsePreset(nullptr, id), "a null preset parsed");
@@ -77,11 +77,13 @@ void RunPresets(Tally& check, bool breakIt) {
 
 void RunFailClosed(Tally& check) {
     const PlateSpec& min = Preset(PresetId::Minimal);
-    const char* tokens[kElementCount] = {"bogus", "bogus", "maybe", "bogus", "bogus", "bogus", "maybe", "maybe", "maybe", "maybe", "bogus"};
+    const char* tokens[kElementCount] = {"bogus", "bogus", "maybe", "bogus", "bogus", "bogus", "maybe", "maybe", "maybe", "maybe", "bogus", "maybe"};
     check(FromTokens(PresetId::Custom, tokens) == min, "an unknown token in every row is not Minimal's spec");
     PlateSpec s = Preset(PresetId::Terminal);
     check(!SetElement(s, Element::Health, "bogus") && s.health == Health::Hurt, "an unknown health did not fall to hurt");
     check(!SetElement(s, Element::Voice, nullptr) && s.voice, "a null voice token did not fall to Minimal's on");
+    check(SetElement(s, Element::Away, "0") && !s.away, "the away token 0 did not parse");
+    check(!SetElement(s, Element::Away, "maybe") && s.away, "an unknown away token did not fall to Minimal's on");
     check(SetElement(s, Element::Ping, "0") && !s.ping, "a flag token 0 did not parse");
     check(SetElement(s, Element::Backdrop, "box") && s.backdrop, "the backdrop token box did not parse");
     check(!SetElement(s, Element::HealthPlace, "bogus") && s.place == Place::Below, "an unknown health place did not fall to below");

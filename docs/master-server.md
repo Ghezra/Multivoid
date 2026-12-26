@@ -8,9 +8,9 @@ use to traverse NAT, with a TURN server as the fallback path. What they know and
 how a host lists itself, how a client joins through them, and what a self-hoster runs. Nothing
 here ships inside the mod.
 
-A player's game contacts neither service until they turn on Online services (`net.online_services`,
-Settings > Multiplayer: Connection), which is off by default. With it off the Public master, its relay and its
-update and thanks checks are never asked; a Custom master or an address the player typed is their
+Online services (`net.online_services`, Settings > Multiplayer: Connection) is on by default. A player's game asks the
+master when they open the server browser, host a game or join one through the list or a code, never at the start of the
+game (`ui/server_browser_surface`). With it off the Public master, its relay and its update and thanks checks are never asked; a Custom master or an address the player typed is their
 own choice and still works, and a session already running keeps its connections until it ends
 (`coop/net/online_services`).
 
@@ -31,7 +31,7 @@ signaling leg is still plaintext TCP.
 A small HTTP JSON service. A host announces itself with the world, the player count and its
 identity and gets back a session id, an opaque lobby id and a host token (it first asks for a nonce and signs it with the key its identity names, so a listed row names a host that holds the key it advertises; a build too old to sign is listed as unproved); it heartbeats every
 thirty seconds with its player count, how they reach it (counted by the link it measures on each:
-relayed, direct, on a LAN) and whether it is listed, can flip its listing, and leaves on stop. A
+relayed, direct, on a LAN), whether it is listed and whether it asks for a password, can flip its listing, and leaves on stop. A
 lobby that misses three heartbeats is reaped, so a killed host disappears from the browser within a
 minute and a half (`coop/net/lobby_announcer`). If the master forgets a lobby -- a restart, a
 lapse -- it answers the next heartbeat "unknown session", and the host announces the same game
@@ -96,10 +96,10 @@ lists addresses the guard never limits, the pools' caps still applying).
 
 ### Direct and brokered
 
-A host is reachable one of two ways, chosen in the Host this game window and read where the session starts
+A host is reachable one of two ways, chosen in Settings, Multiplayer: Connection (How friends reach your game) and read where the session starts
 (`coop/session/host_start`, the topology of its `net::Config`). Direct is a listen on a port,
-reached over a LAN or a forwarded port; it may be listed or not. With Online services on, an unlisted
-direct host still registers with the master, hidden, which is how it has a join code
+reached over a LAN or a forwarded port. Either kind may be listed or not. With Online services on, an unlisted
+host still registers with the master, hidden, which is how it has a join code
 (`coop/session/host_start`); with them off it makes no master call `[?]`. Brokered is a peer-to-peer session through NAT traversal, where the
 master is the only rendezvous: the signaling relay carries the candidates and the TURN server
 relays the media when no direct path opens. The two are not two transports, and neither restricts
@@ -110,7 +110,8 @@ A player's `net.ice` says what peers see of their address (`coop/net/ice_policy.
 default, offers every candidate, and `relay` only the TURN relay's, so a peer sees the relay's
 address instead. A relay-only player is refused a direct join, since a direct dial shows the host
 their address, and a brokered session with no TURN server; hosting direct still publishes the
-host's address, since a direct listen has no candidates to choose. Any other value, and a
+host's address, since a direct listen has no candidates to choose. An Automatic host the master does
+not take falls back to a direct listen under `all` and is refused under `relay`, with the reason `[V]`. Any other value, and a
 `multivoid.ini` that cannot be read (unless the environment twin `VOTVCOOP_NET_ICE` sets a valid
 value, which answers first), refuse every brokered session and every direct join rather than fall
 back to `all`. Each refusal is decided when the session starts, under its own code
@@ -176,7 +177,7 @@ own id and token, and nothing about the game or its players. A hidden game is st
 | The game's name | `name` | create | yes | yes |
 | The game and the Multivoid build it runs | `game`, `game_build`, `proto` | create | yes | yes |
 | The build's signature, when this install has one | `build_sha`, `build_key`, `build_sig` | create | yes | yes |
-| Whether it asks for a password (never the password) | `locked` | create | yes | yes |
+| Whether it asks for a password (never the password), which the host may change while the game runs | `locked` | both | yes | yes |
 | How friends connect, for an Open port game | `conn`, `direct_port` | create | yes | yes |
 | The host's key: this install's public key, the same for every game this install hosts | `identity` | create | yes | yes |
 | Proof that the host holds that key | `nonce`, `proof` | create | yes | yes |

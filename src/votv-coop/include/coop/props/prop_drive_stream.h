@@ -85,6 +85,9 @@ void PendingYieldCounts(uint32_t& pending, uint32_t& unyielded);
 // claims a prop that simulates asks this first. Game thread.
 bool IsParked(void* actor);
 
+// A hand is about to grip `actor`: a drive that parked its physics gives them back, as the game grips only a simulating
+// body; a locked copy simulates and stays locked until the hand has it. The drive's row stays, so a grip not made has the copy parked again.
+void UnparkForGrab(void* actor);
 // CLIENT, game thread: this player looks at, or starts to grab, `actor` (coop/props/coast_grab). A copy this stream
 // has parked for the host's coast cannot be taken, since the game looks at and holds only a body that simulates: it gets
 // back its physics and the stream yields it, as it yields to a hand, so the player's look takes it and a grab holds it,

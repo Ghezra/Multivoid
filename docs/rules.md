@@ -26,10 +26,10 @@ player.
 |---|---|---|
 | Voice range | `voice.distance_cm` | How far a voice carries, in centimetres (4800 is 48 m). 0 means no limit. |
 | Radio reaches everyone | `voice.radio_reach_all` | On, the default, the radio key is heard by every player at any distance, over static. Off, it carries only as far as Voice range, like a normal voice, with no static. `[?]` |
-| Joining and leaving messages | `chat.joins` | Whether players see the lines of others connecting, joining and leaving. Off, nobody sees them, the host included. |
-| Skin change messages | `chat.skin_changes` | Whether the game announces when a player changes their skin. Off, nobody sees those lines. |
-| Email and signal messages | `chat.shared_work` | Whether players see the lines of a deleted email or a caught signal. Off, nobody sees them, the host included. |
-| Sleeping and saving messages | `chat.host_rest` | Whether players see the lines of the host sleeping or saving. Off, nobody sees them, the host included; a save that failed is always told. |
+| Tell everyone when someone joins or leaves | `chat.joins` | Whether players see the lines of others connecting, joining and leaving. Off, nobody sees them, the host included. |
+| Tell everyone about skin changes | `chat.skin_changes` | Whether the game announces when a player changes their skin. Off, nobody sees those lines. |
+| Tell everyone about emails and signals | `chat.shared_work` | Whether players see the lines of a deleted email or a caught signal. Off, nobody sees them, the host included. |
+| Tell everyone when the host sleeps or saves | `chat.host_rest` | Whether players see the lines of the host sleeping or saving. Off, nobody sees them, the host included; a save that failed is always told. |
 | Tell everyone when a player uses cheats | `chat.player_cheats` | Whether the other players are told who spawned what, added points or started an event. Off, the default, only the host is told. Nobody is told of their own cheats, and the host's are not announced. `[?]` |
 | Allow the backrooms | `world.backrooms` | Whether a clip through the world takes a player to the backrooms and the two secret maps. Off, the clip does nothing for anyone. |
 | Holidays | `world.holidays` | The holidays the world is in: `auto` (by the host's date), `none`, or a list of `halloween`, `christmas`, `easter`, `april1st`. Joiners take the set the host's world came to whatever their own date is; a change is told in chat like the other rules. `[?]` |
@@ -58,24 +58,23 @@ the players live by.
 | Setting | ini key | What it does |
 |---|---|---|
 | Allow other mod builds | `net.allow_other_builds` | Lets players whose Multivoid build differs from the server's join. Applies to the next joins. |
-| Player limit | `net.max_players` | How many players the server seats, the host included. A lower number never removes anyone. |
+| Player limit | `net.max_players` | How many players the server seats, the host included. 4 by default. A lower number never removes anyone. |
 | Show the players of my game in the list | `net.list_names` | Whether the server list shows who is playing. A password-locked server never shows names. |
 | Server description | `net.description` | A few words shown in the server list, up to 240 bytes. |
 | Port (UDP) | `net.port` | The UDP port an Open port host listens on, and the one to open in the router. Applies to the next game you host. |
-| Who may join (Host this game window) | `net.lobby_locked` | Whether the sessions you host ask for the password: Anyone or Password. |
-| Password (Host this game window) | `net.lobby_password` | The password for a locked session. One is made for you when you lock with the box empty. |
-| Session name (Host this game window) | `net.lobby_name` | The name the server list shows for the sessions you host. Empty means your display name plus 's game. |
-| Show in the server browser (Host this game window) | `net.lobby_listed` | Whether a game you host with an open port shows in the server browser. An Automatic game is always listed. A game that is not shown still registers your address, the game's name and version, and how many are playing (no player names) with the server list; that is how its join code works. |
-| Hosted with (Host this game window) | `net.lobby_hosting` | How friends reach the games you host: `auto` (Automatic), where the server list introduces them to you with no setup, or `direct` (Open port), where they connect straight to a port you forward. |
+| Password (Host this game window) | `net.lobby_password` | The password of the sessions you host. Empty, or nothing but spaces, means nobody is asked for one. While you host, **Change** on the pause menu's Players page changes it for the next player who joins; players already in the game stay, and the next game you host starts with it. |
+| Session name (Host this game window) | `net.lobby_name` | The name the server list shows for the sessions you host. Empty means your display name plus 's game, or Multivoid game with Show my name in server lists off. `[?]` |
+| Show in the server browser (Host this game window) | `net.lobby_listed` | Whether a game you host shows in the server browser. A game that is not shown is found by its join code only: it still registers your address, the game's name and version, and how many are playing (not who) with the server list. |
+| How friends reach your game (Multiplayer: Connection) | `net.lobby_hosting` | `auto` (Automatic), where the server list introduces friends to you with no setup, or `direct` (Open port), where they connect straight to a port you forward. Applies to the next game you host. |
 | (no label; set for you) | `net.server` | The name of the server this install hosts. It is made from your nickname the first time you host. |
-| (no label; test launches only) | `net.topology` | Read only by test launches. Hosting from the Host this game window follows Hosted with, so setting it in the file changes nothing. |
+| (no label; test launches only) | `net.topology` | Read only by test launches. Hosting from the Host this game window follows How friends reach your game, so setting it in the file changes nothing. |
 | (no label; ini only) | `net.connect_cap` | How many connections one address may open per window before it is refused. 0 means no cap. |
 | (no label; ini only) | `net.connect_window_s` | The length of that window, in seconds. |
 | (no label; ini only) | `net.reliable_burst` | How many messages one player may send at once. |
 | (no label; ini only) | `net.reliable_rate` | How many messages a second one player may send over time. A player past both is disconnected. |
 
 Allow other mod builds and Player limit are the host values that are also sent to joiners; a joiner does not see the host's rows in Settings.
-"ini only" means the setting lives in `multivoid.ini`, in the [folder beside the game's saves](install.md#your-files), and has no page.
+"ini only" means the setting lives in `multivoid.ini`, in the [mod's folder](install.md#your-files), and has no page.
 
 ## Your player choices
 
@@ -90,15 +89,30 @@ These are yours, because they are about you. They reach other people, so some ar
 | Show my name in server lists | `net.show_my_name` | Whether the server list and name search may show your name. | Your name shows only when this and the host's Show the players of my game in the list both allow it. |
 | Voice chat | `voice.enabled` | Turns your voice chat on or off, from when you next join or host. | The host can mute one player: nobody then hears them or reads their chat. |
 | Talk mode | `voice.mode` | Push to talk or open mic. | The same mute. |
-| My microphone boost | `voice.mic_gain_db` | How loud your microphone is before it is sent. | The same mute. |
+| My microphone boost (dB) | `voice.mic_gain_db` | How loud your microphone is before it is sent. | The same mute. |
 
 ## Your own machine
 
 Only you see the effect. Examples: Chat text size, Mod language, Volume of other players,
-Microphone, Speakers, Voice activation level, Custom content from servers, Your address, Tell me
+Microphone, Speakers, Voice activation level (dB), Custom content from servers, Your address, Tell me
 about skin changes, and the voice keys and the ping key in the game's own key bindings. The rest of this kind changes
 only your own screen, sound, input or connection; some of it lives only in `multivoid.ini`. These
 rows are not listed one by one here.
+
+## The chat's channels
+
+Who hears what players write is a server rule too, but no line of the config: it is kept in the hosted server's
+`chat.json`, so `/set` does not know it and no right opens it to a guest. The host picks it in Settings >
+Multiplayer: Co-op rules > **Chat**, and it is written at the game's Apply; while hosting it takes effect at once for
+everyone. The choices:
+
+- **One for everyone** (the default): one channel that everyone hears.
+- **Nearby, and everyone with !**: a plain line is heard by the players nearby, a line that starts with `!` by everyone.
+- **Role play**: nearby talk, `!` for everyone, and an out-of-character tab.
+- **Russian and English**: two channels everyone hears, one tab each.
+- **Your own**: the host's own channels.
+
+The row's description says who hears each channel of the choice shown. `[?]`
 
 ## What a joiner sees
 
@@ -120,8 +134,9 @@ rows are not listed one by one here.
 ## Where they live
 
 - **Settings** (the game's own screen, from the main menu or the pause menu), the mod's sections,
-  each headed "Multiplayer: " and a name `[?]`:
-  - Profile: your name, skin, name colour, and whether server lists show your name.
+  on the page behind its Multiplayer button, each headed with its name `[?]`:
+  - Profile: your name, skin, name colour, whether your own name shows above your head, and whether server
+    lists show your name. `[?]`
   - Connection: Online services, Your address, Custom server list.
   - Hosting (the host's): Player limit, Server description, Port (UDP), Show the players of my game in the
     list, Allow other mod builds.
@@ -135,10 +150,15 @@ rows are not listed one by one here.
   - Messages: where each kind of system line shows (popup, chat or not at all), and the host's switches for
     joining, skins, emails and signals, sleeping and saving, and telling everyone about cheats. The two lines about
     players' cheats stand where the guests' cheat line of Co-op rules does `[?]`.
-  - Nameplates: the style of the plate over another player (or none at all), its parts and size, and
-    whether your own name shows above your head. `[?]`
+  - Nameplates: the style of the plate over another player (or none at all), its parts and size. `[?]` "Away" is
+    the word for a player whose screen is not at the game, and the away mark on a plate says it: their pause
+    menu (or a screen opened from it) has been up, or the game window has not been in front, for 3 seconds
+    without a break. It does not say that nobody sits there; the laptop, a desk, the chat bar, sleep and death
+    are not away. `[?]`
   - Help: the other mods running beside Multivoid, and a button that opens the folder with the
     settings file. `[?]`
+- **The game's Reset all keeps** what you chose for Show my name above my head, Show my name in server lists,
+  Online services, Your address and Voice chat. `[?]`
 - **The host's rows** (Hosting, Co-op rules, Voice range and Radio reaches everyone) are for the host: a change is Applied
   with the game's Apply and the game's Reset all leaves them as they are. A joiner sees none of them, except the
   co-op rules when the host trusts him with them, headed with the host's name; a rule outside Multiplayer: Co-op
@@ -150,14 +170,15 @@ rows are not listed one by one here.
   at once (a few, such as Allow other mod builds, from the next join); the host's own are kept as his own value
   for the games he hosts next. `[?]`
 - **The Host this game window**, from the Host this game bar on the game's Start game screen with a save
-  picked: Session name, Who may join with the password, Show in the server browser and Hosted with, chosen
+  picked: Session name, Password and Show in the server browser, chosen
   before the game's own Play runs.
-- **World rules**, on the pause menu's Players page: every server rule with a label, at the host's value, read only `[V]`.
+- **World rules**, on the pause menu's Players page: every server rule with a label, at the host's value, read only `[V]`,
+  and a **Chat** line for the chat's channels `[?]`.
 
 ## Example: voice range
 
 The host sets Voice range to 30 m in Settings > Multiplayer: Voice chat. Every player now hears others by that range,
 each on their own machine, and a joiner reads it under Co-op rules in the World rules window. A joiner
 cannot change it, and the value they had in their own file comes back when they leave. What stays
-theirs: Talk mode and My microphone boost are their player choices, and Microphone, Voice activation
-level and Volume of other players stay on their own machine.
+theirs: Talk mode and My microphone boost (dB) are their player choices, and Microphone, Voice activation
+level (dB) and Volume of other players stay on their own machine.

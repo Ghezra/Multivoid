@@ -7,12 +7,12 @@
 
 #include "config_ini_read.h"
 #include "config_internal.h"
-#include "coop/player_data/data_home.h"
 #include "coop/text/utf8_codec.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session_config.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/paths.h"
 
 #include <windows.h>
 
@@ -92,7 +92,10 @@ static bool ParseIniLine(const std::string& line, std::string& key, std::string&
 // The scan verdict of the ini reader (config_ini_read.h); the enum lives in config_internal.h.
 using IniScan = internal::IniScan;
 
-static std::wstring IniPath() { return coop::data_home::PathOf(coop::data_home::kIniUnit); }
+static std::wstring IniPath() {
+    const std::wstring dir = ue_wrap::paths::ModDataDir();
+    return dir.empty() ? std::wstring{} : dir + L"\\multivoid.ini";
+}
 
 std::wstring SettingsFilePath() { return IniPath(); }
 
@@ -370,22 +373,11 @@ coop::net::Config ReadNetConfig(bool& enabled) {
     if (c.role == coop::net::Role::Client && c.hostIdentity.empty())
         c.hostIdentity = ResolveString(config_registry::rows::net_host_identity);
 
-    // The lobby password for both roles, so an ini-configured host obeys the same lock the menu
-    // flow sets (otherwise a dedicated or scripted host was silently open). On a host it is the
-    // secret the session requires, gated on `locked` so a stale password does not lock a session
-    // the player did not mean to lock; on a client it is the one to offer, and a host that wants
-    // nothing ignores it.
+    // The lobby password for both roles, so an ini-configured host obeys the same password the menu flow sets (otherwise a
+    // dedicated or scripted host was silently open). On a host it is the secret the session requires, none when it is empty; on
+    // a client it is the one to offer, and a host that wants nothing ignores it.
     if (c.role == coop::net::Role::Host) {
-        if (ResolveFlag(config_registry::rows::net_lobby_locked)) {
-            c.lobbyPassword = ResolveString(config_registry::rows::net_lobby_password);
-            // The same downgrade StartHostingWorld does: a lock with no secret cannot be enforced, and
-            // locked=1 with an empty password produced a host that required a password while
-            // announcing itself open, on the lane where nobody is at a screen to notice.
-            if (c.lobbyPassword.empty())
-                UE_LOGW("config: net.lobby_locked=1 but net.lobby_password is empty -- "
-                        "hosting OPEN. A lock with no secret refuses everyone while the "
-                        "browser shows an unlocked server.");
-        }
+        c.lobbyPassword = ResolveString(config_registry::rows::net_lobby_password);
     } else {
         // A client offers net.join_password, never net.lobby_password: the second is the secret
         // this player's own hosted sessions require, and reading it here made anyone who had ever

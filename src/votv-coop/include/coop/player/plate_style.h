@@ -13,7 +13,7 @@
 
 namespace coop::plate_style {
 
-// Off stands last, so that Minimal stays the first: the value a token no parser knows reads as.
+// Off stands last: it is no look of its own. The default style is the row's (DefaultPreset), not a place in this list.
 enum class PresetId : uint8_t { Minimal, Hud, Terminal, Classic, Custom, Off };
 inline constexpr int kPresetCount = 6;
 
@@ -25,9 +25,10 @@ enum class Stat : uint8_t { Hunger, Sleep, Ping };
 // or inside that row (the number, or the number when hurt: a heart and the number first, like its neighbours).
 enum class Place : uint8_t { Above, Below, UnderStats, Stats };
 
-// The eleven elements Custom has a row for, in the order of the settings section.
-enum class Element : uint8_t { NameFont, NameColour, Ping, Health, HealthPlace, HealthColours, Hunger, Sleep, Voice, Bubble, Backdrop };
-inline constexpr int kElementCount = 11;
+// The twelve elements Custom has a row for, in the order of the settings section, except Away: last here, after the voice
+// icon there.
+enum class Element : uint8_t { NameFont, NameColour, Ping, Health, HealthPlace, HealthColours, Hunger, Sleep, Voice, Bubble, Backdrop, Away };
+inline constexpr int kElementCount = 12;
 
 struct PlateSpec {
     Face    nameFace = Face::Ui;
@@ -40,7 +41,9 @@ struct PlateSpec {
     bool    voice = true;
     bool    bubble = true;
     bool    backdrop = false;
-    Place   place = Place::Below;   // last: the preset tables name the other fields in order and take this default
+    // Last two: the preset tables name the fields above in order and take these defaults.
+    Place   place = Place::Below;
+    bool    away = true;            // the mark before the name of a player who is away (coop/player/away_state)
     bool operator==(const PlateSpec&) const = default;
 };
 
@@ -61,7 +64,10 @@ bool SetElement(PlateSpec& spec, Element e, const char* token);
 // The spec of `preset` with `tokens` as Custom's rows: a preset other than Custom answers its own table and reads no token.
 PlateSpec FromTokens(PresetId preset, const char* const tokens[kElementCount]);
 
-// The preset `ui.plate_preset` holds now; Minimal when a layer holds a value no parser knows. Game thread.
+// The style the row `ui.plate_preset` defaults to, read from the row: what a value no parser knows reads as too.
+PresetId DefaultPreset();
+
+// The preset `ui.plate_preset` holds now; DefaultPreset when a layer holds a value no parser knows. Game thread.
 PresetId CurrentPreset();
 
 // The spec the config rows hold now: `ui.plate_preset`, and for `custom` the element rows. Game thread, once per rebuild.

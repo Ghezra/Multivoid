@@ -83,7 +83,8 @@ const std::string& LocalSkinName() { return g_skin; }
 // restored from the ini, and nothing local may overwrite it. What this body can put on is DERIVED from whether the
 // choice resolves here: writing a fallback back into `g_skin` would turn a momentary observation (a texture not yet
 // loaded in the join window) into a permanent verdict and take the skin off every peer that could render it.
-// The answer is the last probe's for a few seconds, so a missing pak keeps the body on the backup until one finds it.
+// A skin the installed list does not hold keeps the body on the backup; one that did not load is asked again after a few
+// seconds.
 const std::string& BodySkin() {
     static const std::string stock(coop::skins::kNativeSkinName);
     if (coop::client_model::CanWearSkin(g_skin)) return g_skin;
@@ -105,6 +106,15 @@ void* NativeBodyMesh() {
     return nullptr;
 }
 
+namespace {
+// A pick is worn at once and its line in the file is written then, after the page's Apply has answered, so a line that
+// could not be written is said here and not at the page's foot.
+void SayNotKept() {
+    coop::hint_feed::Say(l10n::T("Your body skin could not be saved. It will be gone after you close the game."),
+                         coop::hint_feed::Kind::Refusal);
+}
+}  // namespace
+
 void RequestSkin(const std::string& name) {
     if (!coop::skins::IsValidAppearance(name)) {
         UE_LOGW("local_body: RequestSkin('%s') rejected (invalid name)", name.c_str());
@@ -112,10 +122,9 @@ void RequestSkin(const std::string& name) {
     }
     ue_wrap::game_thread::Post([name] {
         // RESOLVE BEFORE COMMITTING, and the order is the point. A name we cannot load here
-        // is usually one no peer can load either: the skin list offers the stem of every
-        // .pak under LogicMods, so another mod's pak is offered as a skin and is a skin
-        // nowhere. Persisting and announcing first would send that name out, every peer
-        // would fail the same load and show the backup, while this machine
+        // (a listed skin whose assets do not load, say one made for another game version, or a
+        // name no pak holds) is usually one no peer can load either. Persisting and announcing
+        // first would send that name out, every peer would fail the same load and show the backup, while this machine
         // kept the skin it was already wearing -- because the apply failed, nothing
         // overwrote it -- so the player would see themselves in one skin and everyone else
         // would see them in another, permanently. A value we have just proven we cannot
@@ -137,17 +146,19 @@ void RequestSkin(const std::string& name) {
         }
         // Persist only what resolved. (File IO from the game thread is what the ordering
         // costs; it is one ini write per deliberate skin change, not a hot path.)
-        if (!coop::config::WriteIniValue(coop::config_registry::rows::player_skin, name.c_str()))
-            UE_LOGW("local_body: could not save '%s', applying for this session", name.c_str());
+        bool kept = coop::config::WriteIniValue(coop::config_registry::rows::player_skin, name.c_str());
         const coop::net::SkinRecord before = g_record;
         // A shipped pick is what peers without a later pak pick are to see.
         if (coop::skins::ShippedNumber(name) != 0) {
-            coop::config::SetValue(coop::config_registry::rows::player_backup_skin, name.c_str());
+            kept = coop::config::SetValue(coop::config_registry::rows::player_backup_skin, name.c_str()) ==
+                       coop::config::SetResult::Saved && kept;
             g_backup = name;
         }
+        if (!kept) SayNotKept();
         SetSkinInternal(name);
         g_applied = false;  // Tick re-applies to the local pawn (also un-latches a pak-missing skip)
-        UE_LOGI("local_body: skin -> '%s' (applying to local body + announcing)", name.c_str());
+        UE_LOGI("local_body: skin -> '%s' (%s; applying to local body + announcing)", name.c_str(),
+                kept ? "persisted" : "NOT persisted");
         AnnounceIfChanged(before);
     });
 }
@@ -163,10 +174,12 @@ bool RequestBackupSkin(const std::string& name) {
     }
     ue_wrap::game_thread::Post([name] {
         const coop::net::SkinRecord before = g_record;
-        coop::config::SetValue(coop::config_registry::rows::player_backup_skin, name.c_str());
+        const bool kept = coop::config::SetValue(coop::config_registry::rows::player_backup_skin, name.c_str()) ==
+                          coop::config::SetResult::Saved;
+        if (!kept) SayNotKept();
         g_backup = name;
         SetSkinInternal(g_skin);   // the record is made of both
-        UE_LOGI("local_body: backup skin -> '%s' (persisted)", name.c_str());
+        UE_LOGI("local_body: backup skin -> '%s' (%s)", name.c_str(), kept ? "persisted" : "NOT persisted");
         AnnounceIfChanged(before);
     });
     return true;

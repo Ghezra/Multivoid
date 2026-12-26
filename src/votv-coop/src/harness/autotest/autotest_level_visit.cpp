@@ -1,6 +1,6 @@
 // harness/autotest/autotest_level_visit.cpp -- TEST-ONLY: a clip's trip to another map is the clipping player's alone,
 // and comes back as a death does (coop/player/level_visit). The level_visit_drill row names the arm and its sibling rows
-// shape the visit; the red arms are level_visit_hide_off, backrooms_close_off and visit_sky_all.
+// shape the visit; the red arms are level_visit_hide_off, backrooms_close_off, visit_sky_all and strike_red=visited.
 // client / host: the visitor takes the trip, stays until the watcher has judged its copy of the visitor hidden by the
 // poses it applies, ends the visit and comes back; the watcher judges the copy hidden at the first pose below the visit
 // floor and shown at the first pose back above it. The visitor reads each held sky component back once it is home,
@@ -18,6 +18,8 @@
 #include "level_visit_hook.h"   // co-located private header: the hook a visitor may spawn
 #include "level_visit_calls.h"  // co-located private header: the game calls the drill makes
 #include "level_visit_dump.h"
+#include "level_visit_lamp.h"
+#include "level_visit_storm.h"
 #include "harness/autotest/peer_signal.h"
 
 #include "coop/comms/ping.h"
@@ -50,7 +52,6 @@
 #include <windows.h>
 
 #include <atomic>
-#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -112,8 +113,8 @@ bool Heard(const char* name, int seconds = kStepSec) {
 
 // Whether the other peer has left a check that did not pass: a wait on a pose or a state ends at it.
 bool OtherStopped() {
-    static const char* const kNames[] = {"arrived", "pinged", "back", "hid", "shown", "held", "reopened_clip",
-                                         "joined_hid"};
+    static const char* const kNames[] = {"arrived", "pinged", "back", "hid", "shown", "held", "reopened_clip", "joined_hid",
+                                         "storm", "storm_nobody", "storm_back"};
     std::string t;
     for (const char* n : kNames)
         if (PS::Peek(n, t) && ResultOf(t) != Res::Pass) return true;
@@ -365,73 +366,6 @@ void TryCall(const std::string& map) {
     });
 }
 
-// ---- the map's lantern (level_visit_look = lamp) --------------------------------------------------------------------
-void* FindLamp() {
-    void* cls = OI::ClassByName(L"prop_lamp_C");
-    void* lamp = nullptr;
-    if (cls)
-        OI::ForEachInstance(cls, [](void* ctx, void* o, int32_t) {
-            ue_wrap::FVector at{};
-            if (!*static_cast<void**>(ctx) && R::IsLive(o) && E::TryGetActorLocation(o, at) && at.Z < kFloorZ)
-                *static_cast<void**>(ctx) = o;
-        }, &lamp);
-    return lamp;
-}
-
-bool LampLit() {
-    bool lit = false;
-    OnGameThread([&lit] {
-        void* lamp = FindLamp();
-        int32_t off = -1;
-        uint8_t mask = 0;
-        lit = lamp && R::FindBoolProperty(R::ClassOf(lamp), L"active", off, mask) && off >= 0 &&
-              (*(static_cast<uint8_t*>(lamp) + off) & mask) != 0;
-    });
-    return lit;
-}
-
-// A step: 0 face it, 1 take it in hand, 2 light it with its own RMB use, 3 put it down with the player's own forceDrop.
-void LampStep(int step) {
-    OnGameThread([step] {
-        void* lamp = FindLamp();
-        ue_wrap::FVector at{}, me{};
-        if (!lamp || !E::TryGetActorLocation(lamp, at) || !E::TryGetActorLocation(Me(), me)) {
-            UE_LOGI("level-visit: %hs LAMP none in the map", Who());
-            return;
-        }
-        const ue_wrap::FVector cam = E::GetCameraLocation();
-        const float dx = at.X - cam.X, dy = at.Y - cam.Y, dz = at.Z - cam.Z;
-        bool ok = false, collected = false;
-        if (step == 1) ok = E::CallMainPlayerHoldObject(Me(), lamp, collected);
-        else if (step == 2 || step == 3) {
-            void* who = step == 2 ? lamp : Me();
-            void* fn = step == 2 ? R::FindFunction(R::ClassOf(lamp), L"playerHandUse_RMB")
-                                 : R::FindDispatchFunctionCached(R::ClassOf(Me()), L"forceDrop");
-            ue_wrap::ParamFrame pf(fn);
-            ok = fn && pf.valid() && (step == 3 || pf.Set<void*>(L"player", Me())) && ue_wrap::Call(who, pf);
-        } else if (void* pc = E::GetController(Me())) {
-            E::SetControlRotation(pc, {static_cast<float>(std::atan2(dz, std::sqrt(dx * dx + dy * dy)) * 57.2958),
-                                       static_cast<float>(std::atan2(dy, dx) * 57.2958), 0.f});
-            ok = true;
-        }
-        UE_LOGI("level-visit: %hs LAMP at (%.0f,%.0f,%.0f) step %d %hs", Who(), at.X, at.Y, at.Z, step,
-                ok ? "ran" : "failed");
-    });
-}
-
-// Face the lantern, take it in hand, light it, put it down: each step on the state the one before left.
-void LampSequence() {
-    LampStep(0);
-    harness::screenshot::Capture(L"visit-lamp-faced");
-    LampStep(1);
-    PS::WaitFor("the lantern in hand", 15, [] { return Read().held != nullptr; }, false);
-    LampStep(2);
-    PS::WaitFor("the lantern lit", 15, [] { return LampLit(); }, false);
-    harness::screenshot::Capture(L"visit-lamp-lit");
-    LampStep(3);
-    PS::WaitFor("the lantern put down", 15, [] { return Read().held == nullptr; }, false);
-}
-
 // ---- the visitor ---------------------------------------------------------------------------------------------------
 // The control (level_visit_start = none): no visit, a lethal hit in the world, and what the player holds after the usual
 // revive.
@@ -569,6 +503,14 @@ bool SkyBack() {
     return Emit("sky", Res::Pass, std::string("the sky is put back as the world meant it: ") + why);
 }
 
+// HOST, in client, host and alone (`ARM storm...`): the storm's pick names `want` alone, never a player in the map; alone also
+// has the church's roll bear nothing while nobody is in the world.
+bool StormNames(const char* name, StormPick want) {
+    std::string why;
+    const int named = JudgeStormPick(want, why);
+    return Emit(name, named == 1 ? Res::Pass : Res::Fail, why);
+}
+
 // The visitor's half of a pair: the trip, the stay until the watcher has judged its copy hidden, the end, the return, the sky.
 // In the map a ping is no one's: the ask is refused before anything is sent.
 bool PingRefused() {
@@ -591,7 +533,13 @@ bool Visit(const Plan& p) {
     if (!p.dump.empty()) DumpLevelClasses(p.dump);
     if (!PingRefused()) return false;
     harness::screenshot::Capture(L"visit-in");
-    if (p.look == "lamp") LampSequence();
+    if (p.look == "lamp") LampSequence([] { return Read().held != nullptr; });
+    if (!IsClientRole() && !StormNames("storm", StormPick::Guest)) return false;
+    // A watching host that fails its storm check never says "hid".
+    std::string said;
+    if (PS::WaitFor("the watcher's check", kStepSec, [&said] { return PS::Peek("hid", said) || OtherStopped(); }, false) &&
+        !PS::Peek("hid", said))
+        return false;
     if (!Heard("hid")) return false;
     LevelVisitSpawnHook(Me(), Who());
     EndVisit(p.end);
@@ -600,8 +548,17 @@ bool Visit(const Plan& p) {
 }
 
 // ---- the watcher ---------------------------------------------------------------------------------------------------
-// The watcher's half: its copy of the visitor hidden at the pose below the floor, shown at the pose back above it.
+// The watcher's half: its copy of the visitor hidden at the pose below the floor, shown at the pose back above it. A
+// watching host asks its storm first, while the visitor is held in the map by the "hid" it waits for.
 bool Watch(int slot, const Plan& p) {
+    if (!IsClientRole()) {
+        PoseRec& r = g_rec[slot];
+        const bool below = PS::WaitFor("the visitor's pose below the floor", kStepSec,
+                                       [&r] { return OtherStopped() || r.below.load(); }, false);
+        if (OtherStopped()) return false;
+        if (!below) return Emit("storm", Res::Invalid, "no pose below the visit floor reached the host");
+        if (!StormNames("storm", StormPick::Host)) return false;
+    }
     if (!JudgeCopy("hid", slot, true, kStepSec)) return false;
     return JudgeCopy("shown", slot, false, p.end == "wait" ? 780 : kStepSec);
 }
@@ -769,10 +726,27 @@ void RunAloneHost() {
     if (!Emit("alone", stayed ? Res::Pass : Res::Fail, stayed ? "the host is in the map after the last client left"
                                                               : "the last client left and the host was taken out of the map"))
         return;
+    // Nobody is in the world: the church's roll is refused and the pick names no one. The roll comes first, so the red is
+    // measured on it. Back in the world the church must bear an analyzer again.
+    const StormRoll below = RollStorm();
+    const bool refused = below.cancelled && !below.bore;
+    if (!Emit("storm_nobody", !below.called ? Res::Invalid : refused ? Res::Pass : Res::Fail,
+              !below.called ? "the church's roll could not be called"
+              : refused     ? "with nobody in the world the church's roll was refused"
+                            : "with nobody in the world the church's roll ran"))
+        return;
+    if (!StormNames("storm", StormPick::Nobody)) return;
     EndVisit(p.end);
     if (!Return(p, before)) return;
+    if (!StormNames("storm_back", StormPick::Host)) return;
+    // One roll may bear nothing: its point lies up to 1 km off, and the trace down to the ground is 150 m long.
+    StormRoll back;
+    for (int i = 0; i < 20 && !back.cancelled && !back.bore; ++i) back = RollStorm();
+    if (back.cancelled) { Emit("storm_ran", Res::Fail, "back in the world the church's roll is still refused"); return; }
+    if (!back.bore) { Emit("storm_ran", Res::Invalid, "back in the world none of 20 church rolls bore an analyzer"); return; }
     UE_LOGI("level-visit: DONE host");
-    RV::Say(kTag, RV::Outcome::Pass, "the host stayed in its visit after the last client left, and its end brought it back");
+    RV::Say(kTag, RV::Outcome::Pass, "the host stayed in its visit after the last client left, no lightning was "
+                                     "rolled with nobody in the world, and its end brought it back");
 }
 
 void RunAloneClient() {

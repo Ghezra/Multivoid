@@ -34,7 +34,7 @@ and the order moves only on a header click or Refresh), a 292 px pane at the rig
 About with the name, the day, the version and the host's description, then the folding Players and More info
 sections, one open at a time; the players and the description come from the master's detail of the picked row,
 asked for when it is picked; More info says whether the host's cheats are on, or that it did not say), an include row and a
-footer (Back, Join by IP, Join by code, Open Settings while Online services are off `[?]`, the status line, Join). A row shows a lock mark, the name,
+footer (Back, Join by IP, Join by code, Turn on while Online services are off `[?]`, the status line, Join). A row shows a lock mark, the name,
 the word "cheats" while the host's cheats are on `[?]`, the players and the version, red with a "!" when it differs from ours, which always means the connect
 will be refused. Search, the include boxes and the sort run on the whole list (up to 512) before the
 table's 64-row cut. Typing in the search box narrows the list by server name; Enter on 3 to 20 characters
@@ -66,22 +66,21 @@ Host at the right). It is built when the bar is clicked and released with a leve
 Escape or Enter in a text box only leaves the box and keeps its text; with no box focused Escape is Back and Enter does
 nothing, so only the Host button hosts:
 
-- Session name, which the server list shows; empty means the player's name and "'s game".
-- Who may join: Anyone or Password, with the password field.
-- Show in the server browser, a choice only for an Open port game; an Automatic game is always listed, since the
-  server list is how friends find it. Not listed is not unregistered: the game still registers your address, the game's name and version, and how many are playing (no player names) with the server list, so a friend with the join code can join `[?]`. With Online services off nothing registers.
-- Hosted with: Automatic, where the server list introduces friends with no setup, or Open port, where friends
-  connect straight to a forwarded port.
-- Port to open: the UDP port (`net.port`) an Open port game listens on, as plain text the window never writes; for
-  Automatic the row is greyed and reads "usually not needed", since such a game needs a port only when it falls back to
-  hosting by address `[?]`.
+- Session name, which the server list shows; empty means the player's name and "'s game", or "Multivoid game" with
+  Show my name in server lists off `[?]`.
+- Password: empty means anyone may join.
+- Show in the server browser. Not listed is not unregistered: the game still registers your address, the game's name and version, and how many are playing (not who) with the server list, so a friend with the join code can join `[?]`. With Online services off nothing registers.
+
+Under them one line says who can join the game these answers make, and how; it follows every change, and for an Open port
+game it names the port to forward. How friends reach the game (Automatic or Open port) and the port are settings of the PC,
+in Multiplayer: Connection and Hosting: the window reads them and never writes them.
 
 Host first checks what would refuse the session (the substrate, the ICE policy, for Open port a UDP port another
 program holds `[?]`) and shows it on the window's status
 line with nothing started. Then it records a host intent (`coop/session/host_intent`) and runs the game's own Play.
 The intent binds to that one load, and multiplayer starts once the world is up (`coop/session/host_start`); a plain
 Play never carries an intent and is single player exactly as without the mod. Friends find a listed game in Join a
-game, and join an Open port game by its address. The answers are kept as `net.lobby_name`, `net.lobby_locked`,
+game, and join an Open port game by its address. The answers are kept as `net.lobby_name`,
 `net.lobby_password`, `net.lobby_listed` and `net.lobby_hosting`.
 
 The top row of the game's own build labels gets one more native label: the mod's game target and
@@ -221,9 +220,14 @@ differs from what that entry gives. `[?]`
 
 The HUD is passive and always on: nameplates projected over remote players in the viewer's own style (name, and by preset the
 ping, health as a number, sticks or a bar, hunger and sleep, the voice icon and a dark box), greyed and half-transparent
-behind geometry (widgets of the game's own UI, `ui/nameplate_compose` and `ui/nameplate_widget`); the chat's lines with a
-fading tail (`ui/chat/chat_lines`); and the voice lines (`ui/voice_lines`). T opens the chat bar, Enter sends, and one Escape
-closes it without sending; the next Escape opens the game's pause menu (`ui/chat/chat_bar`). The tilde
+behind geometry (widgets of the game's own UI, `ui/nameplate_compose` and `ui/nameplate_widget`). The away mark, the game's
+computer picture, stands before the name of a player whose pause menu has been up, or whose game window has not been in
+front, for 3 seconds without a break, and goes at once when they are back (`coop/player/away_state`); the viewer's
+`ui.plate.away` shows or hides it under Custom `[?]`. Then the chat's lines with a
+fading tail (`ui/chat/chat_lines`); and the voice lines (`ui/voice_lines`). T opens the chat bar, Enter sends (after the host changed the chat under a typed line, the first one only says so), and one Escape
+closes it without sending; the next Escape opens the game's pause menu (`ui/chat/chat_bar`). When the host's chat has
+tabs, a strip of them stands over the lines while the bar is open, and Tab on an empty line opens the next one
+(`ui/chat/chat_tab_strip`) `[?]`. The tilde
 key is the game's, always. The players in a session are listed on the pause menu's Players page (`ui/pause_players/`): a card per player, and for the viewer's own grants a row of actions on the picked one. The mod's native buttons carry the game's own menu
 sounds in their style, so they honour its volume settings (`ue_wrap/engine/slate_brush`) `[?]`.
 
@@ -259,7 +263,10 @@ on the nearest safe floor, and the line under the buttons says whether it did `[
 (`ui/moderation_window`) `[?]`; the crematorium takes a second press. Each acts through the same command line a typed command would
 (`tp #<n>`, `tphere #<n>`, `kick #<n>`, `ban` or `banid`, `cremate #<n>`), and the host's reply shows under the buttons.
 Another player's volume and a mute for you alone are on the details. The host also sees the join code, masked, with
-Show, Copy and New code, and a switch for whether the game is listed `[?]`. While the game listens on a port (Open port,
+Show, Copy and New code, and a switch for whether the game is listed `[?]`. Under the code the host reads the password the
+running game asks for, `none` or a mask, with Show and Copy while there is one, and **Change**: its window holds the
+password in a masked box, and Save takes effect for the next player who joins and is kept for the next hosting; an empty
+box asks nobody, and players already in the game stay (`ui/host_access_window`, `coop/session/host_access`) `[?]`. While the game listens on a port (Open port,
 or Automatic fallen back to hosting by address) the host also reads the port to open, with a Copy that puts the number
 alone on the clipboard and, unlike the code's, leaves it there `[?]`.
 
@@ -305,23 +312,32 @@ closes the screen `[V]`.
 
 ### The mod's settings, in the game's Settings screen
 
-The mod's own settings are rows of the game's own Settings screen (`ui/mod_settings`), in ten sections after the game's, by
-subject `[?]`: Multiplayer: Profile (name, skin with its picture and a list of pictures, name colour as a preset and as exact hex,
-whether server lists show your name), Multiplayer: Connection (online services, your address, custom server list), Multiplayer:
-Hosting and Multiplayer: Co-op rules (the host's rows, each opened by a line on what they are for; a joined player sees neither),
-Multiplayer: Custom content (with a button that forgets the remembered servers, after a dialog asks), Multiplayer: Voice chat (with the host's voice range), Multiplayer: Interface (the chat's
-text size, network stats, language, the two Hide rows), Multiplayer: Messages (where each kind of system line shows, and the host's five switches), and Multiplayer:
-Nameplates (a style: Off, Minimal, HUD stats,
-Terminal, Classic bar or Custom `[?]`; the eleven Custom rows (name font, name colour, ping, health, health position, health
-colours, hunger, sleep, voice icon, chat bubble, backdrop) open only while the style is Custom and show the shown style's
-values while closed; a Size row for the plates in every style `[?]`; a Copy to Custom row starts Custom from the style shown; whether your own name shows above your head is the
-last row; an enlarged preview plate under the rows follows every change before Apply; while the server denies this player
-hiding their nameplate, the section opens with a line saying so `[?]`), and Multiplayer: Help (the other
+The mod's own settings are rows of the game's own Settings screen (`ui/mod_settings`), on a page of their own: a Multiplayer
+button beside Hide all, Language and Binds swaps the game's list for ours in the same window, and reads "Game settings" there
+to swap back; every opening of Settings starts at the game's list, while staged values, folded sections and scroll places
+survive a swap `[?]`. Hide all on our page folds our sections while any stands open, else opens them `[?]`. They
+stand in ten sections, by
+subject `[?]`: Profile (name, skin with its picture and a list of pictures, name colour as a preset and as exact hex,
+whether your own name shows above your head, whether server lists show your name; while the server denies this player hiding their nameplate, it opens with a line saying so), Connection (online services, your address, custom server list),
+Hosting and Co-op rules (the host's rows, each opened by a line on what they are for; a joined player sees neither),
+Custom content (with a button that forgets the remembered servers, after a dialog asks), Voice chat (with the host's voice range), Interface (the chat's
+text size, network stats, language, the two Hide rows), Messages (where each kind of system line shows, and the host's five switches),
+Nameplates (a style: Off, Minimal, HUD stats (the default),
+Terminal, Classic bar or Custom `[?]`; the twelve Custom rows (name font, name colour, ping, health, health position, health
+colours, hunger, sleep, voice icon, away mark, chat bubble, backdrop) open only while the style is Custom and show the shown style's
+values while closed; a Size row for the plates in every style `[?]`; a Copy to Custom row starts Custom from the style shown;
+an enlarged preview plate under the rows follows every change before Apply), and Help (the other
 mods of the game with their versions, a row hidden with none, a button that opens the report window, and a button that
-shows `multivoid.ini` in its folder) `[?]`. A setting says where a player changes it at
+shows `multivoid.ini` in its folder) `[?]`.
+A row that does nothing under another choice is greyed, keeps the player's own choice, and says above its help line why and
+what opens it: Speakers while voices play through the game's sound, a Messages row while the host's switch for that kind is
+off, Size under the style Off, the Custom rows and Copy to Custom; the voice activation level is shown only while the
+player talks by voice activation (`mod_settings_row_rules`) `[?]`.
+A setting says where a player changes it at
 its definition (`coop/config/config_registry_rows.inc`), and `.github/ci/settings_rows_gate.py` holds that every product row
-says so and that the rows placed in Settings are the rows of this screen `[?]`. Every header starts with "Multiplayer: ", which
-`.github/ci/connection_words.py` keeps. Each row is one of the game's own settings slots, so it
+says so and that the rows placed in Settings are the rows of this screen `[?]`. A header is the section's name alone, which
+`.github/ci/connection_words.py` keeps; a text that says "Settings > Multiplayer: Connection" means the button, then the
+section. Each row is one of the game's own settings slots, so it
 looks and hovers like the game's, and its description is the help line the screen shows at the bottom. One thing differs on
 these rows: a drop-down is as wide as its widest choice, at least the game's own width and at most half the row
 (`mod_settings_combo_width`), so only a choice longer than that is cut `[?]`. The table of the rows is
@@ -330,12 +346,12 @@ these rows: a drop-down is as wide as its widest choice, at least the game's own
 Reset are followed by process-event observers on their widget-delegate handlers, with no script-gate hold `[?]` (the Binds screen
 below is the one exception). The game's model
 is kept: a change is staged, Apply writes every staged value through the row's own config writer, Back and a new press drop it,
-and Reset sends every row to its default except the text rows (name, master address, exact colour), the skin, the colour preset and the nameplate Custom rows (Reset sets the style back to Minimal), which keep what the player chose. The skin row is the
+and Reset sends every row to its default except the text rows (name, master address, exact colour), the skin, the colour preset, the nameplate Custom rows (Reset sets the style back to HUD stats) and Show my name above my head, Show my name in server lists, Online services, Your address and Voice chat, which keep what the player chose. The skin row is the
 game slot's button page: a picture of the skin (drawn from the skin on the preview mannequin and kept in the mod's data folder) beside its name, and
-a click opens the kit's picture list; the pictures bake one a tick only while the Multiplayer: Profile section is on screen `[?]`. A
+a click opens the kit's picture list; the pictures bake one a tick only while the Profile section is on screen `[?]`. A
 row's description says when it applies at the next launch. The game's own settings are never written by these rows `[?]`. The rig
-drill is `mod_settings_drill` (`menu`, `pause`, `binds`, `binds_pause`, `profile` and `headers`, which judges that every header
-starts with "Multiplayer: ", or in a translation with one shared prefix, and is not cut).
+drill is `mod_settings_drill` (`menu`, `pause`, `binds`, `binds_pause`, `profile`, `page` for the button and the two lists, and
+`headers`, which judges that no header begins with the button's word and none is cut).
 
 The mod's keys (push to talk, radio push to talk, whisper, mute microphone, the ping, chat, the server list, the cheat
 menu, the free camera, and the screenshot) are rows of the game's Binds
@@ -465,6 +481,6 @@ Players page fills as roster rows arrive; nameplates appear with each puppet's f
 | the report window | `ui/bug_report_window`, `coop/bug_report` |
 | the HUD | `ui/voice_lines`, `ui/game_icons`, `ui/net_stats_panel`, `ui/chat/chat_lines`, `ui/chat/chat_bar`, `ui/chat/chat_suggest`, `ui/chat/chat_emoji_grid`, `ui/chat_line`, `ui/link_format` |
 | the video camera's hint row | `coop/player/vidcam_hint`, `ue_wrap/devices/video_camera` |
-| the Players page | the `ui/pause_players/` folder (the page, its model, the cards of its windowed list, action band, details, status lines and the host's record tabs), `coop/input/clipboard` |
+| the Players page | the `ui/pause_players/` folder (the page, its model, the cards of its windowed list, action band, details, status lines and the host's record tabs), `ui/host_access_window`, `coop/session/host_access`, `coop/input/clipboard` |
 | the rules window | `ui/world_rules_window` (opened by the Players page's World rules button), `ue_wrap/world/game_rules_list`; its drill is `coop/dev/world_rules_drill` |
 | tests | the browser screenshot run, scripted on the rig, the Players page drill (`pause_players_drill`), the network stats drill (`netstats_drill`, two players) and the voice lines drill (`voice_lines_drill`, two players) |

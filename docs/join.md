@@ -20,8 +20,8 @@ so one stands and not two (`coop/world/world_actor_mirror`; `[V]`, `auditleft`).
 
 ### 1. Connect and admission
 
-The server list is asked only with Online services on (Settings > Multiplayer: Connection, on by default in the fork build): with
-it off the Public tab says so and asks nothing, a join that needs our relay is refused (`MV-J34`), and
+The server list is asked only with Online services on (Settings > Multiplayer: Connection, on by default): with
+it off the Public tab says so, offers a Turn on button (so does the Join by code window) and asks nothing, a join that needs our relay is refused (`MV-J34`), and
 Join by IP still dials the address typed (`coop/net/online_services`). Join by code also uses the server list, so it needs Online services.
 
 The browser or a typed address produces a session config (`coop/session/session_manager`) and the
@@ -55,6 +55,12 @@ no route exists yet, so such an arrival is counted at its identity proof instead
 its route reports, or by the identity it proves when the route is relayed. A second instance of
 the same per-source history bounds password guesses at the proof, ten failures in ten minutes
 (`coop/net/connect_history`).
+
+The host may change the password while the game runs, with **Change** on the pause menu's Players page, and each join is judged by
+the password of that moment (`coop/net/lobby_access`). A join caught between the host's challenge and its own proof is refused as
+one that needs a password (`MV-H02`), not as a wrong guess, and the failures counted against the earlier password are forgotten.
+Nobody already in the game is asked again; a player who leaves and comes back needs the password that stands then. The server
+list hears of the change with the next beat, which the change asks for at once (`coop/session/host_access`).
 
 The ban list is checked right after the identity proof, before a seat is given, as MTA checks a
 serial and an IP at join: the id the proof established, and the connection's own address when the
@@ -120,16 +126,18 @@ per player and never crosses the wire as gameplay: the host stores it per save u
 identity and pushes it right after the Join, before the world exists, so it is substituted into
 the save object in the one window before the game materialises the world from it
 (`coop/items/player_inventory_sync`). The join boot arms that substitution for the load it is
-about to make, and the placement at the world appearance uses the profile's position once, or
+about to make, and the placement of the first body uses the profile's position once, or
 the start point on a first join: the KPP gate while the world is a fresh game (day 0 to 2, where a
 new game's host starts), and from day 3 on the floor beside the base's bed (`coop/player/shelter_spot`,
 the spot a revive wakes on too; the KPP gate when no bed is found). The day is read when the
 start point is placed, so the rule follows the world the joiner stands in. The bed is one of the
 save's props, so the start point is placed on the tick the client announces its world ready,
-before its pose streams. The profile's position is
-written to the save object's `playerTransform`, which on a client still held the host's: the
-game's own check for a player behind geometry sends them there. For the start point the save gets
-the KPP, since the bed can only be found once the world exists.
+before its pose streams. The profile's position waits for
+the same tick (`coop/session/join_placement`): until then the world is not ready to stand on, a
+frozen lake's ice for one, which turns solid only when the game's season update has run. The save
+object's `playerTransform`, which on a client still held the host's, gets the KPP for the load and
+the profile's position at the placement: the game's own check for a player behind geometry sends
+them there.
 
 ### 4. World load and quiescence
 
@@ -330,9 +338,9 @@ A join that cannot be established, and a session that ends after it, both close 
 "Could not connect" or "Disconnected", one sentence, the site's own words, and a stable code to paste
 into a report; a cancel is silent (`coop/net/end_reason`, `ui/end_reason_dialog`). The letter says
 who decided: `J` the joiner; `H` the host, whose refusal travels as the transport's application
-end reason, so both ends log one code; `T` the transport. `MV-J28`, `MV-J29` and `MV-J32` also refuse
-a host's own start: a host from the Host this game window before its world loads, with the code and the
-sentence on its status line.
+end reason, so both ends log one code; `T` the transport. `MV-J28` and `MV-J32` also refuse a host's own
+start in the Host this game window, before its world loads: the sentence stands on the window's status
+line, the code in the log.
 
 A join that ends before it completed, whatever ended it (a cancel, a connection that could not be
 made or was refused, the host closing the link before its world loads, a phase that timed out, a
@@ -427,7 +435,7 @@ travel, the player is told so (`MV-J31`), unless the reason the session ended is
 | `MV-H38` | The host's own transfer refused to send the world (its worker did not start, the Save type was not registered, or its wire form passed the bound), so the joiner ends at once instead of waiting out the phase watchdog |
 | `MV-H39` | This client sent the host three pictures an honest sender never makes (a structure the game's encoder never writes, a size that is not the object's, a meta that is not canonical, or pictures the decoder keeps rejecting) |
 | `MV-H40` | This client sent the host a Join the host's build cannot read: a field of its chain is missing, or a player choice in it (the prefs byte, the colour flag) has a value the build does not know; the detail says which |
-| `MV-H41` | This client proved the key the host itself runs on: two games on one Windows account, which is one player whichever folder each game is in. The second game needs a second Windows account. A joiner from the server list ends with it before it dials, a direct one at the host |
+| `MV-H41` | This client proved the key the host itself runs on: two games that use one mod folder are one player; a mod folder of its own (in a mod manager, another profile) makes the second game a second player ([install.md](install.md#your-player-key)). A joiner from the server list ends with it before it dials, a direct one at the host |
 | `MV-H42` | A white or black wisp had this player: the game left for the menu where the single-player game would have quit; joining again is possible |
 | `MV-H43` | A white or black wisp ended the host's game |
 | `MV-T01` | No answer from the host, at the dial or later |
@@ -551,14 +559,14 @@ after the leaves fell and must hold the host's at the host's places) `[?]`: buil
 | Concept | Files |
 |---|---|
 | the browser to a session config | `coop/session/session_manager`, `coop/session/host_start` |
-| admission and identity | `coop/net/peer_identity`, `coop/net/peer_admission`, `coop/net/lobby_password` |
+| admission and identity | `coop/net/peer_identity`, `coop/net/peer_admission`, `coop/net/lobby_password`, `coop/net/lobby_access` (the running game's password) |
 | the handshake | `coop/session/player_handshake` with its version, nickname, preferences and roster halves |
 | the client join state machine and its screen | `coop/session/join_progress`, `coop/session/join_curtain_state`, `ui/join_cover`, `ui/end_reason_dialog` |
 | why a join or a session ended, as a code | `coop/net/end_reason` |
 | the save transfer | `coop/save/save_transfer`, `ue_wrap/engine/save_capture`, `coop/props/save_identity_map`, `coop/props/save_identity_bind` |
 | the host owns the save | `coop/save/save_guard`, `coop/save/save_block`, `coop/save/save_button_disable`, `coop/save/save_notice`, `coop/save/save_indicator_suppress` |
 | the world-load episode and the probe | `coop/session/world_load_episode`, `coop/session/save_replay_watch` |
-| the announce, the placement, the edges | `coop/session/net_pump`, `coop/session/teleport_client` |
+| the announce, the placement, the edges | `coop/session/net_pump`, `coop/session/join_placement`, `coop/session/teleport_client` |
 | the connect replay | `coop/session/subsystems`, `coop/props/prop_snapshot`, `coop/props/snapshot_census`, `coop/session/join_seed` |
 | the building pieces | `coop/building/building_enrol`, `coop/building/building_snapshot`, `coop/building/building_adopt`, `coop/building/building_join`, `coop/building/building_lifecycle` |
 | the reconcile | `coop/props/join_membership_sweep`, `coop/props/pile_spawn_bind`, `coop/element/quiescence_drain`, `coop/creatures/kerfur_reconcile`, `coop/element/mirror_defer` |

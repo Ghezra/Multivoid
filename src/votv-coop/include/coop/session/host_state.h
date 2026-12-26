@@ -43,6 +43,10 @@ net::Refusal SubstrateRefusal();
 // passes 0, which is no check.
 void QueueStart(const net::Config& cfg, uint32_t worldGeneration);
 
+// Whether the world a host start was made for (`worldGeneration`, 0 = none) is gone: an announce takes seconds, and a player who
+// quit or loaded elsewhere meanwhile must not get a session, or a word about one, in the world they went to. Any thread.
+bool HostWorldGone(uint32_t worldGeneration);
+
 // The harness seam: if an action queued a session start, move the Config into `out` and return true, clearing the pending flag.
 // The harness polls this from its tick loop, then brings up the session, the sync modules and the pump. `worldGeneration`, when
 // given, receives the world a HOST start was made for, 0 for a client start.
@@ -98,6 +102,8 @@ bool ArmDeferredAnnounceIfCurrent(const std::string& name, const std::string& wo
                                   uint64_t sessionGen, uint64_t hostGen);
 void DisarmDeferredAnnounce();
 bool PeekDeferredAnnounce(DeferredAnnounce& out);
+// The host changed its password with no lobby up: the announce made later says so. Nothing when nothing is armed.
+void SetArmedLocked(bool locked);
 
 // The kept announce, made now: blocking (call from a worker), one at a time. `showTick` is the Players page's Show with no lobby up, which
 // announces listed; otherwise the lobby is announced as the host chose. host_code is told each step. Does nothing when nothing is armed
@@ -157,23 +163,43 @@ void Say(const std::string& text, host_state::HostStatusKind kind = host_state::
 using WindowSink = bool (*)(const std::string& text, bool failed);
 void SetWindowSink(WindowSink paint);
 
-// "Could not start multiplayer: [<code>] <sentence>" with the refusal's code for a report to quote, in the player's language: the
-// words a refusal is shown in, for the settings window that paints them itself. A held UDP port (UdpPortInUse) is its own
-// sentence alone, with no prefix and no code: the port, the holder and what to do. Any thread.
+// "Could not start multiplayer: <sentence>" in the player's language: the words a refusal is shown in, for the settings window that
+// paints them itself. No code and no internal detail stands in them: whoever shows it logs RefusalForLog. A UDP port that is held
+// (UdpPortInUse) or that Windows would not open is its own sentence alone, with no prefix: the port and what to do. Any thread.
 std::string CouldNotStartText(const net::Refusal& refusal);
 
-// A start the session layer refused or failed, said as CouldNotStartText, as a failure. Any thread.
+// The same refusal for a log line: its code and its detail, without the name of a program that holds the port. Any thread.
+std::string RefusalForLog(const net::Refusal& refusal);
+
+// `said` with a line of its own about the way back to hosting, for a start refused after the world has loaded: the host
+// window is gone by then. Any thread.
+std::string WithHostAgain(std::string said);
+
+// A start the session layer refused or failed, after the world has loaded: CouldNotStartText with that line, as a failure.
+// Any thread.
 void SayCouldNotStart(const net::Refusal& refusal);
 
-// The announce was refused by the master (an HTTP 4xx), said with the master's own word (its status when it gave none), as an
-// unlisted host. Any thread.
+// The announce was refused by the master (an HTTP 4xx), said as an unlisted host, with RefusalPhrase's words in brackets when it
+// has them. Any thread.
 void SayRefused(const net::lobby::HostInfo& info);
 
-// The master's word of that refusal, its status when it gave none: what SayRefused names and the Players page shows. Any thread.
+// The master's word of that refusal, its status when it gave none: what a refusal's detail and the Players page's state keep, for
+// RefusalPhrase to word. Any thread.
 std::string RefusalWord(const net::lobby::HostInfo& info);
+
+// The master's word of a refusal in the player's language, to stand in brackets inside the sentence that says the refusal; empty
+// for a word with no phrase of its own, where the sentence stands without them and the word is in the log only. Any thread.
+std::string RefusalPhrase(const std::string& word);
+
+// The boot selftest of those phrases. Logs `host_notice refusal phrase selftest: 4/4 PASS` or FAIL.
+bool RunRefusalPhraseSelftest();
 
 // A host start discarded because its world is gone: "Multiplayer cancelled: you left the world." as a failure. Any thread.
 void SayCancelled();
+
+// A hosted Play that ended with no session, told in the world that stands: that this game is not hosted and the player is alone in
+// it, with WithHostAgain's line, as a failure. Any thread.
+void SayPlayingAlone();
 
 // What Say has said since boot, for the host-start drill: how many notices were failures (a refused, failed or discarded start,
 // the text of the last in `lastFailed`) and how many said the host is unlisted (the announce got no answer, so the session is

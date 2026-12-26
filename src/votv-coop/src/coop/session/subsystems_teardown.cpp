@@ -5,6 +5,7 @@
 #include "coop/session/subsystems.h"
 #include "coop/session/world_event_subsystems.h"  // the world-event lanes' teardown
 #include "coop/props/chip_scrap_sync.h"  // a shovel's or rake's scoop of a trash pile is the host's
+#include "coop/creatures/erie_sync.h"  // the living Erie is the host's
 #include "coop/element/registry.h"  // ReportBandPeaksAtSessionEnd
 #include "ue_wrap/core/gc_pin.h"
 #include "coop/element/death_seam.h"  // Drain and DropRecorded around a host's last-peer teardown
@@ -124,6 +125,7 @@
 #include "coop/creatures/kerfur_dress_sync.h"   // an Omega's outfit and its pat
 #include "coop/creatures/creature_show_copy.h"  // the states held for unbound mirrors
 #include "coop/creatures/creature_show_host.h"  // the hooks and the marks of the shows
+#include "coop/creatures/follower_host.h"  // the following Ariral's requests and carried things
 #include "coop/world/sound_relay.h"   // a player's own sounds at a place
 #include "coop/interactables/generator_sync.h"   // a portable generator's fuel and on/off, the host's
 #include "coop/interactables/atv_spawn_ask.h"  // a client's spawn-menu ATV: the asks end with the session
@@ -198,7 +200,7 @@
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
 #include "coop/creatures/kerfur_color_sync.h"   // a custom-colour kerfur's colour
 #include "coop/creatures/kerfur_hold_sync.h"
-#include "coop/creatures/erie_sync.h"
+#include "coop/creatures/erie_carry_sync.h"
 #include "coop/world/halloween_sync.h"
 #include "coop/world/prank_sync.h"
 #include "coop/world/easter_sync.h"
@@ -209,7 +211,6 @@
 #include "coop/world/shared_scare_sync.h"
 #include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
 #include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
-#include "coop/creatures/arir_feed.h"      // the hunting Ariral's grab at a client's hand is the host's
 #include "coop/world/arir_ship_sync.h"   // the Ariral ship in the sky
 #include "coop/world/arir_tower_ship_sync.h"   // the tower's Ariral ship is the host's
 #include "coop/world/event_box_authority.h"   // a shared event box fires on the host alone
@@ -247,7 +248,6 @@
 #include "coop/props/shrimp_eater_authority.h"   // the Arirals eat a shrimp no player is near or watching
 #include "coop/world/cave_rock_sync.h"   // the Antibreather cave's entrance
 #include "coop/player/chair_seat.h"      // a player sitting on a chair
-#include "coop/interactables/atv_passenger.h"
 #include "coop/interactables/camera_watch_sync.h"
 #include "coop/interactables/camera_aim_sync.h"
 #include "coop/interactables/camera_screen_sync.h"
@@ -370,6 +370,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::creature_show_copy::OnDisconnect();  // the states held for unbound mirrors, the host's words about them
     coop::creature_show_host::OnDisconnect();  // the last guest left or the session ended: hooks and marks off
     coop::wisp_field::OnDisconnect();  // the gravity a blue wisp's copy still holds goes back
+    coop::follower_host::OnDisconnect(edge);  // the requests end; the carried records go with the session
     coop::walker_lanes::OnDisconnect();  // the walker lanes' records, queue and hooks
     coop::alarm_sync::OnDisconnect();  // drop the cached trigger + poll baseline
     coop::serverbox_sync::OnDisconnect();  // the poll baseline and the session
@@ -382,6 +383,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::ufo_sync::OnDisconnect();  // the paths sent and pending
     coop::puppet_identity::OnDisconnect();  // the resolved classes and stubs, the grunt window
     coop::chip_scrap_sync::OnDisconnect();
+    coop::erie_sync::OnDisconnect();
     coop::roach_sync::OnDisconnect();  // drop snapshot assembly + tracked set + baselines
     coop::hook_sync::OnDisconnect();  // same, for every hook mirror, anchored included
     coop::skin_preview::OnDisconnect();  // despawn the skin-picture mannequin
@@ -485,7 +487,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
         if (dropped > 0) UE_LOGI("death_seam: %zu end(s) the teardown's own destroys recorded dropped", dropped);
     }
     coop::kerfur_reports_guard::OnDisconnect();
-    coop::erie_sync::OnDisconnect();
+    coop::erie_carry_sync::OnDisconnect();
     coop::halloween_sync::OnDisconnect();
     coop::prank_sync::OnDisconnect();
     coop::easter_sync::OnDisconnect();
@@ -503,7 +505,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::cave_rock_sync::OnDisconnect();
     coop::shrimp_eater_authority::OnDisconnect();
     coop::arir_rep_sync::OnDisconnect();
-    coop::arir_feed::OnDisconnect();
     coop::scout_target::OnDisconnect();
     coop::hole_sync::OnDisconnect();
     coop::firetank_sync::OnDisconnect();

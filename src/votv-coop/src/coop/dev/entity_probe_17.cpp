@@ -93,7 +93,7 @@ void OmegaHoldStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 96000u) ArmDone();
 }
 
-// VOTVCOOP_ENTITY_PROBE=erie: a client's acts on the living Erie (coop/creatures/erie_sync). HOST 60 s: a living Erie
+// VOTVCOOP_ENTITY_PROBE=erie: a client's acts on the living Erie (coop/props/prop_act_erie, coop/creatures/erie_carry_sync). HOST 60 s: a living Erie
 // 2 m before it, slot 1 sent 1 m before it. Slot 1, through the Erie's own bodies on its copy: 66 s a cheese into its
 // hand, 68 s the feed (playerUsedOn); 74 s a hit (addDamage); 80 s a cut (slice); 92 s the pick-up of the nearest Erie
 // (actionOptionIndex 7). Every peer, each 2 s from 62 s (`[ERIE]`): the Eries, chops, drags and Erie holds, and the hand.

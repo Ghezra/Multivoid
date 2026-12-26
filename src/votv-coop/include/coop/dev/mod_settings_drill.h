@@ -3,16 +3,16 @@
 // the main menu's own Settings handler and presses with posted mouse messages (coop/dev/posted_click). Leg 1, change and Apply: one
 // row of each kind (check, slider, combo, text) is changed, then Apply; PASS when the config holds each value, each Subscribe fired and
 // the game's settingsCopy stayed byte-identical. Leg 2, Back: PASS when the ini keeps the old value and the next open shows it. Leg 3,
-// Reset: PASS when check, slider and combo read their defaults and the text row keeps what was typed. `rig: VERDICT mod-settings`.
+// Reset: PASS when check and slider read their defaults and the text row and the address combo keep theirs. `rig: VERDICT mod-settings`.
 // pause (in a world): presses the pause menu's Settings, `rig: VERDICT mod-settings-pause`, PASS when the ui_settings_C shown took the
 // sections. binds, binds_pause (mod_settings_drill_binds.cpp): `rig: VERDICT mod-settings-binds`; reds: back (leg 2), binds, escape, owned.
 // profile (mod_settings_drill_profile.cpp): the Profile section's skin pictures, skin and name colour picks, Apply, Reset and Back, `rig:
 // VERDICT mod-settings-profile`; reds mod_settings_profile_red=1 (at Apply), 2 (header fold), 3 (no row, pak held).
 // headers (mod_settings_drill_headers.cpp): the headers and the rows' order, `rig: VERDICT mod-settings-headers (language <tag>)`;
-// reds: headers, act_staged, meter_always. pictures (same file): `mod-settings-pictures`. nameplates (.._nameplates.cpp):
-// `mod-settings-nameplates`. menuline (.._menuline.cpp): multiplayer_menu_off on, `mod-settings-menuline`. server
-// (.._server.cpp): the host's rows at a host and a client, `mod-settings-server`; its red, server, keeps the state function off.
-// guestrules (.._guestrules*.cpp): `mod-settings-guestrules`; reds guest_rules_own_write, cheats_switch_wildcard, guest_rules_budget.
+// reds: headers, act_staged, meter_always. pictures (same file): `mod-settings-pictures`. The arms below are each in .._<arm>.cpp,
+// with `mod-settings-<arm>`: nameplates, menuline (multiplayer_menu_off on), server (the host's rows at a host and a client; its
+// red, server, keeps the state function off), guestrules (reds guest_rules_own_write, cheats_switch_wildcard,
+// guest_rules_budget) and page (our page of Settings by the cursor; red page_stays).
 #pragma once
 
 namespace coop::net { class Session; }

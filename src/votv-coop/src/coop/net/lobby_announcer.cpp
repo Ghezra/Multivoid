@@ -371,7 +371,7 @@ HostInfo LobbyAnnouncer::Host(const std::string& masterUrl, const std::string& n
     // caller's to name (master_slots::LogName).
     if (!resp.ok) { UE_LOGW("lobby: host announce -- master unreachable"); return info; }
     if (resp.status != 200) {
-        UE_LOGW("lobby: host announce -- master returned %d", resp.status);
+        UE_LOGW("lobby: host announce -- master returned %d (error word '%s')", resp.status, ErrorWord(resp).c_str());
         // Told as a refusal only when the master's answer is one waiting cannot clear (PermanentRefusal). A 408, 409, 410 or 429 (the
         // master's rate, or a NAT-shared lobby cap) and a 5xx may clear: they read as unreachable and are retried.
         if (const std::string word = PermanentRefusal(resp); !word.empty()) {
@@ -494,6 +494,8 @@ ReannounceResult LobbyAnnouncer::Reannounce() {
         out.servicesOff = true;
         return out;
     }
+    // The host may have changed its password since the lobby was first made: a create made again says the live value.
+    if (const std::optional<bool> locked = LiveLocked()) req.locked = *locked;
     // Outside mu_: a POST never runs under it. The claim is read again, so the re-announced lobby
     // carries the same one.
     const http::Response resp =
@@ -634,6 +636,7 @@ void LobbyAnnouncer::HeartbeatLoop() {
         b["players_cur"] = pc;
         b["players_max"] = player_limit::Max();  // the host's row, so a change reaches the browser
         b["listed"] = listed;
+        AddLocked(b, LiveLocked());  // the host may change its password while the lobby lives
         const bool shape = ListedShape(listed);
         if (LobbyLinks (*const linksFn)() = linksFn_.load(std::memory_order_acquire); linksFn && shape) {
             const LobbyLinks l = linksFn();
@@ -703,6 +706,11 @@ void LobbyAnnouncer::HeartbeatLoop() {
 LobbyFacts LobbyAnnouncer::CurrentFacts() const {
     LobbyFacts (*const fn)() = factsFn_.load(std::memory_order_acquire);
     return fn ? fn() : LobbyFacts{};
+}
+
+std::optional<bool> LobbyAnnouncer::LiveLocked() const {
+    std::optional<bool> (*const fn)() = lockedFn_.load(std::memory_order_acquire);
+    return fn ? fn() : std::nullopt;
 }
 
 AnsweredBeat LobbyAnnouncer::LastAnsweredBeat() const {

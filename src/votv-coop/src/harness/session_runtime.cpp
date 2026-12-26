@@ -12,6 +12,9 @@
 #include "harness/session_selftests.h"
 #include "harness/world_boot.h"
 
+#include "coop/server_profile/chat_choice.h"
+#include "coop/comms/chat_sync.h"
+#include "coop/comms/chat_table.h"
 #include "coop/config/config.h"
 #include "coop/creatures/npc_sync.h"
 #include "coop/dev/dev_gate.h"
@@ -37,6 +40,7 @@
 #include "coop/save/save_guard.h"
 #include "coop/save/save_transfer.h"
 #include "coop/session/join_beacon.h"
+#include "coop/session/host_access.h"
 #include "coop/session/host_start.h"
 #include "coop/session/join_curtain_state.h"  // the cover kept over the way out
 #include "coop/session/host_state.h"
@@ -89,14 +93,7 @@ coop::net::Session g_session;
 
 void Post(GT::Task t) { GT::Post(std::move(t)); }
 
-// A host start is made for one world (`generation`, 0 = none), and its announce and its wait take seconds:
-// a player who quit or loaded elsewhere meanwhile must not have a session started in the world they went to.
-bool HostWorldGone(uint32_t generation) {
-    return generation != 0 && (ue_wrap::world_identity::Generation() != generation ||
-                               ue_wrap::world_identity::CurrentWorldKind() != ue_wrap::world_identity::WorldKind::Gameplay);
-}
-
-// Its lobby ends, and the player is told.
+// A host start whose world is gone (coop::host_state::HostWorldGone): its lobby ends, and the player is told.
 void DropStaleHostStart(uint32_t generation) {
     UE_LOGI("harness: discarding stale host start -- the world it was made for is gone (gen %u, now %u)", generation,
             ue_wrap::world_identity::Generation());
@@ -163,7 +160,7 @@ void SpawnSecondPlayerWhenReady() {
 // "start a coop session", from the env boot and from a browser action; on the TimelineThread,
 // since Start spawns the net thread and the save backup is a blocking copy. Returns Start()'s
 // success, which the browser-join path uses to Fail the join when no connect edge will arrive.
-bool StartCoopSession(const coop::net::Config& netCfg, coop::net::Refusal* why, uint32_t worldGeneration) {
+bool StartCoopSession(const coop::net::Config& netCfg, coop::net::Refusal* why) {
     // Never start once teardown has begun: the net thread would be spawned after the single Stop()
     // and joined at static destruction, the loader-lock hazard the project forbids.
     if (coop::shutdown::IsShuttingDown()) {
@@ -182,15 +179,9 @@ bool StartCoopSession(const coop::net::Config& netCfg, coop::net::Refusal* why, 
         if (why) *why = r;
         return false;
     }
-    // A host waits for the players' files to have moved and holds its save before anything reads or backs them up.
+    // A host holds its save before anything reads or backs it up.
     if (netCfg.role == coop::net::Role::Host && !g_session.running() && !harness::host_slot_gate::Admit(why))
         return false;
-    // Asked again after that wait: the world the start was made for may be gone by now.
-    if (HostWorldGone(worldGeneration)) {
-        harness::host_slot_gate::Release();
-        if (why) *why = {coop::net::EndReason::None, {}};
-        return false;
-    }
     // The nickname's source of truth is session_manager (config at boot, the browser after).
     {
         // session_manager holds UTF-8 (the ini and the browser's input both emit it); a per-byte
@@ -225,6 +216,7 @@ bool StartCoopSession(const coop::net::Config& netCfg, coop::net::Refusal* why, 
     // local_grants the host's grant of each local dev feature to this machine.
     coop::dev_gate::SetSession(&g_session);
     coop::session::local_grants::Install(&g_session);
+    coop::host_access::Install(&g_session);  // the live password: the beat reads it, the Players page changes it
     coop::moderation::SetSession(&g_session);
     // The per-player inventory subsystem installs pre-world, here, not through the world-gated
     // subsystems::Install: its receiver buffers the host's pushed blob during the menu-mode
@@ -265,6 +257,10 @@ bool StartCoopSession(const coop::net::Config& netCfg, coop::net::Refusal* why, 
         coop::ban_list::Load(serverDir);
         // The mute list, from the same folder: asked at every chat line and voice frame.
         coop::mute_list::Load(serverDir);
+        // The chat's channels, from the same folder: the file is judged here, a host whose file is refused is told, and
+        // the table it asks for is live before Start. chat_sync::Reset, called above on this thread, restarted the ids.
+        coop::chat_table::SetHost(coop::chat_choice::LoadAtHostStart(serverDir));
+        coop::chat_sync::NoteSessionTable();
         // The server's permission store, read here and published to the game thread before
         // Start spawns the net thread, so every check a client's line causes sees it.
         coop::permissions::host::OnHostStart(
@@ -527,7 +523,7 @@ void RunPlayLoop(bool bootedIntoGameplay) {
                     // start whose join is no longer Active is discarded rather than ghost-started.
                     if (pending.role == coop::net::Role::Client && !coop::join_progress::Active()) {
                         UE_LOGI("harness: discarding stale browser client start -- join no longer active (cancelled/failed)");
-                    } else if (pending.role == coop::net::Role::Host && HostWorldGone(pendingGeneration)) {
+                    } else if (pending.role == coop::net::Role::Host && coop::host_state::HostWorldGone(pendingGeneration)) {
                         DropStaleHostStart(pendingGeneration);
                     } else {
                         started = true;
@@ -553,16 +549,15 @@ void RunPlayLoop(bool bootedIntoGameplay) {
                         if (pending.role == coop::net::Role::Client &&
                             !(bootedIntoGameplay && play_tick::InGameplayWorld())) {
                             if (!harness::join_leave::Begin(pending)) StartMenuModeJoin_(pending);
-                        } else if (!StartCoopSession(pending, &why,
-                                                     pending.role == coop::net::Role::Host ? pendingGeneration : 0)) {
-                            if (why.code == coop::net::EndReason::None) {
-                                DropStaleHostStart(pendingGeneration);
-                            } else if (pending.role == coop::net::Role::Host) {
+                        } else if (!StartCoopSession(pending, &why)) {
+                            if (pending.role == coop::net::Role::Host) {
                                 // The start was refused or failed (this build's substrate, the ICE policy, a port Windows will
                                 // not open): the player is told why, the lobby it announced is withdrawn so no phantom listing
                                 // stays, and the world stays single player. A port another program holds does NOT fail the
                                 // listen: the dual-stack bind succeeds beside an IPv4 socket, which then gets the IPv4
                                 // datagrams (measured with that bind order), so host_start asks Windows before the start.
+                                UE_LOGW("session_runtime: the host start failed -- %s",
+                                        coop::host_notice::RefusalForLog(why).c_str());
                                 coop::host_notice::SayCouldNotStart(why);
                                 const harness::pump::PhaseScope quiet(harness::pump::Phase::Off);
                                 coop::host_state::EndHostedLobby();

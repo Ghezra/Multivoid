@@ -130,7 +130,7 @@ private:
     // its step's calls, so the undo never depends on a call's result: a call that changed something and still said false is
     // reversed too.
     struct BodyRise {
-        ue_wrap::CachedObjRef actor, mesh, child, parent, savedAsset;
+        ue_wrap::CachedObjRef mesh, child, parent, savedAsset;
         ue_wrap::reflection::FName pelvisBone{};  // interned once at the rise, for the follow's per-packet reads and writes
         int savedCollision = -1;
         int savedObjectType = -1;  // the Mesh's ECollisionChannel before the fall; the fall sets PhysicsBody, the undo writes this back

@@ -47,7 +47,7 @@
 CFG_FLAG(net_online_services, "net.online_services", "net", true, "VOTVCOOP_NET_ONLINE_SERVICES",
     L10N_MARK("When on, Multivoid contacts its server list for public games and for update and credits checks, and its relay for "
     "joining across the internet without port forwarding. It lists your hosted game; a game you hide still registers your address, "
-    "the game's name and version, and how many are playing (no player names). When off, no new "
+    "the game's name and version, and how many are playing (not who). When off, no new "
     "contact starts: play on your own network, with Join by IP, or over a VPN LAN such as Radmin. A game already "
     "in progress keeps its connections until it ends."))
 CFG_ROWFLAGS(net_online_services, kRowLive)
@@ -66,7 +66,7 @@ CFG_BOUND(net_nick, Validated, "nick arbiter")
 CFG_FLAG(net_show_my_name, "net.show_my_name", "net", true, "VOTVCOOP_NET_SHOW_MY_NAME",
     L10N_MARK("Whether the server list shows your name beside the server you are in, and whether a name search can "
     "find it. The server's own setting still applies: your name shows only when both allow it. It is sent when you "
-    "join, so a change applies from your next join, and at once when you host."))
+    "join, so a change works in full from the next game you join or host."))
 CFG_SCOPE(net_show_my_name, Player)
 CFG_PLACE(net_show_my_name, Settings)
 CFG_BOUND(net_show_my_name, Key, "net.list_names")
@@ -82,8 +82,7 @@ CFG_LABEL(net_show_my_name, L10N_MARK("Show my name in server lists"))
 // bug report.
 CFG_STRING(net_lobby_password, "net.lobby_password", "net", "", "VOTVCOOP_NET_LOBBY_PASSWORD",
     false,
-    "Password for sessions you host with the lock on. Generated for you when you first turn "
-    "the lock on; change it to anything you like. Only players you give it to can join.")
+    "Password for the sessions you host. Empty means anyone may join; with one set, only players you give it to can.")
 CFG_SCOPE(net_lobby_password, Host)
 CFG_PLACE(net_lobby_password, HostWindow)
 // The password offered when joining someone else's locked session, a different secret from
@@ -101,22 +100,18 @@ CFG_STRING(net_join_password, "net.join_password", "net", "", "VOTVCOOP_NET_JOIN
     "Leave empty -- the server browser asks you when you click Connect on a locked server.")
 CFG_SCOPE(net_join_password, Machine)
 CFG_FILE_ONLY(net_join_password, "a script's or a screenless join's: Join a game asks for the password")
-CFG_FLAG(net_lobby_locked, "net.lobby_locked", "net", false, "VOTVCOOP_NET_LOBBY_LOCKED",
-    "Whether the sessions you host require the password above. Set from the hosting window; "
-    "remembered so your next session starts the way your last one did.")
-CFG_SCOPE(net_lobby_locked, Host)
-CFG_PLACE(net_lobby_locked, HostWindow)
-// The host window's other answers, remembered like the lock: the name friends see, whether an Open port game shows in the
-// server browser, and how the game is hosted. Read where the window opens and where a host starts, so a set is followed.
+// The host window's other answers, remembered like the password: the name friends see and whether the game shows in the server
+// browser; and how friends reach it, which is a setting of its own. Read where the window opens and where a host starts, so a
+// set is followed.
 CFG_STRING(net_lobby_name, "net.lobby_name", "net", "", "VOTVCOOP_NET_LOBBY_NAME", false,
-    "The name of the sessions you host, as the server browser lists it. Empty means your display name plus 's game.")
+    "The name of the sessions you host, as the server browser lists it. Empty means your display name plus 's game, or "
+    "Multivoid game with Show my name in server lists off.")
 CFG_SCOPE(net_lobby_name, Host)
 CFG_PLACE(net_lobby_name, HostWindow)
 CFG_ROWFLAGS(net_lobby_name, kRowLive | kRowPersonText)
 CFG_FLAG(net_lobby_listed, "net.lobby_listed", "net", true, "VOTVCOOP_NET_LOBBY_LISTED",
-    "Whether a game you host with an open port shows in the server browser. An automatic game is always listed: the server "
-    "list is how friends find it. A game that is not shown still registers your address, the game's name and version, and how many "
-    "are playing (no player names) with the server list; that is how its join code works.")
+    "Whether a game you host shows in the server browser. A game that is not shown is found by its join code only. It still registers your address, the game's name and version, and how many "
+    "are playing (not who) with the server list; that is how its join code works.")
 CFG_SCOPE(net_lobby_listed, Host)
 CFG_PLACE(net_lobby_listed, HostWindow)
 CFG_ROWFLAGS(net_lobby_listed, kRowLive)
@@ -124,7 +119,7 @@ CFG_ENUM(net_lobby_hosting, "net.lobby_hosting", "net", "auto", "auto|direct", "
     "How the games you host are reached: auto = the server list introduces your friends to you (no setup), direct = an open "
     "port friends connect to straight (you forward the port).")
 CFG_SCOPE(net_lobby_hosting, Host)
-CFG_PLACE(net_lobby_hosting, HostWindow)
+CFG_PLACE(net_lobby_hosting, Settings)
 CFG_STRING(net_server, "net.server", "net", "", "VOTVCOOP_NET_SERVER", false,
     "The server this install hosts: the name of its folder under multivoid_servers. "
     "Set from your nickname the first time you host; empty means you have not hosted yet.")
@@ -133,7 +128,8 @@ CFG_FILE_ONLY(net_server, "the mod writes it itself")
 CFG_ROWFLAGS(net_server, kRowPersonText)
 CFG_INT(net_port, "net.port", "net", ::coop::net::kDefaultPort, 1, 65535, "VOTVCOOP_NET_PORT",
     L10N_MARK("The port an Open port game listens on. Friends outside your network can join only when it is forwarded to this "
-              "PC in your router. A number from 1 to 65535; anything else is not taken. Applies to the next game you host."))
+              "PC in your router. A number from 1 to 65535; anything else is not taken. Applies to the next game you host. "
+              "The default is 47621."))
 CFG_SCOPE(net_port, Host)
 CFG_PLACE(net_port, Settings)
 CFG_ROWFLAGS(net_port, kRowServer)
@@ -277,7 +273,7 @@ CFG_PLACE(player_backup_skin, Settings)
 CFG_BOUND(player_backup_skin, Validated, "ShippedNumber")
 CFG_FLAG(nameplate, "nameplate", "player", true, nullptr,
     "Show my name above my head. Off: other players no longer see the floating name and health over your "
-    "head, including players who join later (also a row in Settings > Multiplayer: Nameplates).")
+    "head, including players who join later (also a row in Settings > Multiplayer: Profile).")
 CFG_SCOPE(nameplate, Player)
 CFG_PLACE(nameplate, Settings)
 CFG_BOUND(nameplate, Node, "multivoid.plate.hide")
@@ -292,12 +288,12 @@ CFG_FLAG(ui_netstats, "ui.netstats", "ui", false, nullptr,
     "lower right corner.")
 CFG_SCOPE(ui_netstats, Machine)
 CFG_PLACE(ui_netstats, Settings)
-CFG_ENUM_FAILCLOSED(ui_plate_preset, "ui.plate_preset", "ui", "minimal", "minimal|hud|terminal|classic|custom|off", nullptr, nullptr,
+CFG_ENUM_FAILCLOSED(ui_plate_preset, "ui.plate_preset", "ui", "hud", "minimal|hud|terminal|classic|custom|off", nullptr, nullptr,
     "How the floating plate over another player is drawn, for you only. minimal = the name, with a number or a coloured "
     "health only when they are hurt; hud = the name, the health number, and hunger and sleep as the game's own icons; "
     "terminal = the name in the game's terminal font on a dark box, with ping and a ten-stick health row; classic = the name "
     "with a health bar under it; custom = the ui.plate.* rows below; off = no plate at all. Any other value is read as "
-    "minimal.")
+    "hud.")
 CFG_SCOPE(ui_plate_preset, Machine)
 CFG_PLACE(ui_plate_preset, Settings)
 CFG_ENUM_FAILCLOSED(ui_plate_name_font, "ui.plate.name_font", "ui", "ui", "ui|terminal", nullptr, nullptr,
@@ -340,6 +336,10 @@ CFG_FLAG(ui_plate_voice, "ui.plate.voice", "ui", true, nullptr,
     "Custom plate: show the game's speaker icon beside the name while the player talks, crossed out when they are muted.")
 CFG_SCOPE(ui_plate_voice, Machine)
 CFG_PLACE(ui_plate_voice, Settings)
+CFG_FLAG(ui_plate_away, "ui.plate.away", "ui", true, nullptr,
+    "Custom plate: show the game's computer picture before the name of a player who has been away from the game for 3 seconds.")
+CFG_SCOPE(ui_plate_away, Machine)
+CFG_PLACE(ui_plate_away, Settings)
 CFG_FLAG(ui_plate_bubble, "ui.plate.bubble", "ui", true, nullptr,
     "Custom plate: show the player's last chat message above the plate.")
 CFG_SCOPE(ui_plate_bubble, Machine)
@@ -557,25 +557,25 @@ CFG_FLAG(chat_joins, "chat.joins", "ui", true, nullptr,
 CFG_SCOPE(chat_joins, Server)
 CFG_PLACE(chat_joins, Settings)
 CFG_ROWFLAGS(chat_joins, kRowServer | kRowReplicated | kRowLive | kRowNotify)
-CFG_LABEL(chat_joins, L10N_MARK("Joining and leaving messages"))
+CFG_LABEL(chat_joins, L10N_MARK("Tell everyone when someone joins or leaves"))
 CFG_FLAG(chat_skin_changes, "chat.skin_changes", "ui", true, nullptr,
     L10N_MARK("Off: nobody in your game sees them, you included."))
 CFG_SCOPE(chat_skin_changes, Server)
 CFG_PLACE(chat_skin_changes, Settings)
 CFG_ROWFLAGS(chat_skin_changes, kRowServer | kRowReplicated | kRowLive | kRowNotify)
-CFG_LABEL(chat_skin_changes, L10N_MARK("Skin change messages"))
+CFG_LABEL(chat_skin_changes, L10N_MARK("Tell everyone about skin changes"))
 CFG_FLAG(chat_shared_work, "chat.shared_work", "ui", true, nullptr,
     L10N_MARK("Off: nobody in your game sees them, you included."))
 CFG_SCOPE(chat_shared_work, Server)
 CFG_PLACE(chat_shared_work, Settings)
 CFG_ROWFLAGS(chat_shared_work, kRowServer | kRowReplicated | kRowLive | kRowNotify)
-CFG_LABEL(chat_shared_work, L10N_MARK("Email and signal messages"))
+CFG_LABEL(chat_shared_work, L10N_MARK("Tell everyone about emails and signals"))
 CFG_FLAG(chat_host_rest, "chat.host_rest", "ui", true, nullptr,
     L10N_MARK("Off: nobody in your game sees them, you included. A save that failed is always told."))
 CFG_SCOPE(chat_host_rest, Server)
 CFG_PLACE(chat_host_rest, Settings)
 CFG_ROWFLAGS(chat_host_rest, kRowServer | kRowReplicated | kRowLive | kRowNotify)
-CFG_LABEL(chat_host_rest, L10N_MARK("Sleeping and saving messages"))
+CFG_LABEL(chat_host_rest, L10N_MARK("Tell everyone when the host sleeps or saves"))
 CFG_FLAG(chat_player_cheats, "chat.player_cheats", "ui", false, nullptr,
     L10N_MARK("Off: only the host is told. On: the other players are too. The host's own cheats are not announced."))
 CFG_SCOPE(chat_player_cheats, Server)
@@ -589,7 +589,7 @@ CFG_SCOPE(net_allow_other_builds, Host)
 CFG_PLACE(net_allow_other_builds, Settings)
 CFG_ROWFLAGS(net_allow_other_builds, kRowServer | kRowReplicated | kRowLive | kRowNotify)
 CFG_LABEL(net_allow_other_builds, L10N_MARK("Allow other mod builds"))
-CFG_INT(net_max_players, "net.max_players", "net", 2, 2, ::coop::players::kMaxPeers, "VOTVCOOP_NET_MAX_PLAYERS",
+CFG_INT(net_max_players, "net.max_players", "net", 4, 2, ::coop::players::kMaxPeers, "VOTVCOOP_NET_MAX_PLAYERS",
     L10N_MARK("How many can play at once, you included. A lower number removes nobody who is already in."))
 CFG_SCOPE(net_max_players, Host)
 CFG_PLACE(net_max_players, Settings)
@@ -602,14 +602,15 @@ CFG_LABEL(net_max_players, L10N_MARK("Player limit"))
 // The two rows the host tells the master (coop/net/announce_facts): server-scope and live, not replicated, since
 // nothing in a session reads either on a client; the browser gets both from the master.
 CFG_FLAG(net_list_names, "net.list_names", "net", true, "VOTVCOOP_NET_LIST_NAMES",
-    L10N_MARK("For your whole game: people see in the list who is playing. A player who hides his own name stays hidden; a "
+    L10N_MARK("For your whole game: people see in the list who is playing. A player who hides their own name stays hidden; a "
               "game with a password shows none. To hide only your own name: Profile."))
 CFG_SCOPE(net_list_names, Host)
 CFG_PLACE(net_list_names, Settings)
 CFG_ROWFLAGS(net_list_names, kRowServer | kRowLive)
 CFG_LABEL(net_list_names, L10N_MARK("Show the players of my game in the list"))
 CFG_STRING(net_description, "net.description", "net", "", "VOTVCOOP_NET_DESCRIPTION", false,
-    L10N_MARK("A few words about your game for people who pick it in the list. Changes show there within a minute."))
+    L10N_MARK("A few words about your game for people who pick it in the list. Up to 240 Latin letters, about 120 Russian "
+              "or 80 Chinese; the rest is cut off. Changes show there within a minute."))
 CFG_SCOPE(net_description, Host)
 CFG_PLACE(net_description, Settings)
 CFG_ROWFLAGS(net_description, kRowServer | kRowLive | kRowPersonText)
@@ -664,7 +665,7 @@ CFG_ROWFLAGS(world_sleep_speedup, kRowServer | kRowReplicated | kRowLive | kRowN
 CFG_LABEL(world_sleep_speedup, L10N_MARK("Time speeds up while sleeping"))
 // Source's FCVAR_REPLICATED shape (ragdoll_shared.cpp:711-713): the host's value is every client's; read at each fall's start.
 CFG_FLAG(world_ragdoll_plush, "world.ragdoll_plush", "world", false, "VOTVCOOP_WORLD_RAGDOLL_PLUSH",
-    L10N_MARK("On: a player who falls down turns into the plush Kel, as in single player. Off: he falls in his own body."))
+    L10N_MARK("On: a player who falls down turns into the plush Kel, as in single player. Off: they fall in their own body."))
 CFG_SCOPE(world_ragdoll_plush, Server)
 CFG_PLACE(world_ragdoll_plush, Settings)
 CFG_ROWFLAGS(world_ragdoll_plush, kRowServer | kRowReplicated | kRowLive | kRowNotify)
@@ -672,7 +673,8 @@ CFG_LABEL(world_ragdoll_plush, L10N_MARK("Fallen players look like the plush Kel
 // The one switch of every cheat, for this install as for a session: the game's own sv_cheats (Source's FCVAR_CHEAT
 // gate). coop/cheats/world_cheats answers it.
 CFG_FLAG(net_cheats, "net.cheats", "net", false, "VOTVCOOP_NET_CHEATS",
-    L10N_MARK("Items, money, creatures, events and the free camera, in one menu. Works in every mode and with every "
+    L10N_MARK("Items, money, creatures, events and the free camera, in one menu: F1 in the game, unless you changed it in "
+              "Binds. Works in every mode and with every "
               "save, also when you play alone. In a co-op game every player is told.\n\nThey are the host's alone. What "
               "the other players get is set by \"Let players use cheats\" below."))
 CFG_SCOPE(net_cheats, Server)
@@ -682,7 +684,8 @@ CFG_LABEL(net_cheats, L10N_MARK("Cheats"))
 CFG_ENUM_FAILCLOSED(net_allow_player_cheats, "net.allow_player_cheats", "net", "by_mode", "by_mode|yes|no", "no",
     "VOTVCOOP_NET_ALLOW_PLAYER_CHEATS",
     L10N_MARK("By game mode: players get the Sandbox menu in Sandbox games only. Yes: the Sandbox menu, items, points, "
-              "events that cannot break the save, and a teleport to the host, in every mode. No: none of it.\n\nThe host "
+              "the free camera, a teleport to the host and events that cannot break the save, in every mode. No: none of "
+              "it.\n\nThe host "
               "can decide for one player on the Players page."))
 CFG_SCOPE(net_allow_player_cheats, Server)
 CFG_PLACE(net_allow_player_cheats, Settings)

@@ -68,7 +68,13 @@ its hidden flag, and the antibreather's mouth mushroom, cross as looks, and each
 Krampus is born is told it is there `[?]`. What any of them does to a guest is the host's hit, delivered
 (`coop/player/player_damage`); the stab and the slap sound for the player hit and not for the host, and
 the Krampus stabs the guest who walks into it, not the player it last hunted
-(`coop/creatures/krampus_stab`) `[?]`. The host
+(`coop/creatures/krampus_stab`) `[?]`. The following Ariral, the pig beater and the slapper are parked the same way.
+The host's Ariral takes what a guest beside it holds: a guest's hand holds nothing on the host's side, so the host
+asks the guest to let go, and the thing that then drops is the one the Ariral takes, eats or throws
+(`coop/creatures/follower_host`) `[V]`. It punches a guest whose hand is empty and passes by one lying down `[V]`.
+What it carries moves on every guest `[V]`; what it shoves does too `[?]`. A guest who lets the request pass for 3 s is
+punched, and that hold is not asked about again `[?]`. A slapper the host's game makes for the host alone stays off a
+joiner's screen and passes a guest by `[V]`. The host
 streams a pose batch every tick, rotated fair-share when more characters are tracked than a batch
 holds, and the mirror interpolates it in the same window a remote player uses
 (`coop/creatures/npc_pose_drive`); a landing edge that depends on movement-component state is
@@ -105,7 +111,8 @@ a dig turned (12, 40, 7) on the host stood at (12, 40, 7) on every client).
 
 ### The Erie family
 
-The living Erie (`eriePlushLive_C`, and its evil and good forms) is the host's. A client's copy is a world-actor mirror whose own spawning bodies are refused (`coop/world/spawn_authority`: the reputation turn, the descent's white fire, the clip check, theft, throw, burn, bonk, regen and its end's drop), as are the dragged Erie's tick, the chop's end, the Erie zone's rise, a dug Erie's rise and the angry flesh's missile flight; the host's are catch sources and what they spawn crosses (the forms, drags, chop, rise, white fire and missiles are on the world-actor list, matched by their leaf names). A client player's feed, hit and cut on its copy go to the host (`coop/creatures/erie_sync`, `EriePlushAsk`): the feed's food is built in the puppet's hand for the Erie's own `playerUsedOn`, and the answer ends the client's food. `[V]` (`coop/dev/entity_probe`, `erie`: slot 1's feed, hit and cut run on the host's Erie, the cut's chop shown on the client, the Erie counts the same on both). The pick-up drags the Erie off as an `erieDrag_C` in the player's hand, and the drag's landing makes the Erie again. A client's pick-up is asked of the host, which ends its Erie, keeps its `rep` for that player and answers with the drag's form; the client makes the drag on its own machine and holds it as the game does (its tick runs there, the copies' does not), and the landing's Erie it would make is ended and asked of the host, which makes its own there with the kept `rep`. While carried, the host holds a drag of the same form to the carrier's puppet, its tick, collision and physics off; every client mirrors it, inert, and the carrier hides its own (`coop/world/world_actor_mirror` hands each new mirror to `erie_sync`); the host ends it at the landing. A carrier that leaves gives the Erie back where it was taken. `[V]` (`coop/dev/entity_probe`, `p5`: slot 1 took the host's Erie, carried it, dropped it, and the host made its Erie where it landed, one on every peer; red `erie_carry_off`, the pick-up cancelled). The evil Erie hold's small fireball flies at its own holder and stays that machine's.
+The living Erie, its acts and its births are [below](#the-living-erie). The angry flesh's missile flight is the host's
+(`coop/world/spawn_authority`). The evil Erie hold's small fireball flies at its own holder and stays that machine's.
 
 ### Zombies and the Halloween mode
 
@@ -230,6 +237,51 @@ the copy born inside it stands where the host's pose puts it, and the host's des
 one-shot event to a joiner `[?]`. The last guest's leave keeps the encounter: a toucher who is gone is spared, never the host judged for him `[V]`. `[V]` on the rig (the probe `orb_drill` replaces): a client that walked into the host's orb with
 its view away from it was spared, and with its view toward it was caught and revived; the orb was
 gone on both peers either way.
+
+### The living Erie
+
+The living Erie (`eriePlushLive_C`, and its evil and good forms) is the host's. An Erie hold (`prop_erieHold_C`, the evil
+and the good one) mints one at its begin play, an Erie plush (`prop_eriePlush_C`) turns into one, and the Erie mints its
+forms, its drag, its chop, white fire and the props it steals or throws; each of those bodies ran on every copy, so every
+peer grew an Erie of its own. Its classes are listed world actors now, so the one birth rule holds for them
+(`coop/world/shared_births`): the host's are mirrored, and a client's game bears none but the evil hold's drag at its last
+hit, its own shot, and what its save load makes, which ends when the join is done. The bodies that also end the copy, take
+or drop a prop, or earn an achievement are refused on a client too (`coop/world/spawn_authority`): the hold's mint a frame
+after its begin play, which itself runs so the copy is a whole prop; the plush's turn; the Erie's reputation turn, clip
+check, theft, burn and bonk; the Erie zone's tick; and a dug Erie's rise `[?]`.
+
+What a client's player does to its mirror is asked of the host (`coop/props/prop_act_erie`, a family of the held and
+world prop acts, target the Erie) `[?]`. A feed, a hit by that player and a cut are cancelled on the copy and run by the
+host on its Erie, with the Erie's own body. A feed names the press by a number and the held item by the hash of its class
+and name, and one is in flight: the host compares the hash with what the hand lane holds for that guest, builds the item
+in the guest's puppet's hand (`coop/player/hand_carry`), and spends the hold only once the Erie has eaten it; a feed the
+Erie does not take (it still eats, or the item is no food) spends nothing and shows nothing, as in the game, and the
+guest's own item ends only when the Erie has eaten it `[?]`. A
+cut needs a knife in the guest's hand. One press with a knife both cuts and swings: the cut is asked and that hit is
+not `[?]`. Any other damage on a copy is dropped. A
+drag's collect is refused with a line, "You can't carry the Erie.". A host's own acts run
+as in the game, with or without guests. The last guest's leave ends the asks and keeps the Erie.
+
+A client's pick-up from the use menu drags the Erie off as an `erieDrag_C` in the player's hand, and the drag's landing
+makes the Erie again (`coop/creatures/erie_carry_sync`). The pick-up is asked of the host, which ends its Erie, keeps its
+`rep` for that player and answers with the drag's form; the client makes the drag on its own machine and holds it as the
+game does, and at its end the landing is asked of the host, which makes its Erie there with the kept `rep`. While carried,
+the host holds a drag of the same form to the carrier's puppet, its tick, collision and physics off; every client mirrors
+it, inert, and the carrier hides its own. A carrier that leaves gives the Erie back where it was taken. `[V]`
+(`coop/dev/entity_probe`, `p5`: slot 1 took the host's Erie, carried it, dropped it, and the host made its Erie where it
+landed, one on every peer; red `erie_carry_off`, the pick-up refused).
+
+Three gaps stay `[?]`. The Erie's eating, its emotes and its turn to the one who fed it are shown on the host alone: a
+guest sees its item go and hears nothing of it. A guest who puts the food away, or takes another item, while a feed is
+still on its way keeps that food although the host's Erie ate it. An Erie plush a guest holds is shown on the host by a
+copy, which can turn into an Erie on its own: everyone then sees that Erie, and the guest still holds the plush, whose
+own turn is refused.
+
+At the session's start the host enrols what of the family stands (the living Eries, their drags, a chop, a rise) on the
+world-actor lane and the join snapshot carries it; the game saves all but the chop, so a save load makes them on every
+machine, and a joiner retires its own save's twins when the snapshot ends `[?]` (`coop/dev/erie_drill`). The Erie
+plush's own life (its timers, eating, writing, anger) and the Erie hook's hunt are the host's copy's too
+(`coop/world/spawn_authority`).
 
 ### Roaches
 
@@ -482,7 +534,8 @@ to `[V]` (`show_drill`).
 | the hunters | `coop/creatures/hunt_target`, `coop/creatures/served_player`, `coop/creatures/erie_hunt_sync` |
 | the murderfur | `coop/creatures/murderfur_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`gaps`) |
 | the Mushroom Duende and the Nisse | `coop/creatures/creature_show_looks`, `ue_wrap/actors/funguy`, `coop/creatures/nisse_sync` |
-| the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry`, `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/creatures/kerfur_color_sync` |
+| the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry` (the floppy rule and the Omega's gates of the hand carry, `coop/player/hand_carry`), `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/creatures/kerfur_color_sync` |
+| the living Erie | `coop/creatures/erie_sync`, `coop/creatures/erie_carry_sync`, `coop/props/prop_act_erie`; its refusal rows in `coop/world/spawn_authority`, its births in `coop/creatures/npc_world_enum`; `coop/dev/erie_drill` |
 | the dingus | `coop/props/dingus_sync` with `dingus_judge`; `ue_wrap/actors/dingus` |
 | the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |
 | tests | `harness/autotest/autotest_kwisp_probe.cpp`, `harness/autotest/autotest_wisplane.cpp`, `coop/dev/wisp_drill` (the coloured wisps' copies and touches, both peers, `wisp_drill`), `coop/dev/kerfur_convert_drill` (a client turns a kerfur off and on beside a disc of its own), `coop/dev/kerfur_serve_drill` (a client's commands to the Omega run for that client), `coop/dev/kerfus_drill` (a kerfus a client turns on follows it), `coop/dev/kdress_drill` (an Omega's outfit and pat: put-on, take-off, pat, born and join), `coop/dev/hostile_drill_kdress` (forged Omega outfit asks and pats) and `coop/dev/births_drill` (who bears a creature, on the host and on a guest, both peers, `births_drill`) |

@@ -1,6 +1,7 @@
 // ui/mod_settings/mod_settings_rows.cpp -- the table of the mod's settings rows (mod_settings_rows.inc) turned into entries: for each
 // row, its reader and writers, and the choices of its combo. See mod_settings_detail.h.
 
+#include "mod_settings_chat.h"
 #include "mod_settings_content.h"
 #include "mod_settings_help.h"
 #include "mod_settings_mic_level.h"
@@ -8,6 +9,7 @@
 #include "mod_settings_profile.h"
 
 #include "coop/config/config.h"
+#include "coop/net/protocol.h"   // kDefaultPort, the port row's hint
 #include "coop/player/plate_right.h"
 #include "coop/session/session_manager.h"
 #include "coop/text/utf8_codec.h"
@@ -31,15 +33,13 @@ namespace sm = coop::session_manager;
 
 std::wstring Wide(const char* utf8) { return coop::text::FromUtf8Lossy(utf8); }
 
-bool Accepted(CF::SetResult r) { return r != CF::SetResult::Refused; }
-
 // What a row's value is read as, written as and reset as. Each row's own handle is a template argument: the config calls are typed.
 // A reset sets nothing when the row already reads its default (a set notifies every subscriber, changed or not), and says whether it
 // did.
 template <const CR::FlagRow& R>
 struct FlagAccess {
     static std::string Read() { return CF::ResolveFlag(R) ? "1" : "0"; }
-    static bool Write(const std::string& t) { return Accepted(CF::SetValue(R, t.c_str())); }
+    static CF::SetResult Write(const std::string& t) { return CF::SetValue(R, t.c_str()); }
     static bool Reset() {
         if (Read() == (R.row->defB ? "1" : "0")) return false;
         CF::ResetValue(R);
@@ -55,7 +55,7 @@ struct FloatAccess {
         return buf;
     }
     static std::string Read() { return Show(static_cast<double>(CF::ResolveFloat(R))); }
-    static bool Write(const std::string& t) { return Accepted(CF::SetValue(R, t.c_str())); }
+    static CF::SetResult Write(const std::string& t) { return CF::SetValue(R, t.c_str()); }
     static bool Reset() {
         if (Read() == Show(static_cast<double>(R.row->defF))) return false;
         CF::ResetValue(R);
@@ -66,7 +66,7 @@ struct FloatAccess {
 template <const CR::EnumRow& R>
 struct EnumAccess {
     static std::string Read() { return CF::ResolveEnum(R); }
-    static bool Write(const std::string& t) { return Accepted(CF::SetValue(R, t.c_str())); }
+    static CF::SetResult Write(const std::string& t) { return CF::SetValue(R, t.c_str()); }
     static bool Reset() {
         if (Read() == (R.row->defS ? R.row->defS : "")) return false;
         CF::ResetValue(R);
@@ -81,7 +81,7 @@ struct FailClosedAccess {
         std::string token;
         return CF::ResolveFailClosed(R, token) == CF::FailClosedRead::Value ? token : std::string();
     }
-    static bool Write(const std::string& t) { return Accepted(CF::SetValue(R, t.c_str())); }
+    static CF::SetResult Write(const std::string& t) { return CF::SetValue(R, t.c_str()); }
     static bool Reset() {
         if (Read() == (R.row->defS ? R.row->defS : "")) return false;
         CF::ResetValue(R);
@@ -92,7 +92,7 @@ struct FailClosedAccess {
 template <const CR::StringRow& R>
 struct StringAccess {
     static std::string Read() { return CF::ResolveString(R); }
-    static bool Write(const std::string& t) { return Accepted(CF::SetValue(R, t.c_str())); }
+    static CF::SetResult Write(const std::string& t) { return CF::SetValue(R, t.c_str()); }
     static bool Reset() {
         if (Read() == (R.row->defS ? R.row->defS : "")) return false;
         CF::ResetValue(R);
@@ -104,9 +104,9 @@ struct StringAccess {
 // this order.
 struct NickAccess {
     static std::string Read() { return CF::ResolveString(CR::rows::net_nick); }
-    static bool Write(const std::string& t) {
-        if (!sm::SetNickname(t)) return false;
-        return Accepted(CF::SetValue(CR::rows::net_nick, sm::Nickname().c_str()));
+    static CF::SetResult Write(const std::string& t) {
+        if (!sm::SetNickname(t)) return CF::SetResult::Refused;
+        return CF::SetValue(CR::rows::net_nick, sm::Nickname().c_str());
     }
 };
 
@@ -130,6 +130,11 @@ void OptionsContentKeep(std::vector<Option>& out) {
 void OptionsRoute(std::vector<Option>& out) {
     out.push_back({"all", Wide(l10n::T("Connect directly when possible"))});
     out.push_back({"relay", Wide(l10n::T("Always use the relay"))});
+}
+
+void OptionsHosting(std::vector<Option>& out) {
+    out.push_back({"auto", Wide(l10n::T("Automatic"))});
+    out.push_back({"direct", Wide(l10n::T("Open port"))});
 }
 
 // Where a kind of message goes; the answers offer no way to hide them (coop/notice/hint_feed).
@@ -219,10 +224,22 @@ void OptionsPlateBackdrop(std::vector<Option>& out) {
     out.push_back({"box", Wide(l10n::T("Dark box"))});
 }
 
-// The Nameplates section's head line: the msgid saying the server does not let this player hide their nameplate, else
-// null. It asks nothing of the side.
+// Profile's head line, where the row for the player's own plate stands: the msgid saying the server does not let this player
+// hide their nameplate, else null. It asks nothing of the side.
 HeadText NameplatesHead(coop::config::SessionSide /*side*/, bool /*rowStands*/) {
     return {coop::plate_right::DeniedHere() ? coop::plate_right::DeniedLine() : nullptr, {}};
+}
+
+// An entry of a text row with its box's hint: the table's text macros take the hint as an argument of their own.
+Entry Hinted(Entry e, const char* hint) {
+    e.hint = hint;
+    return e;
+}
+
+// The port row's hint: the port a host listens on unless told otherwise.
+const char* PortHint() {
+    static const std::string port = std::to_string(coop::net::kDefaultPort);
+    return port.c_str();
 }
 
 }  // namespace
@@ -251,6 +268,8 @@ const SectionInfo* Sections(size_t& count) {
 #define MS_SERVER_PICK(...)
 #define MS_SERVER_TEXT(...)
 #define MS_SERVER_NUMBER(...)
+#define MS_SERVER_OWNED(...)
+#define MS_SERVER_ACTION(...)
 #include "ui/mod_settings/mod_settings_rows.inc"
 #undef MS_SECTION
 #undef MS_CHECK
@@ -274,12 +293,14 @@ const SectionInfo* Sections(size_t& count) {
 #undef MS_SERVER_PICK
 #undef MS_SERVER_TEXT
 #undef MS_SERVER_NUMBER
+#undef MS_SERVER_OWNED
+#undef MS_SERVER_ACTION
     };
     // The sections that open with a line of words (a head), once.
     static const bool headed = [] {
         kSections[kHosting].head = &host_rows::HostingHead;
         kSections[kCoopRules].head = &host_rows::CoopRulesHead;
-        kSections[kNameplates].head = &NameplatesHead;
+        kSections[kProfile].head = &NameplatesHead;
         return true;
     }();
     (void)headed;
@@ -293,17 +314,18 @@ const Entry* Entries(size_t& count) {
     {kind, sec, CR::rows::id.row, label, desc, lo, hi, dec, opts, &__VA_ARGS__::Read, &__VA_ARGS__::Write, &__VA_ARGS__::Reset, \
      Link::None},
 // A text row has no reset: the game's Reset keeps what the player typed (a name, an address), as it has no confirmation to ask.
-#define MS_ENTRY_KEPT(sec, id, label, desc, ...) \
-    {Kind::Text, sec, CR::rows::id.row, label, desc, 0, 0, 0, nullptr, &__VA_ARGS__::Read, &__VA_ARGS__::Write, nullptr, Link::None},
+#define MS_ENTRY_KEPT(sec, id, label, desc, hint, ...)                                                                   \
+    Hinted({Kind::Text, sec, CR::rows::id.row, label, desc, 0, 0, 0, nullptr, &__VA_ARGS__::Read, &__VA_ARGS__::Write, \
+            nullptr, Link::None}, hint),
 // The Profile rows have no reset either: the skin is the player's identity like the name, and the colour is what they chose.
 #define MS_SKIN(id, sec, label, desc, read, write, list) \
     {Kind::Picture, sec, CR::rows::id.row, label, desc, 0, 0, 0, &list, &read, &write, nullptr, Link::None},
 #define MS_COLOUR(id, sec, label, desc)                                                                               \
     {Kind::Combo, sec, CR::rows::id.row, label, desc, 0, 0, 0, &profile::OptionsColour, &profile::ColourPresetRead, \
      &profile::ColourPresetWrite, nullptr, Link::ColourPreset},
-#define MS_COLOUR_TEXT(id, sec, label, desc)                                                                          \
-    {Kind::Text, sec, CR::rows::id.row, label, desc, 0, 0, 0, nullptr, &profile::ColourTextRead, &profile::ColourTextWrite, \
-     nullptr, Link::ColourText},
+#define MS_COLOUR_TEXT(id, sec, label, desc, hint)                                                                    \
+    Hinted({Kind::Text, sec, CR::rows::id.row, label, desc, 0, 0, 0, nullptr, &profile::ColourTextRead,               \
+            &profile::ColourTextWrite, nullptr, Link::ColourText}, hint),
 #define MS_SECTION(id, header)
 #define MS_CHECK(id, sec, label, desc) \
     MS_ENTRY(Kind::Check, sec, id, label, desc, 0, 0, 0, nullptr, FlagAccess<CR::rows::id>)
@@ -313,8 +335,8 @@ const Entry* Entries(size_t& count) {
     MS_ENTRY(Kind::Combo, sec, id, label, desc, 0, 0, 0, &opts, EnumAccess<CR::rows::id>)
 #define MS_FAILCLOSED(id, sec, label, desc, opts) \
     MS_ENTRY(Kind::Combo, sec, id, label, desc, 0, 0, 0, &opts, FailClosedAccess<CR::rows::id>)
-// The nameplate Custom rows are kept by the game's Reset: it sets the style back to Minimal and leaves what Custom holds as chosen.
-// So is how much is kept on this PC: a Reset back to less would delete the oldest kept files with no question.
+// Rows the game's Reset keeps: it asks nothing, so what reaches others or was built by hand stays (the table's head names them).
+// A Reset back to less kept on this PC would delete the oldest kept files with no question.
 #define MS_CHECK_KEPT(id, sec, label, desc) \
     {Kind::Check, sec, CR::rows::id.row, label, desc, 0, 0, 0, nullptr, &FlagAccess<CR::rows::id>::Read, \
      &FlagAccess<CR::rows::id>::Write, nullptr, Link::None},
@@ -323,8 +345,8 @@ const Entry* Entries(size_t& count) {
      &FailClosedAccess<CR::rows::id>::Write, nullptr, Link::None},
 #define MS_PICK(id, sec, label, desc, opts) \
     MS_ENTRY(Kind::Combo, sec, id, label, desc, 0, 0, 0, &opts, StringAccess<CR::rows::id>)
-#define MS_TEXT(id, sec, label, desc) MS_ENTRY_KEPT(sec, id, label, desc, StringAccess<CR::rows::id>)
-#define MS_NICK(id, sec, label, desc) MS_ENTRY_KEPT(sec, id, label, desc, NickAccess)
+#define MS_TEXT(id, sec, label, desc, hint) MS_ENTRY_KEPT(sec, id, label, desc, hint, StringAccess<CR::rows::id>)
+#define MS_NICK(id, sec, label, desc, hint) MS_ENTRY_KEPT(sec, id, label, desc, hint, NickAccess)
 // An act, a fact and a meter have no config row: the identifier is their name alone (a config row's name is refused by
 // .github/ci/settings_rows_gate.py).
 #define MS_ACTION(id, sec, label, desc, button, onPress)                                                          \
@@ -337,15 +359,25 @@ const Entry* Entries(size_t& count) {
     {Kind::Meter, sec, nullptr, label, desc, lo, hi, 0, nullptr, nullptr, nullptr, nullptr, Link::None, #id, nullptr, \
      nullptr, nullptr, &read, &shown},
 // A host's rows take the registry's own label and description, and have no reset: the game's Reset leaves them to the host.
-#define MS_SERVER_ENTRY(kind, sec, id, opts, ...)                                                                   \
+#define MS_SERVER_ROW(kind, sec, id, opts, ...)                                                             \
     {kind, sec, CR::rows::id.row, CR::RowLabel(CR::rows::id.row), CR::rows::id.row->desc, 0, 0, 0, opts, \
-     &__VA_ARGS__::Read, &__VA_ARGS__::Write, nullptr, Link::None},
+     &__VA_ARGS__::Read, &__VA_ARGS__::Write, nullptr, Link::None}
+#define MS_SERVER_ENTRY(kind, sec, id, opts, ...) MS_SERVER_ROW(kind, sec, id, opts, __VA_ARGS__),
 #define MS_SERVER_CHECK(id, sec) MS_SERVER_ENTRY(Kind::Check, sec, id, nullptr, host_rows::Flag<CR::rows::id>)
 #define MS_SERVER_ENUM(id, sec, opts) MS_SERVER_ENTRY(Kind::Combo, sec, id, &host_rows::opts, host_rows::Enum<CR::rows::id>)
 #define MS_SERVER_METRES(id, sec, opts) MS_SERVER_ENTRY(Kind::Combo, sec, id, &host_rows::opts, host_rows::Metres<CR::rows::id>)
-#define MS_SERVER_TEXT(id, sec) MS_SERVER_ENTRY(Kind::Text, sec, id, nullptr, host_rows::Text<CR::rows::id>)
-#define MS_SERVER_NUMBER(id, sec) MS_SERVER_ENTRY(Kind::Text, sec, id, nullptr, host_rows::Number<CR::rows::id>)
+#define MS_SERVER_TEXT(id, sec, hint) \
+    Hinted(MS_SERVER_ROW(Kind::Text, sec, id, nullptr, host_rows::Text<CR::rows::id>), hint),
+#define MS_SERVER_NUMBER(id, sec, hint) \
+    Hinted(MS_SERVER_ROW(Kind::Text, sec, id, nullptr, host_rows::Number<CR::rows::id>), hint),
 #define MS_SERVER_PICK(id, sec, opts) MS_SERVER_ENTRY(Kind::Combo, sec, id, &host_rows::opts, host_rows::Pick<CR::rows::id>)
+// A rule kept outside the config, and its act: no config row, the server's scope carried by the entry, no reset.
+#define MS_SERVER_OWNED(id, sec, label, desc, opts, readFn, writeFn)                                                    \
+    {Kind::Combo, sec, nullptr, label, desc, 0, 0, 0, &opts, &readFn, &writeFn, nullptr, Link::None, #id, nullptr,      \
+     nullptr, nullptr, nullptr, nullptr, true, kOwnedRowCtx},
+#define MS_SERVER_ACTION(id, sec, label, desc, button, onPress)                                                         \
+    {Kind::Action, sec, nullptr, label, desc, 0, 0, 0, nullptr, nullptr, nullptr, nullptr, Link::None, #id, button,     \
+     &onPress, nullptr, nullptr, nullptr, true},
     static const Entry kEntries[] = {
 #include "ui/mod_settings/mod_settings_rows.inc"
     };
@@ -368,12 +400,15 @@ const Entry* Entries(size_t& count) {
 #undef MS_INFO
 #undef MS_METER
 #undef MS_SERVER_ENTRY
+#undef MS_SERVER_ROW
 #undef MS_SERVER_CHECK
 #undef MS_SERVER_ENUM
 #undef MS_SERVER_METRES
 #undef MS_SERVER_PICK
 #undef MS_SERVER_TEXT
 #undef MS_SERVER_NUMBER
+#undef MS_SERVER_OWNED
+#undef MS_SERVER_ACTION
     static_assert(sizeof(kEntries) / sizeof(kEntries[0]) == kEntryCount, "the table and its count read the same .inc");
     count = kEntryCount;
     return kEntries;
@@ -388,7 +423,7 @@ std::vector<const coop::config_registry::Row*> ReplicatedRows() {
     const detail::Entry* const entries = detail::Entries(count);
     std::vector<const coop::config_registry::Row*> out;
     for (size_t i = 0; i < count; ++i) {
-        if (!detail::HasValue(entries[i]) || !coop::config_registry::IsReplicated(entries[i].row)) continue;
+        if (!entries[i].row || !coop::config_registry::IsReplicated(entries[i].row)) continue;
         if (std::find(out.begin(), out.end(), entries[i].row) == out.end()) out.push_back(entries[i].row);
     }
     return out;

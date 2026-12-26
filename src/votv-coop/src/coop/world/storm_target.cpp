@@ -6,6 +6,7 @@
 #include "coop/config/config_registry.h"  // the strike drill's red arm of the roll
 #include "coop/creatures/served_player.h"
 #include "coop/net/session.h"
+#include "coop/player/level_visit.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "ue_wrap/core/log.h"
@@ -14,6 +15,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 #include <random>
 
 namespace coop::storm_target {
@@ -34,12 +36,22 @@ void*   g_served = nullptr;  // the church recorded for the running roll
 void*   g_rollFn = nullptr;  // the roll's function, as its PRE last saw it
 uint8_t g_rolledFor = coop::players::kPeerIdHost;
 int     g_forced = -1;  // a drill's slot for the next roll
+uint32_t g_cancelled = 0;  // rolls with nobody in the world
 
 // The strike drill's red arm: the roll is picked but no guest is served.
 bool RollHostOnly() {
     static const bool on = coop::config::ResolveEnum(::coop::config_registry::rows::strike_red) == "host_only";
     return on;
 }
+
+// The level-visit drill's red arm: a player in a visited map is picked too.
+bool PickVisitors() {
+    static const bool on = coop::config::ResolveEnum(::coop::config_registry::rows::strike_red) == "visited";
+    return on;
+}
+
+// Whether the host's player stands in the world, and not in a visited map.
+bool HostInWorld() { return PickVisitors() || !coop::level_visit::CurrentLevel(); }
 
 void EndServe() {
     if (!g_served) return;
@@ -52,13 +64,20 @@ sg::Verdict OnRollPre(const sg::Call& call) {
     if (!s || !s->running() || s->role() != coop::net::Role::Host) return sg::Verdict::Run;
     EndServe();  // a roll whose POST was skipped
     g_rollFn = call.function;
-    g_rolledFor = g_forced >= 0 ? static_cast<uint8_t>(g_forced) : PickSlot(*s);
+    const std::optional<uint8_t> picked = g_forced >= 0 ? static_cast<uint8_t>(g_forced) : PickSlot(*s);
     g_forced = -1;
+    if (!picked) {  // no player is in the world
+        ++g_cancelled;
+        return sg::Verdict::Cancel;
+    }
+    g_rolledFor = *picked;
     if (g_rolledFor != coop::players::kPeerIdHost && !RollHostOnly()) {
         if (coop::served_player::Serve(call.object, g_rolledFor, coop::served_player::kPlayerPawn))
             g_served = call.object;
-        else
+        else if (HostInWorld())
             g_rolledFor = coop::players::kPeerIdHost;  // the seam is not ready: the roll reads the host's player
+        else
+            return sg::Verdict::Cancel;
     }
     return sg::Verdict::Run;
 }
@@ -75,20 +94,24 @@ sg::Verdict OnAnalyzerPre(const sg::Call& /*call*/) {
 
 }  // namespace
 
-// One at random among the host's player and every guest whose world is ready and whose puppet has a pose.
-uint8_t PickSlot(const coop::net::Session& s) {
+// One at random among the host's player and every guest whose world is ready and whose puppet has a pose, without those in
+// a visited map.
+std::optional<uint8_t> PickSlot(const coop::net::Session& s) {
     static std::mt19937 rng{std::random_device{}()};
-    uint8_t slots[coop::players::kMaxPeers] = {coop::players::kPeerIdHost};
-    int count = 1;
+    uint8_t slots[coop::players::kMaxPeers] = {};
+    int count = 0;
+    if (HostInWorld()) slots[count++] = coop::players::kPeerIdHost;
     for (int slot = 1; slot < coop::players::kMaxPeers; ++slot) {
-        if (!s.IsSlotWorldReady(slot)) continue;
+        if (!s.IsSlotWorldReady(slot) || (coop::level_visit::SlotBelow(slot) && !PickVisitors())) continue;
         coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
         if (rp && rp->valid() && rp->HasPose()) slots[count++] = static_cast<uint8_t>(slot);
     }
+    if (count == 0) return std::nullopt;
     return slots[std::uniform_int_distribution<int>(0, count - 1)(rng)];
 }
 
 void DevForceNextPick(uint8_t slot) { g_forced = slot; }
+uint32_t DevRollsCancelled() { return g_cancelled; }
 
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);

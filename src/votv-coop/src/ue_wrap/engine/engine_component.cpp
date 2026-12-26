@@ -454,31 +454,6 @@ bool SetSkeletalMesh(void* component, void* skeletalMeshAsset) {
     return Call(component, f);
 }
 
-bool BindSkeletalLayer(void* layer, void* parent) {
-    if (!layer || !parent) return false;
-    ParamFrame pose(R::FindDispatchFunctionCached(R::ClassOf(layer), P::name::SetMasterPoseComponentFn));
-    return pose.valid() && pose.Set<void*>(L"NewMasterBoneComponent", parent) &&
-           pose.Set<bool>(L"bForceUpdate", true) && AttachComponentSnapToTarget(layer, parent) && Call(layer, pose);
-}
-
-void* AddSkeletalLayer(void* actor, void* parent, void* mesh) {
-    if (!actor || !parent || !mesh) return nullptr;
-    static void* const cls = R::FindClass(P::name::SkeletalMeshComponentClass);
-    const FTransform identity{};
-    ParamFrame add(R::FindDispatchFunctionCached(R::ClassOf(actor), P::name::AddComponentByClassFn));
-    if (!cls || !add.valid() || !add.Set<void*>(L"Class", cls) || !add.Set<bool>(L"bManualAttachment", true) ||
-        !add.Set<FTransform>(L"RelativeTransform", identity) || !add.Set<bool>(L"bDeferredFinish", true) ||
-        !Call(actor, add)) return nullptr;
-    void* layer = add.Get<void*>(L"ReturnValue");
-    if (!layer) return nullptr;
-    ParamFrame finish(R::FindDispatchFunctionCached(R::ClassOf(actor), P::name::FinishAddComponentFn));
-    if (finish.valid() && finish.Set<void*>(L"Component", layer) && finish.Set<bool>(L"bManualAttachment", true) &&
-        finish.Set<FTransform>(L"RelativeTransform", identity) && SetComponentCollisionEnabled(layer, 0) &&
-        SetSkeletalMesh(layer, mesh) && Call(actor, finish) && BindSkeletalLayer(layer, parent)) return layer;
-    DestroyComponent(layer, actor);
-    return nullptr;
-}
-
 bool SetMaterialColor(void* mid, const FLinearColor& value) {
     if (!mid) return false;
     // Game thread, input-only native setter. Allocate its frame once when the first MID is dressed.
@@ -486,6 +461,13 @@ bool SetMaterialColor(void* mid, const FLinearColor& value) {
     static const R::FName color = fname_utils::StringToFName(L"color");
     return frame.valid() && frame.Set<R::FName>(L"ParameterName", color) &&
            frame.Set<FLinearColor>(L"Value", value) && Call(mid, frame);
+}
+
+bool ReadMaterialColor(void* mid, FLinearColor& out) {
+    ParamFrame f(mid ? R::FindDispatchFunctionCached(R::ClassOf(mid), L"K2_GetVectorParameterValue") : nullptr);
+    if (!f.valid() || !f.Set<R::FName>(L"ParameterName", fname_utils::StringToFName(L"color")) || !Call(mid, f)) return false;
+    out = f.Get<FLinearColor>(L"ReturnValue");
+    return true;
 }
 
 bool SetAnimClass(void* component, void* animBlueprintClass) {
@@ -616,6 +598,14 @@ bool SetComponentTickEnabled(void* component, bool enabled) {
     ParamFrame f(sFn);
     f.Set<bool>(L"bEnabled", enabled);
     return Call(component, f);
+}
+
+bool SetTickableWhenPaused(void* component, bool tickable) {
+    if (!component || !R::IsLive(component)) return false;
+    void* const fn = R::FindDispatchFunctionCached(R::ClassOf(component), P::name::SetTickableWhenPausedFn);
+    if (!fn) return false;
+    ParamFrame f(fn);
+    return f.Set<bool>(L"bTickableWhenPaused", tickable) && Call(component, f);
 }
 
 bool IsComponentTickEnabled(void* component) {

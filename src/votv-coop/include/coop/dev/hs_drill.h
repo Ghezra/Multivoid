@@ -9,7 +9,7 @@
 //                                the window's Host: PASS at consumed plus `rig: READY hosting` with no surface held;
 //                                FAIL at a drop, a failed host notice or a gate hold left after the consume (hs_drill_host.cpp).
 //   arms of the host walk        hs_force_early_return, hs_drill_version_back, hs_drill_rehost, hs_drill_expect_fallback, hs_drill_port,
-//                                hs_drill_port_busy (hs_drill_port_busy.cpp).
+//                                hs_drill_port_busy (hs_drill_port_busy.cpp), hs_drill_relay, hs_drill_expect_alone.
 //   new save (hs_drill_newsave)  the game's create form: hs_drill_newsave.cpp.
 // Every verdict is decided at its event and said once as `rig: VERDICT hs-drill DONE -- <reason>`; a bound ends INVALID only.
 // DEV-ONLY: it posts messages into the game window and loads a save.
@@ -24,7 +24,7 @@ void Tick();
 // RED of the host window's keys (hs_drill_window_red): the window's Escape and Enter handler is to do nothing. One latched read.
 bool WindowKeysOff();
 
-// RED of the window's port row (hs_drill_port_red): under Open port the row is to read the default port, not net.port. One latched
+// RED of the window's port line (hs_drill_port_red): for an Open port game it is to name the default port, not net.port. One latched
 // read.
 bool PortRowFixed();
 
@@ -33,5 +33,9 @@ bool PortRowFixed();
 // all. One latched read each, any thread.
 bool PortHeldByDrill();
 bool PortCheckOff();
+
+// The red of the relay arm (hs_drill_relay_red): an Automatic host the master did not take is not asked about net.ice, so it falls
+// back to an open port under any policy. One latched read, any thread.
+bool RelayCheckOff();
 
 }  // namespace coop::dev::hs_drill

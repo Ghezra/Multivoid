@@ -13,6 +13,7 @@
 #include "mod_settings_binds_detail.h"
 #include "mod_settings_nameplates.h"
 #include "mod_settings_profile.h"
+#include "mod_settings_row_rules.h"
 
 #include "ui/mod_settings/mod_settings_calls.h"
 #include "ui/native_screen.h"
@@ -75,30 +76,6 @@ constexpr uint8_t kSelectDirect = 3;
 
 const char* g_failure = nullptr;
 
-// The functions told of an event of the settings screen, each kept once.
-struct Observers {
-    static constexpr int kMax = 4;
-    Observer fns[kMax] = {};
-    int      count = 0;
-    bool     saidFull = false;
-
-    void Add(Observer fn) {
-        if (!fn) return;
-        for (int i = 0; i < count; ++i)
-            if (fns[i] == fn) return;
-        if (count < kMax) fns[count++] = fn;
-        else if (!saidFull) {
-            saidFull = true;
-            UE_LOGE("%s: the observer list is full (%d): a registration was refused", kTag, kMax);
-        }
-    }
-    void Tell() const {
-        for (int i = 0; i < count; ++i) fns[i]();
-    }
-};
-Observers g_built;
-Observers g_left;
-
 // Where the combo handler's SelectionType parameter sits in the frame; read when the observer is registered, and an observer whose
 // handler has no such parameter is not registered at all (it would stage every fill).
 int32_t g_selectionOff = -1;
@@ -117,9 +94,9 @@ void OnOpenPost(void* self, void* /*function*/, void* /*params*/) {
     }
     Section& s = Sec();
     if (s.built && s.settings.Is(screen)) {
+        ShowPage(Page::Game);   // every opening of Settings starts at the game's page
         OnOpen();   // start() copied the game's saved settings in again; our rows are filled from theirs
         profile::OnScreenUp(self);
-        g_built.Tell();
         return;
     }
     s = Section();
@@ -132,7 +109,7 @@ void OnOpenPost(void* self, void* /*function*/, void* /*params*/) {
         return;
     }
     const char* why = "";
-    if (!Make(screen, &OnChange, &why)) {
+    if (!Make(screen, &OnChange, &RefreshStates, &why)) {   // the search box's text filters the page that is shown
         g_failure = why;
         UE_LOGE("%s: the sections were not built: %s", kTag, why);
         return;
@@ -140,7 +117,6 @@ void OnOpenPost(void* self, void* /*function*/, void* /*params*/) {
     g_failure = nullptr;
     OnOpen();
     profile::OnScreenUp(self);
-    g_built.Tell();
 }
 
 void OnRowPost(void* self, void* /*function*/, void* /*params*/) {
@@ -160,18 +136,13 @@ void OnApplyPost(void* self, void* /*function*/, void* /*params*/) {
 }
 void OnExitPost(void* self, void* /*function*/, void* /*params*/) {
     binds::OnSettingsMoved("the settings screen's Back was pressed");
-    // Told whichever screen it is; a listener acts only on what it asked for itself.
-    g_left.Tell();
     if (!Sec().settings.Is(self)) return;
     profile::OnScreenGone(self);
     OnBack();
 }
 // A key reached a menu: the game's Escape leaves the settings screen with no Back handler (ui_settings_C.resume ends in the same
-// body as the Back button but is called by name inside Blueprint, which no observer sees). The key's own post sees the departure,
-// and tells the same list the Back does.
-void OnKeyPost(void* self, void* /*function*/, void* /*params*/) {
-    if (profile::OnMenuKey(self)) g_left.Tell();
-}
+// body as the Back button but is called by name inside Blueprint, which no observer sees). The key's own post sees the departure.
+void OnKeyPost(void* self, void* /*function*/, void* /*params*/) { profile::OnMenuKey(self); }
 // The Binds button of a settings screen, and the Binds screen's own Back: the hold on the script gate is taken and given back.
 void OnBindsPost(void* /*self*/, void* /*function*/, void* /*params*/) { binds::OnBindsOpened(BindsObserverMissing()); }
 void OnBindsExitPost(void* /*self*/, void* /*function*/, void* /*params*/) { binds::OnBindsExit(); }
@@ -256,7 +227,10 @@ void TryInstall() {
     if (now < g_nextTryMs) return;
     g_nextTryMs = now + kTryEveryMs;
     ++g_tries;
-    if (g_tries == 1) nameplates::Register();   // the section's hooks go into the shared layer's table, once
+    if (g_tries == 1) {   // the section's hooks and the rows' own rules go into the shared layer's table, once
+        nameplates::Register();
+        row_rules::Register();
+    }
     bool pending = false;
     for (W& w : g_w) {
         if (w.state != State::Pending) continue;
@@ -295,12 +269,12 @@ void TryInstall() {
 }
 
 // A meter's reading is announced by nobody (the microphone's level is written by the capture thread), so it is read on a
-// clock, while the settings screen is up and neither the row's rule nor the search hides the row.
+// clock, while the settings screen is up on our page and neither the row's rule nor the search hides the row.
 constexpr int64_t kMeterEveryMs = 50;
 int64_t g_nextMeterMs = 0;
 
 void FollowMeters() {
-    if (!profile::ScreenUp()) return;
+    if (!profile::ScreenUp() || PageShown() != Page::Ours) return;
     const int64_t now = NowMs();
     if (now < g_nextMeterMs) return;
     g_nextMeterMs = now + kMeterEveryMs;
@@ -322,7 +296,11 @@ const char* BindsObserverMissing() {
 
 }  // namespace detail
 
-bool PressSettings(void* menu) { return ue_wrap::engine::CallBoundEvent(menu, detail::kMsOpen.Name()); }
+bool PressSettings(void* menu) {
+    if (!ue_wrap::engine::CallBoundEvent(menu, detail::kMsOpen.Name())) return false;
+    ShowPage(Page::Ours);   // the handler has run: the sections stand, when they could be made
+    return true;
+}
 
 void OnLanguageChanged() {
     if (Built()) {
@@ -337,9 +315,6 @@ void OnFrameTail() {
     if (!detail::g_installed) detail::TryInstall();
     detail::FollowMeters();
 }
-
-void OnSectionsBuilt(Observer fn) { detail::g_built.Add(fn); }
-void OnSettingsLeft(Observer fn) { detail::g_left.Add(fn); }
 
 bool DevSetSearch(const wchar_t* text) {
     void* const screen = Screen();
@@ -360,6 +335,11 @@ bool DevPressLucky() {
     const ue_wrap::engine::BoundEventStub stub =
         ue_wrap::engine::FindBoundEventStub(screen, L"BndEvt__ui_settings_button_lucky", L"OnButtonClickedEvent");
     return stub.matches == 1 && ue_wrap::engine::CallBoundEvent(screen, stub.name.c_str());
+}
+
+bool DevPressApply() {
+    void* const screen = Screen();
+    return screen && ue_wrap::engine::CallBoundEvent(screen, detail::kMsApply.Name());
 }
 
 bool DevPressBack() {

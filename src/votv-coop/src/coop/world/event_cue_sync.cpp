@@ -25,7 +25,6 @@
 #include "coop/world/sirenpost_sync.h"
 #include "coop/world/vent_crawler_sync.h"
 #include "coop/world/arir_rep_sync.h"
-#include "coop/creatures/arir_feed.h"
 #include "coop/world/arir_ship_sync.h"
 #include "coop/creatures/scout_target.h"
 #include "coop/world/hole_sync.h"
@@ -326,7 +325,6 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::craft_sync::OnCue(payload)) return;  // a workbench's craft sound
     if (coop::arir_ship_sync::OnCue(payload)) return;  // the Ariral ship's appearance
     if (coop::arir_rep_sync::OnCue(payload)) return;  // the Arirals' reputation
-    if (coop::arir_feed::OnCue(payload)) return;  // the hunting Ariral ate this player's food
     if (coop::scout_target::OnCue(payload)) return;  // a scout's pin of this player
     if (coop::prank_sync::OnCue(payload)) return;  // the jumping alien's or the ominous bunny's show or hide
     if (coop::hole_sync::OnCue(payload)) return;      // the Hole Repair's bottom room

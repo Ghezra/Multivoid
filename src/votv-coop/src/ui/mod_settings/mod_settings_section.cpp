@@ -1,10 +1,11 @@
 // ui/mod_settings/mod_settings_section.cpp -- the sections and their rows: the game's own settings slots in expandable areas of
-// ours at the end of ui_settings_C's scroll box, each row filled from its config row. See ui/mod_settings/mod_settings.h.
+// ours in the list of our page (mod_settings_page), each row filled from its config row. See ui/mod_settings/mod_settings.h.
 
 #include "ui/mod_settings/mod_settings.h"
 
 #include "mod_settings_combo_width.h"
 #include "mod_settings_host_rows.h"
+#include "mod_settings_page.h"
 #include "mod_settings_part.h"
 #include "mod_settings_profile.h"
 
@@ -21,6 +22,7 @@
 #include "ue_wrap/engine/umg_build.h"
 #include "ue_wrap/engine/widget_click.h"
 #include "ue_wrap/engine/widget_state.h"
+#include "ue_wrap/engine/widget_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -88,23 +90,6 @@ bool Configure(const Entry& e, void* row, void* settings) {
     return ok;
 }
 
-// A struct property of the donor copied whole onto the same property of `dst`, both read from the live class: its offset and size
-// are the engine's own. A brush inside it (the property itself, or a member of FSlateBrush's size) has its unreflected handle
-// zeroed by the style helper.
-bool CloneProp(void* dst, void* src, const wchar_t* prop) {
-    void* cls = R::ClassOf(dst);
-    const int32_t off = R::FindPropertyOffset(cls, prop);
-    void* type = R::PropertyInnerStruct(cls, prop);
-    const int32_t size = type ? R::StructSize(type) : 0;
-    if (off < 0 || size <= 0 || R::FindPropertyOffset(R::ClassOf(src), prop) != off) return false;
-    std::vector<size_t> brushes;
-    if (static_cast<size_t>(size) == P::off::FSlateBrush_Size) brushes.push_back(0);
-    for (const auto& f : R::EnumerateStructFields(type))
-        if (static_cast<size_t>(f.size) == P::off::FSlateBrush_Size) brushes.push_back(static_cast<size_t>(f.offset));
-    return U::CloneStyle(dst, static_cast<size_t>(off), src, static_cast<size_t>(off), static_cast<size_t>(size),
-                         brushes.data(), static_cast<int>(brushes.size()));
-}
-
 // A section header made the game's own: a section of the screen the area goes into is the donor (`donorMember` of `owner`). The
 // header text takes its font, colour, shadow and justification, and the area its arrow brushes and border, so the two cannot be
 // told apart. Raw writes: before the area is attached, since UMG bakes them into its Slate widget at attach.
@@ -131,15 +116,6 @@ bool CloneSectionHeader(void* owner, const wchar_t* donorMember, void* area, voi
 
 bool g_actsStage = false;   // the dev red arm: a press stages a value for the act
 
-// The place in the table of the act, fact or meter named `ident`, kEntryCount when there is none.
-size_t EntryNamed(const char* ident) {
-    size_t n = 0;
-    const Entry* entries = Entries(n);
-    size_t i = 0;
-    while (i < n && (HasValue(entries[i]) || std::strcmp(entries[i].ident, ident) != 0)) ++i;
-    return i;
-}
-
 // An act's button was pressed: the entry whose control it is runs its act.
 void OnActionClick(void* widget, void* /*params*/) {
     size_t n = 0;
@@ -162,6 +138,36 @@ void FillInfo(size_t i, const Entry& e, void* row) {
         UE_LOGW("%s: the row %s could not be written", kTag, e.ident);
 }
 
+// Where an EditableTextBox's WidgetStyle keeps its font and its foreground colour, as offsets from the box; -1 when not found.
+struct BoxStyleAt {
+    int32_t font = -1, fore = -1, foreSize = 0;
+};
+BoxStyleAt StyleOf(void* box) {
+    BoxStyleAt at;
+    const int32_t style = R::FindPropertyOffset(R::ClassOf(box), L"WidgetStyle");
+    if (style < 0) return at;
+    for (const auto& f : R::EnumerateStructFields(R::PropertyInnerStruct(R::ClassOf(box), L"WidgetStyle"))) {
+        if (::_wcsicmp(f.name.c_str(), L"Font") == 0) at.font = style + f.offset;
+        if (::_wcsicmp(f.name.c_str(), L"ForegroundColor") == 0) {
+            at.fore = style + f.offset;
+            at.foreSize = f.size;
+        }
+    }
+    return at;
+}
+
+// A font's size copied from the FSlateFontInfo at `srcOff` of `src` onto the one at `dstOff` of `dst`, and with `face` its face
+// too (the font object and the typeface's name). Member by member: the struct also holds a shared pointer, left alone.
+bool CloneFont(void* dst, size_t dstOff, void* src, size_t srcOff, bool face) {
+    constexpr size_t kNameBytes = 8;   // an FName
+    const size_t size = P::off::FSlateFontInfo_Size, name = P::off::FSlateFontInfo_TypefaceFontName;
+    bool ok = U::CloneStyle(dst, dstOff + size, src, srcOff + size, sizeof(int32_t), nullptr, 0);
+    if (face)
+        ok = ok && U::CloneStyle(dst, dstOff, src, srcOff, sizeof(void*), nullptr, 0) &&
+             U::CloneStyle(dst, dstOff + name, src, srcOff + name, kNameBytes, nullptr, 0);
+    return ok;
+}
+
 // A fact's value is the button's own label, in the button's small font. It takes the size and the colour of the value a slider
 // row shows, read off this row's own value box (the slot holds one on every page, collapsed on this one). Raw copies: before
 // the row is attached.
@@ -170,25 +176,74 @@ bool StyleFactValue(void* row, const char** why) {
     void* const box = NS::DonorField(row, L"textbox_value");
     if (!ExpectClass(text, L"TextBlock", L"text_button", why) || !ExpectClass(box, L"EditableTextBox", L"textbox_value", why))
         return false;
-    const int32_t style = R::FindPropertyOffset(R::ClassOf(box), L"WidgetStyle");
+    const BoxStyleAt from = StyleOf(box);
     const int32_t colour = R::FindPropertyOffset(R::ClassOf(text), L"ColorAndOpacity");
     const int32_t colourSize = R::StructSize(R::PropertyInnerStruct(R::ClassOf(text), L"ColorAndOpacity"));
-    int32_t font = -1, fore = -1, foreSize = 0;
-    for (const auto& f : R::EnumerateStructFields(R::PropertyInnerStruct(R::ClassOf(box), L"WidgetStyle"))) {
-        if (::_wcsicmp(f.name.c_str(), L"Font") == 0) font = f.offset;
-        if (::_wcsicmp(f.name.c_str(), L"ForegroundColor") == 0) {
-            fore = f.offset;
-            foreSize = f.size;
-        }
-    }
-    const size_t size = P::off::FSlateFontInfo_Size;
-    if (style < 0 || colour < 0 || font < 0 || fore < 0 || colourSize <= 0 || colourSize != foreSize ||
-        !U::CloneStyle(text, P::off::UTextBlock_Font + size, box, style + font + size, sizeof(int32_t), nullptr, 0) ||
-        !U::CloneStyle(text, colour, box, style + fore, foreSize, nullptr, 0)) {
+    if (colour < 0 || from.font < 0 || from.fore < 0 || colourSize <= 0 || colourSize != from.foreSize ||
+        !CloneFont(text, P::off::UTextBlock_Font, box, from.font, false) ||
+        !U::CloneStyle(text, colour, box, from.fore, from.foreSize, nullptr, 0)) {
         *why = "a fact row's value could not take the size and colour of a slider's value";
         return false;
     }
     return true;
+}
+
+// The slot's own text box is drawn in a tiny font. It takes the face and size of the field the game itself gives a player to type
+// in on this screen (textbox_search), for the typed text and the hint alike, but no size above the row's own label's, which is
+// known to fit the row. Its frame stays. Before the row is attached.
+bool StyleTextBox(void* settings, void* row, void* box) {
+    void* const search = NS::DonorField(settings, L"textbox_search");
+    void* const label = NS::DonorField(row, L"textv");
+    if (!search || R::ClassNameOf(search) != L"EditableTextBox" || !label || R::ClassNameOf(label) != L"TextBlock") return false;
+    const BoxStyleAt from = StyleOf(search), to = StyleOf(box);
+    if (from.font < 0 || to.font < 0) return false;
+    int32_t searchPx = 0, labelPx = 0;
+    std::memcpy(&searchPx, static_cast<uint8_t*>(search) + from.font + P::off::FSlateFontInfo_Size, sizeof(searchPx));
+    std::memcpy(&labelPx, static_cast<uint8_t*>(label) + P::off::UTextBlock_Font + P::off::FSlateFontInfo_Size, sizeof(labelPx));
+    if (searchPx <= 0 || labelPx <= 0 || !CloneFont(box, to.font, search, from.font, true)) return false;
+    if (labelPx < searchPx && !CloneFont(box, to.font, label, P::off::UTextBlock_Font, false)) return false;
+    static bool said = false;
+    if (!said) {
+        said = true;
+        UE_LOGI("%s: a text row takes the search field's face at size %d (the search field's %d, the row label's %d)", kTag,
+                std::min(searchPx, labelPx), searchPx, labelPx);
+    }
+    return true;
+}
+
+// The box takes the right half of its row, as far left as a drop-down reaches: a description or an address is longer than the
+// slot's own box. Only a box that lies on a canvas is moved.
+bool WidenTextBox(void* box) {
+    void* const canvas = U::WidgetParent(box);
+    void* const slot = canvas && R::ClassNameOf(canvas) == L"CanvasPanel" ? NS::SlotOf(box) : nullptr;  // deslop: allow raw-string -- a reflected class name, never shown
+    const float anchors[4] = {0.5f, 0.f, 1.f, 0.f};
+    const float place[4] = {0.f, 0.f, 0.f, 32.f};   // no inset; the drop-down's own height
+    const float align[2] = {0.f, 0.f};
+    const bool autoSize = false;
+    return slot && U::CallOneValue(slot, L"CanvasPanelSlot", L"SetAnchors", anchors, sizeof(anchors)) &&
+           U::CallOneValue(slot, L"CanvasPanelSlot", L"SetOffsets", place, sizeof(place)) &&
+           U::CallOneValue(slot, L"CanvasPanelSlot", L"SetAlignment", align, sizeof(align)) &&
+           U::CallOneValue(slot, L"CanvasPanelSlot", L"SetAutoSize", &autoSize, sizeof(autoSize));
+}
+
+// A text row's grey words while its box is empty, in the language in use.
+bool SetHint(const Entry& e, void* box) {
+    // deslop: allow raw-string -- a reflected name of the game's own widget, never shown
+    return !e.hint || calls::SetText(box, L"EditableTextBox", L"SetHintText", L"InText",
+                                     Wide(l10n::Tc(kHintCtx, e.hint)).c_str());
+}
+
+// A text row made readable. A part that cannot be done is warned once, and that part of the row stays as the game made it.
+void ShapeTextRow(const Entry& e, void* settings, void* row, void* box) {
+    const bool font = StyleTextBox(settings, row, box);
+    const bool wide = WidenTextBox(box);
+    const bool hinted = SetHint(e, box);
+    static bool said = false;
+    if ((!font || !wide || !hinted) && !said) {
+        said = true;
+        UE_LOGW("%s: the row %s's box could not take %s%s%s", kTag, NameOf(e), font ? "" : "the search field's font ",
+                wide ? "" : "its width ", hinted ? "" : "its hint");
+    }
 }
 
 // What only an act, a fact or a meter needs once its row stands: an act's button answers a press, a fact's is bare text (the
@@ -226,6 +281,7 @@ bool MakeRow(size_t i, const Entry& e, void* settings, void* body, ChangedFn cha
              calls::SetFloat(ctl, L"Slider", L"SetMaxValue", L"InValue", static_cast<float>(e.hi));
     if (e.kind == Kind::Action) ok = ok && FIO::WriteTextProperty(row, L"buttonText", Wide(l10n::T(e.button)).c_str());
     if (e.kind == Kind::Info && !StyleFactValue(row, why)) return false;
+    if (e.kind == Kind::Text) ShapeTextRow(e, settings, row, ctl);
     // beginCalc is the row's own Construct step: the label, the switcher's page, the value box's visibility.
     if (!ok || !calls::Void(row, nullptr, L"beginCalc") ||
         !(e.kind == Kind::Picture ? profile::AttachPicture(body, row) : U::AddChild(body, row) != nullptr)) {
@@ -234,6 +290,8 @@ bool MakeRow(size_t i, const Entry& e, void* settings, void* body, ChangedFn cha
     }
     sec.row[i].Set(row);
     sec.ctl[i].Set(ctl);
+    sec.why[i] = nullptr;   // a new widget holds the row's own text
+    sec.about[i].clear();
     if (!HasValue(e)) return BuildValueless(e, row, ctl, why);
     return e.kind != Kind::Picture || profile::BuildPicture(i, e, row, ctl, changed, why);
 }
@@ -270,13 +328,14 @@ bool MakeSection(int s, void* settings, void* scroll, ChangedFn changed, const c
     return true;
 }
 
-// A build that failed leaves nothing behind: the areas already attached to the scroll box come off it, and the section forgets its
-// objects, so the next press builds all three again. A section that failed before its own attach was never in the tree, and its
-// widgets are the engine's to collect.
+// A build that failed leaves nothing behind: the areas already attached to the scroll box come off it, our page's list and button
+// with them, and the section forgets its objects, so the next press builds all of it again. A section that failed before its own
+// attach was never in the tree, and its widgets are the engine's to collect.
 void Unmake(void* scroll) {
     Section& sec = Sec();
     for (int s = 0; s < kSectionCount; ++s)
         if (void* area = sec.area[s].Get()) U::RemoveChild(scroll, area);
+    page::Remove();
     sec = Section();
     profile::OnUnmade();
     part::Unmade();
@@ -305,6 +364,7 @@ void FillCombo(size_t i, const Entry& e, void* ctl, const std::string& token) {
         if (o.token == token) current = o.label;
     }
     if (known || !token.empty()) calls::SetString(ctl, L"ComboBoxString", L"SetSelectedOption", L"Option", current.c_str());
+    DescribeShown(i, token);
 }
 
 // One standing row's words written again: its name and description, an act's button, a combo's choices, a fact's value and the
@@ -316,24 +376,46 @@ void RelabelEntry(size_t i, const Entry& e) {
     if (!row || !ctl) return;
     std::string token;   // a combo's selection, read while its choices still read as they were filled
     const bool combo = e.kind == Kind::Combo && WidgetToken(i, token);
-    bool ok = FIO::WriteTextProperty(row, L"name", LabelOf(e).c_str()) &&
-              FIO::WriteTextProperty(row, L"description", Wide(l10n::T(e.desc)).c_str());
+    sec.about[i].clear();   // the combo's refill below says it again in the new language
+    bool ok = FIO::WriteTextProperty(row, L"name", LabelOf(e).c_str()) && DescribeRow(i, e);
     if (e.kind == Kind::Action) ok = ok && FIO::WriteTextProperty(row, L"buttonText", Wide(l10n::T(e.button)).c_str());
     if (!ok || !calls::Void(row, nullptr, L"beginCalc")) UE_LOGW("%s: the row %s could not be relabelled", kTag, NameOf(e));
     // beginCalc shows a slider row's value box again, which a meter keeps closed to the pointer.
     if (e.kind == Kind::Meter) E::SetWidgetVisibility(NS::DonorField(row, L"textbox_value"), kHitTestInvisible);
     if (combo) FillCombo(i, e, ctl, token);
     if (e.kind == Kind::Info) FillInfo(i, e, row);
+    if (e.kind == Kind::Text) SetHint(e, ctl);
     // beginCalc wrote over the skin's label.
     if (e.kind == Kind::Picture) profile::FillPicture(i, profile::PictureToken(i));
 }
 
 }  // namespace
 
+size_t EntryNamed(const char* ident) {
+    size_t n = 0;
+    const Entry* entries = Entries(n);
+    size_t i = 0;
+    while (i < n && (!entries[i].ident || std::strcmp(entries[i].ident, ident) != 0)) ++i;
+    return i;
+}
+
+void DescribeShown(size_t i, const std::string& token) {
+    size_t n = 0;
+    const Entry* entries = Entries(n);
+    if (i >= n || !Sec().row[i].Get()) return;
+    for (const Option& o : g_options[i]) {
+        if (o.token != token) continue;
+        if (o.about == Sec().about[i]) return;
+        Sec().about[i] = o.about;
+        if (!DescribeRow(i, entries[i])) UE_LOGW("%s: the row %s's description could not be written", kTag, NameOf(entries[i]));
+        return;
+    }
+}
+
 std::wstring LabelOf(const Entry& e) {
     size_t n = 0;
     const size_t i = static_cast<size_t>(&e - Entries(n));
-    std::wstring label = Wide(l10n::T(e.label));
+    std::wstring label = Wide(e.labelCtx ? l10n::Tc(e.labelCtx, e.label) : l10n::T(e.label));
     if (i >= n) return label;
     const Section& sec = Sec();
     if (sec.everyone[i]) label += L" " + Wide(l10n::T(host_rows::ForEveryoneWords()));
@@ -388,17 +470,20 @@ bool EndArea(void* scroll, const Area& a, const char** why) {
     return true;
 }
 
-bool Make(void* settings, ChangedFn changed, const char** why) {
+bool Make(void* settings, ChangedFn changed, void (*shown)(), const char** why) {
     Section& sec = Sec();
-    void* scroll = NS::DonorField(settings, L"scrollboxRoot");
-    if (!ExpectClass(scroll, L"ScrollBox", L"scrollboxRoot", why)) return false;
+    void* const scroll = page::MakeList(settings, why);
+    if (!scroll) return false;
     for (int s = 0; s < kSectionCount; ++s)
         if (!MakeSection(s, settings, scroll, changed, why)) {
             Unmake(scroll);
             return false;
         }
+    if (!page::AddButton(settings, shown, why)) {
+        Unmake(scroll);
+        return false;
+    }
     sec.settings.Set(settings);
-    sec.scroll.Set(scroll);
     sec.built = true;
     UE_LOGI("%s: BUILT %d sections, %zu rows in %p", kTag, static_cast<int>(kSectionCount), static_cast<size_t>(kEntryCount),
             settings);
@@ -416,6 +501,7 @@ void Relabel() {
             E::SetWidgetText(header, Wide(l10n::Tc(kSectionCtx, sections[s].header)).c_str());
     for (size_t i = 0; i < n; ++i) RelabelEntry(i, entries[i]);
     part::Relabel();
+    page::Relabel();
     std::fill(std::begin(sec.filterKnown), std::end(sec.filterKnown), false);   // the search matches on the labels
 }
 
@@ -539,7 +625,6 @@ int RowOfSlot(void* slot) {
 
 }  // namespace detail
 
-bool Built() { return detail::Sec().built && detail::Sec().settings.Get(); }
 void* Screen() { return Built() ? detail::Sec().settings.Get() : nullptr; }
 void* Scroll() { return Built() ? detail::Sec().scroll.Get() : nullptr; }
 
@@ -638,7 +723,7 @@ std::vector<LiveRow> DevRows() {
     out.reserve(n);
     for (size_t i = 0; i < n; ++i) {
         void* const slot = detail::Sec().row[i].Get();
-        if (!slot || !detail::HasValue(entries[i])) continue;   // DevRows' judges are of values
+        if (!slot || !entries[i].row) continue;   // DevRows' judges are of the config rows' values
         const std::optional<uint8_t> vis = ue_wrap::umg::WidgetVisibility(slot);
         const std::optional<bool> enabled = ue_wrap::umg::WidgetIsEnabled(detail::Sec().ctl[i].Get());
         out.push_back({entries[i].row, i, vis && *vis != 1 && *vis != 2, enabled && *enabled});   // ESlateVisibility Collapsed, Hidden

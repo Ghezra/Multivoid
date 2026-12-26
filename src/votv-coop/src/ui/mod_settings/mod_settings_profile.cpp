@@ -10,6 +10,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/player/local_body.h"
 #include "coop/player/nick_color.h"
+#include "coop/player/skin_label.h"
 #include "coop/player/skin_preview.h"
 #include "coop/player/skin_registry.h"
 #include "coop/text/utf8_codec.h"
@@ -30,7 +31,6 @@
 
 #include <cctype>
 #include <cstdint>
-#include <cwctype>
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -69,15 +69,10 @@ constexpr Preset kPresets[] = {
     {L10N_MARK("Pink"), "FF6FD0"},   {L10N_MARK("Red"), "FF4A4A"},    {L10N_MARK("Grey"), "A5A5A5"},
 };
 
-std::wstring Wide(const std::string& s) { return std::wstring(s.begin(), s.end()); }   // a skin name is [A-Za-z0-9_-]
-
-// A skin's label: its name with the underscores as spaces and the first letter in capitals.
-std::wstring LabelOf(const std::string& name) {
-    std::wstring w = coop::text::FromUtf8Lossy(coop::skins::ShownAppearance(name, l10n::T("maid")).c_str());
-    for (wchar_t& c : w)
-        if (c == L'_') c = L' ';
-    if (!w.empty()) w[0] = static_cast<wchar_t>(std::towupper(w[0]));
-    return w;
+// A skin's name as a player reads it (coop/player/skin_label), widened for a native text.
+std::wstring LabelOf(const std::string& skin) {
+    const std::string label = coop::skin_label::Of(skin);
+    return coop::text::FromUtf8Lossy(label.data(), label.size());
 }
 
 // RRGGBB in capitals out of `s` (with or without a leading '#'); false when it is not six hex digits.
@@ -199,7 +194,7 @@ void OpenList(Picker& p) {
         rows.push_back({o.label, ST::TextureFor(o.token)});
     }
     if (rows.empty()) {
-        UE_LOGW("%s: the skin list has no usable skin to show yet", kTag);
+        UE_LOGW("%s: the skin list has no skin to show", kTag);
         return;
     }
     p.rowHasPicture.assign(rows.size(), false);
@@ -235,7 +230,6 @@ bool g_screenUp = false;                  // the settings screen is the page of 
 bool g_pauseScreen = false;               // ... and that menu is the pause menu
 bool g_expanded = false;                  // the Profile area is open
 bool g_expansionBound = false;            // the area's OnExpansionChanged is bound for this screen (the drill reads it)
-size_t g_requested = 0;                   // how many usable skins the last request carried
 
 // Where OnExpansionChanged carries the area's new state (the area is at +0): the layout widget_click checks before it binds.
 constexpr size_t kExpansionStateAt = 8;
@@ -244,30 +238,14 @@ void OnExpansion(void* area, void* params) {
     g_expanded = params ? *(static_cast<const uint8_t*>(params) + kExpansionStateAt) != 0 : AreaExpanded(area);
 }
 
-// The surface that shows the pictures is on screen: the settings screen is up and the Profile area is open.
-bool EvaluateShown() { return ScreenUp() && g_expanded; }
+// The surface that shows the pictures is on screen: the settings screen is up on our page and the Profile area is open.
+bool EvaluateShown() { return ScreenUp() && PageShown() == Page::Ours && g_expanded; }
 
-// Every usable skin asked of the baker; asked again when the engine settles one more.
-void RequestUsable() {
-    size_t usable = 0;
-    for (const coop::skins::SkinEntry& e : coop::skins::Entries())
-        if (coop::skins::UsabilityOf(e.name) == coop::skins::Usable::Yes) ++usable;
-    if (usable == g_requested) return;
-    g_requested = usable;
-    std::vector<std::string> names;
-    names.reserve(usable);
-    for (const coop::skins::SkinEntry& e : coop::skins::Entries())
-        if (coop::skins::UsabilityOf(e.name) == coop::skins::Usable::Yes) names.push_back(e.name);
-    ST::Request(names);
-}
-
-// The section just came on screen: the catalog is scanned again (a pak may have been added) and its names handed to the engine's
-// verdicts.
+// The section just came on screen: the baker is asked for the pictures of the catalog's skins; it knows which it has.
 void OnShown() {
     std::vector<std::string> names;
-    for (const coop::skins::SkinEntry& e : coop::skins::Entries(true)) names.push_back(e.name);
-    coop::skins::RequestUsabilityScan(std::move(names));
-    g_requested = SIZE_MAX;
+    for (const coop::skins::SkinEntry& e : coop::skins::Entries()) names.push_back(e.name);
+    ST::Request(names);
 }
 
 }  // namespace
@@ -293,24 +271,25 @@ std::string SkinRead() {
     return coop::local_body::LocalSkinNameCopy();
 }
 
-bool SkinWrite(const std::string& token) {
-    if (!coop::skins::IsValidAppearance(token)) return false;
-    if (g_skipSkinWrite) return true;
+coop::config::SetResult SkinWrite(const std::string& token) {
+    if (!coop::skins::IsValidAppearance(token)) return coop::config::SetResult::Refused;
+    if (g_skipSkinWrite) return coop::config::SetResult::Saved;
     ++g_skinWrites;
     coop::local_body::RequestSkin(token);
     g_wrote = token;
-    return true;
+    return coop::config::SetResult::Saved;
 }
 
 uint32_t SkinWrites() { return g_skinWrites; }
 
 std::string BackupRead() { return coop::local_body::LocalBackupSkinCopy(); }
 
-bool BackupWrite(const std::string& token) { return coop::local_body::RequestBackupSkin(token); }
+coop::config::SetResult BackupWrite(const std::string& token) {
+    return coop::local_body::RequestBackupSkin(token) ? coop::config::SetResult::Saved : coop::config::SetResult::Refused;
+}
 
 void OptionsSkin(std::vector<Option>& out) {
-    for (const coop::skins::SkinEntry& e : coop::skins::Entries())
-        if (coop::skins::UsabilityOf(e.name) == coop::skins::Usable::Yes) out.push_back({e.name, LabelOf(e.name)});
+    for (const coop::skins::SkinEntry& e : coop::skins::Entries()) out.push_back({e.name, LabelOf(e.name)});
 }
 
 void OptionsBackupSkin(std::vector<Option>& out) {
@@ -331,29 +310,29 @@ std::string ColourPresetRead() {
     return IsPreset(hex) ? hex : kCustomToken;
 }
 
-bool ColourPresetWrite(const std::string&) { return true; }
+coop::config::SetResult ColourPresetWrite(const std::string&) { return coop::config::SetResult::Saved; }
 
 std::string ColourTextRead() {
     std::string hex;
     return ColourHeld(hex) ? "#" + hex : std::string();
 }
 
-bool ColourTextWrite(const std::string& token) {
+coop::config::SetResult ColourTextWrite(const std::string& token) {
     const std::string t = Trimmed(token);
     std::string text;
     if (!t.empty()) {
         std::string hex;
-        if (!HexOf(t, hex)) return false;
+        if (!HexOf(t, hex)) return coop::config::SetResult::Refused;
         text = coop::nick_color::IniTextFor(coop::nick_color::Pack(
             static_cast<uint8_t>(std::strtoul(hex.substr(0, 2).c_str(), nullptr, 16)),
             static_cast<uint8_t>(std::strtoul(hex.substr(2, 2).c_str(), nullptr, 16)),
             static_cast<uint8_t>(std::strtoul(hex.substr(4, 2).c_str(), nullptr, 16))));
     }
-    return CF::SetValue(CR::rows::nick_color, text.c_str()) != CF::SetResult::Refused;
+    return CF::SetValue(CR::rows::nick_color, text.c_str());
 }
 
 void OptionsColour(std::vector<Option>& out) {
-    out.push_back({kDefaultToken, coop::text::FromUtf8Lossy(l10n::T("Default"))});
+    out.push_back({kDefaultToken, coop::text::FromUtf8Lossy(l10n::Tc("settings row", "None of my own"))});
     for (const Preset& p : kPresets) out.push_back({p.hex, coop::text::FromUtf8Lossy(l10n::T(p.name))});
     out.push_back({kCustomToken, coop::text::FromUtf8Lossy(l10n::T("Custom"))});
 }
@@ -484,18 +463,17 @@ void OnScreenGone(void* screen) {
     g_expanded = false;
 }
 
-bool OnMenuKey(void* menu) {
-    if (!g_screenUp) return false;
+void OnMenuKey(void* menu) {
+    if (!g_screenUp) return;
     void* const settings = Sec().settings.Get();
-    if (!settings || NS::DonorField(menu, L"umg_settings") != settings) return false;
+    if (!settings || NS::DonorField(menu, L"umg_settings") != settings) return;
     void* const switcher = NS::DonorField(menu, kMenuSwitcher);
     const std::optional<int32_t> page = U::SwitcherIndex(switcher);
-    if (!page) return false;   // not readable says nothing of the screen
+    if (!page) return;   // not readable says nothing of the screen
     // The settings screen, or the Binds screen over it (its Back returns to the settings screen), is the page.
     if (*page == U::IndexOfChild(switcher, settings) || *page == U::IndexOfChild(switcher, NS::DonorField(menu, L"umg_keybinds")))
-        return false;
+        return;
     OnScreenGone(settings);
-    return true;
 }
 
 void OnUnmade() {
@@ -520,18 +498,13 @@ void OnUnmade() {
 }
 
 // One step of what the Profile section needs each frame: the preview mannequin and the thumbnails' world-change take (every
-// world, sections or not), then, while the Profile section is on screen, the skin verdicts and the bake of the pictures, and the
-// open lists' picks.
+// world, sections or not), then, while the Profile section is on screen, the bake of the pictures and the open lists' picks.
 void Tick() {
     SP::Tick();
     const bool shown = EvaluateShown();
     if (shown && !g_shown) OnShown();
     if (!shown && g_shown) ST::Hidden();
     g_shown = shown;
-    if (shown) {
-        coop::skins::ResolvePending(2);
-        RequestUsable();
-    }
     ST::Tick(shown);
     for (Picker* const p : g_pickers) {
         if (!shown) {

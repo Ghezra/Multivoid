@@ -16,13 +16,11 @@
 
 #include "coop/world/spawn_authority.h"
 
-#include "coop/creatures/erie_sync.h"
 #include "coop/world/world_actor_sync.h"
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/session.h"
-#include "coop/world/world_actor_sync.h"  // a mirrors-only row: whether the actor is a mirror
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/facts/function_row.h"
@@ -189,14 +187,11 @@ UE_FACT_FN(kRowEatEriePlush, "spawn_authority", L"prop_eriePlush_C", L"eatCheese
 UE_FACT_FN(kRowHitEriePlush, "spawn_authority", L"prop_eriePlush_C", L"BndEvt__prop_eriePlush_StaticMesh_K2Node_ComponentBoundEvent_0_ComponentHitSignature__DelegateSignature", Declared);
 UE_FACT_FN(kRowWriteEriePlush, "spawn_authority", L"prop_eriePlush_C", L"Write", Declared);
 UE_FACT_FN(kRowAngerEriePlush, "spawn_authority", L"prop_eriePlush_C", L"anger", Declared);
-UE_FACT_FN(kRowBurstEriePlush, "spawn_authority", L"prop_eriePlush_C", L"fuck", Declared);
 // The Erie hook's hunt for cheese (its timers, its hops, its eating, its bite) is the host's copy's.
 UE_FACT_FN(kRowTimerHookErie, "spawn_authority", L"prop_hook_erie_C", L"loneTimer", Declared);
 UE_FACT_FN(kRowHopHookErie, "spawn_authority", L"prop_hook_erie_C", L"cheeseHop", Declared);
 UE_FACT_FN(kRowEatHookErie, "spawn_authority", L"prop_hook_erie_C", L"eatCheeseClass", Declared);
 UE_FACT_FN(kRowBiteHookErie, "spawn_authority", L"prop_hook_erie_C", L"hitHand", Declared);
-// An Erie hold's begin play mints its Erie (alive, or dragged) and ends it: the host's cross (EX spawn sources).
-UE_FACT_FN(kRowBeginPlayErieHold, "spawn_authority", L"prop_erieHold_C", L"ReceiveBeginPlay", Declared);
 // An underground slither's begin play mints its gore slither and ends it: the host's crosses.
 UE_FACT_FN(kRowBeginPlaySlither, "spawn_authority", L"prop_slitherUnderground_C", L"ReceiveBeginPlay", Declared);
 // A Christmas tree's Krampus is the host's: each machine rolled its own (its gifts are asked of the host, nisse_sync).
@@ -222,23 +217,7 @@ UE_FACT_FN(kRowTickSlitherItem, "spawn_authority", L"dirthole_item_goreSlither_C
 // Asmodena's Omega throws fireballs at the creatures near it on its own timer: a client's copy chose its own targets
 // and threw its own. The host's throw (its montage) and blast cross.
 UE_FACT_FN(kRowTimerFireballAsmodena, "spawn_authority", L"kerfurOmega_asmodena_C", L"timerFireball", Declared);
-// The Erie family's own spawning bodies, which ran on every copy: the living Erie's reputation turn, its descent's white
-// fire, its clip check, theft, throw, burn, bonk, regen and its end's drop; the dragged Erie's tick; the chop's end; the
-// Erie zone's rise; a dug Erie's rise; the angry flesh's missile flight. The host's run and what it spawns cross.
-UE_FACT_FN(kRowErieReduceRep, "spawn_authority", L"eriePlushLive_C", L"reduceRep", Declared);
-UE_FACT_FN(kRowErieDescend, "spawn_authority", L"eriePlushLive_C", L"descend", Declared);
-UE_FACT_FN(kRowErieCheckClip, "spawn_authority", L"eriePlushLive_C", L"checkClip", Declared);
-UE_FACT_FN(kRowErieStealing, "spawn_authority", L"eriePlushLive_C", L"stealing", Declared);
-UE_FACT_FN(kRowErieThrow, "spawn_authority", L"eriePlushLive_C", L"throw", Declared);
-UE_FACT_FN(kRowErieFireDamage, "spawn_authority", L"eriePlushLive_C", L"fireDamage", Declared);
-UE_FACT_FN(kRowErieBonked, "spawn_authority", L"eriePlushLive_C", L"bonked", Declared);
-UE_FACT_FN(kRowErieRegen, "spawn_authority", L"eriePlushLive_C", L"regen", Declared);
-UE_FACT_FN(kRowErieDestroyed, "spawn_authority", L"eriePlushLive_C", L"ReceiveDestroyed", Declared);
-UE_FACT_FN(kRowErieDragTick, "spawn_authority", L"erieDrag_C", L"ReceiveTick", Declared);
-UE_FACT_FN(kRowErieChopEnd, "spawn_authority", L"erieChop_C", L"anim_clothes__FinishedFunc", Declared);
-UE_FACT_FN(kRowErieZoneTick, "spawn_authority", L"erieZone_C", L"ReceiveTick", Declared);
-UE_FACT_FN(kRowErieRiseDone, "spawn_authority", L"erieRise_C", L"OnCompleted_7485A2DE4EC0D8B801273ABF7396B39B", Declared);
-UE_FACT_FN(kRowErieRiseNotify, "spawn_authority", L"erieRise_C", L"OnNotifyBegin_7485A2DE4EC0D8B801273ABF7396B39B", Declared);
+// The angry flesh's missile flight: the host's run and what it spawns cross.
 UE_FACT_FN(kRowMissileTick, "spawn_authority", L"artilleryMissle_C", L"ReceiveTick", Declared);
 // The gamemode's locker roll mints the gore-in-a-locker scene, whose begin play spills gore and food props: a client
 // rolled its own locker and spilled its own props. The host's scene and props cross.
@@ -346,13 +325,29 @@ UE_FACT_FN(kRowMannequinTpTick, "spawn_authority", L"mannequinTp_C", L"ReceiveTi
 UE_FACT_FN(kRowSpookerTick, "spawn_authority", L"spooker_C", L"ReceiveTick", Declared);
 // The UFO that lifts a Firetank picks a Kerfur on its own timer and turns it into its prop: the host's pick crosses.
 UE_FACT_FN(kRowKillKerfurUfoAbducter, "spawn_authority", L"ufoAbducter_C", L"killKerfur", Declared);
+// An Erie hold's begin play (the evil and the good one inherit it) enters the ubergraph, which runs the prop's own begin
+// play and waits a frame; the graph entered again at the wait's end mints the Erie. A client runs the first, so its copy is
+// a whole prop, and is refused the second alone: the wait is spent by then, so nothing is left pending.
+UE_FACT_FN(kRowErieHoldGraph, "spawn_authority", L"prop_erieHold_C", L"ExecuteUbergraph_prop_erieHold", Declared);
+constexpr int32_t kEntryErieHoldMint = 15;   // the wait's end
+UE_FACT_FN(kRowErieReduceRep, "spawn_authority", L"eriePlushLive_C", L"reduceRep", Declared);
+UE_FACT_FN(kRowErieCheckClip, "spawn_authority", L"eriePlushLive_C", L"checkClip", Declared);
+UE_FACT_FN(kRowErieStealing, "spawn_authority", L"eriePlushLive_C", L"stealing", Declared);
+UE_FACT_FN(kRowErieFireDamage, "spawn_authority", L"eriePlushLive_C", L"fireDamage", Declared);
+UE_FACT_FN(kRowErieBonked, "spawn_authority", L"eriePlushLive_C", L"bonked", Declared);
+UE_FACT_FN(kRowErieZoneTick, "spawn_authority", L"erieZone_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowErieRiseDone, "spawn_authority", L"erieRise_C", L"OnCompleted_7485A2DE4EC0D8B801273ABF7396B39B", Declared);
+UE_FACT_FN(kRowErieRiseNotify, "spawn_authority", L"erieRise_C", L"OnNotifyBegin_7485A2DE4EC0D8B801273ABF7396B39B", Declared);
+UE_FACT_FN(kRowEriePlushTurn, "spawn_authority", L"prop_eriePlush_C", L"fuck", Declared);
 
 // One row: the facts row a client must not run, and the tag its refusal log carries. A mirrorsOnly row is refused only
-// for the host's copy, and a client's own actor runs it.
+// for the host's copy, and a client's own actor runs it. A row on an ubergraph names the one entry it refuses; every
+// other entry of that graph runs.
 struct Row {
     const ue_wrap::facts::Function* row;
     const char* tag;
     bool mirrorsOnly = false;
+    int32_t entry = -1;   // -1: every call of the body
 };
 constexpr Row kRows[] = {
     {&kRowSpawnMushroomMaster,            "mushroomMaster.Spawn"},
@@ -537,12 +532,10 @@ constexpr Row kRows[] = {
     {&kRowHitEriePlush, "eriePlush.hit"},
     {&kRowWriteEriePlush, "eriePlush.Write"},
     {&kRowAngerEriePlush, "eriePlush.anger"},
-    {&kRowBurstEriePlush, "eriePlush.burst"},
     {&kRowTimerHookErie, "hookErie.loneTimer"},
     {&kRowHopHookErie, "hookErie.cheeseHop"},
     {&kRowEatHookErie, "hookErie.eatCheeseClass"},
     {&kRowBiteHookErie, "hookErie.hitHand"},
-    {&kRowBeginPlayErieHold, "erieHold.ReceiveBeginPlay"},
     {&kRowBeginPlaySlither, "slitherUnderground.ReceiveBeginPlay"},
     {&kRowKrampusXmasTree, "xmastree.spawnKrampus"},
     {&kRowSkerfuroPossessor, "kerfusPossessor.skerfuro"},
@@ -613,20 +606,6 @@ constexpr Row kRows[] = {
     {&kRowLockerHeadGamemode, "gamemode.ticker_lockerHead"},
     {&kRowBeginPlayLockerCorpse, "lockerCorpse.ReceiveBeginPlay"},
     {&kRowLakeGlowGamemode, "gamemode.ticker_lakemonsert"},
-    {&kRowErieReduceRep, "erie.reduceRep"},
-    {&kRowErieDescend, "erie.descend"},
-    {&kRowErieCheckClip, "erie.checkClip"},
-    {&kRowErieStealing, "erie.stealing"},
-    {&kRowErieThrow, "erie.throw"},
-    {&kRowErieFireDamage, "erie.fireDamage"},
-    {&kRowErieBonked, "erie.bonked"},
-    {&kRowErieRegen, "erie.regen"},
-    {&kRowErieDestroyed, "erie.ReceiveDestroyed"},
-    {&kRowErieDragTick, "erieDrag.ReceiveTick"},
-    {&kRowErieChopEnd, "erieChop.anim_clothes__FinishedFunc"},
-    {&kRowErieZoneTick, "erieZone.ReceiveTick"},
-    {&kRowErieRiseDone, "erieRise.OnCompleted"},
-    {&kRowErieRiseNotify, "erieRise.OnNotifyBegin"},
     {&kRowMissileTick, "artilleryMissle.ReceiveTick"},
     // A fossil crystal's timer rolls its hop and its burial (a buried item born, the crystal gone); the host's hop
     // crosses as the prop's motion, its buried item on the build lane and its going as a prop destroy.
@@ -663,6 +642,20 @@ constexpr Row kRows[] = {
     // The church's lightning roll, which puts an analyzer around player 0 that then strikes: the host rolls it, around
     // one player it picks (coop/world/storm_target), so a client's own roll would be a second storm.
     {&kRowFireLightningOutsideChurch,     "outsideChurch.fireLightningAtPlayer"},
+    // The living Erie's family, the host's (coop/creatures/erie_sync). The births of its own classes are refused by the one
+    // birth rule (coop/world/shared_births); these bodies do more. On a client's copy each would end the copy, bear or take a
+    // prop, or show a hint of its own: an Erie hold's mint a frame after its begin play; the Erie's reputation turn, clip
+    // check, theft, burn and bonk; the Erie zone's tick; a dug Erie's rise; an Erie plush's turn, which earns an achievement.
+    {&kRowErieHoldGraph,                  "erieHold.mint", false, kEntryErieHoldMint},
+    {&kRowErieReduceRep,                  "erie.reduceRep"},
+    {&kRowErieCheckClip,                  "erie.checkClip"},
+    {&kRowErieStealing,                   "erie.stealing"},
+    {&kRowErieFireDamage,                 "erie.fireDamage"},
+    {&kRowErieBonked,                     "erie.bonked"},
+    {&kRowErieZoneTick,                   "erieZone.ReceiveTick"},
+    {&kRowErieRiseDone,                   "erieRise.OnCompleted"},
+    {&kRowErieRiseNotify,                 "erieRise.OnNotifyBegin"},
+    {&kRowEriePlushTurn,                  "eriePlush.fuck"},
 };
 constexpr int kRowCount = static_cast<int>(std::size(kRows));
 constexpr int kTagBase = 0x53410000;   // 'SA', then the row
@@ -670,19 +663,17 @@ constexpr int kTagBase = 0x53410000;   // 'SA', then the row
 // Refusals per row, for the log: the first and then each power of two, so a refused tick proves itself
 // without a line a second. Game thread, as the gate's callbacks are.
 std::uint64_t g_refused[kRowCount] = {};
+SG::EntryReader g_entry;   // of the one ubergraph a row refuses an entry of
 
 SG::Verdict OnRowPre(const SG::Call& call) {
     if (!IsActiveClientSession()) return SG::Verdict::Run;
     const int row = call.tag - kTagBase;
     if (row < 0 || row >= kRowCount) return SG::Verdict::Run;
-    // A client's own carried Erie (coop/creatures/erie_sync) is no copy of the host's: its tick, which lands it, runs.
-    if (kRows[row].row == &kRowErieDragTick && call.object && !coop::world_actor_sync::IsMirroredActor(call.object) &&
-        coop::erie_sync::CarryActive())
-        return SG::Verdict::Run;
     // The materialising test is for the mirror's begin play, which runs before the mirror is noted.
     if (kRows[row].mirrorsOnly && !coop::world_actor_sync::IsMirroredActor(call.object) &&
         coop::world_actor_sync::MaterializingActor() != call.object)
         return SG::Verdict::Run;
+    if (kRows[row].entry >= 0 && g_entry.Of(call) != kRows[row].entry) return SG::Verdict::Run;
     const std::uint64_t n = ++g_refused[row];
     if ((n & (n - 1)) == 0)
         UE_LOGI("spawn_authority[%s]: client-refuse %p (call #%llu)", kRows[row].tag, call.object,
@@ -696,10 +687,9 @@ std::atomic<bool> g_watched{false};
 // arm leaves all four ambient rows out, the field drill's the hexahive's and the beehive's, the mannequin drill's (`no_row`) the
 // mannequin spawner's, the mushroom drill's (`no_spawner_row`, `no_spore_row`) the mushroom spawner's spawn and the spore's hit,
 // the laser drill's (`red`) the laser emitter's damage, the nisse drill's (nisse_look_off) the Nisse's five, the gaps
-// drill's (entity_gaps_off) the `gap.` rows. Read once, at the install.
-// the Cookier drill's (`rows`) the Cookier's two runs. Read once, at the install.
-// the visitors drill's (`screen_visit_sphere_off`) the TARDIS's sphere, the strike drill's (`own_roll`) the church's
-// lightning roll.
+// drill's (entity_gaps_off) the `gap.` rows, the Cookier drill's (`rows`) the Cookier's two runs, the visitors drill's
+// (`screen_visit_sphere_off`) the TARDIS's sphere, the strike drill's (`own_roll`) the church's lightning roll, the Erie
+// drill's (`erie_rows_off`) the Erie family's. Read once, at the install.
 bool LeftOutByRedArm(const char* tag) {
     const bool fixtureRow = std::strcmp(tag, "hexahiveSpawner.ReceiveTick") == 0 || std::strcmp(tag, "beehiveSpawner.spawn") == 0;
     const bool creatureRow = std::strcmp(tag, "deerSpawner.ReceiveTick") == 0 || std::strcmp(tag, "treeSpawner.ReceiveTick") == 0;
@@ -725,6 +715,8 @@ bool LeftOutByRedArm(const char* tag) {
     static const bool tardisArm = coop::config::ResolveFlag(::coop::config_registry::rows::screen_visit_sphere_off);
     static const bool strikeArm = coop::config::ResolveEnum(::coop::config_registry::rows::strike_red) == "own_roll";
     if (strikeArm && std::strcmp(tag, "outsideChurch.fireLightningAtPlayer") == 0) return true;
+    static const bool erieArm = coop::config::ResolveFlag(::coop::config_registry::rows::erie_rows_off);
+    if (erieArm && std::strncmp(tag, "erie", 4) == 0) return true;
     return (creatureArm && (creatureRow || fixtureRow)) || (fieldArm && fixtureRow) || (mannequinArm && mannequinRow) ||
            (mushroomArm == "no_spawner_row" && mushroomSpawnerRow) || (mushroomArm == "no_spore_row" && mushroomSporeRow) ||
            (tardisArm && tardisRow) || (laserArm && laserRow) || (nisseArm && nisseRow) || (gapArm && gapRow);

@@ -10,9 +10,9 @@ the commit that ships the change.
 | System | What is synced | Who owns it |
 |---|---|---|
 | Players | position and pose, the ragdoll and faint display state, health, food and sleep as fractions, the held item, skins, nameplate visibility, nickname colour; a zombie or fossil hound hit on a peer delivered to that peer `[RD]`; death runs natively and the level travel is refused so the world survives | each peer computes its own vitals and death; the host delivers those hits; every other creature's hit lands by the peer's own copy |
-| Chat and the event feed | text chat; join, leave and error lines | the host relays chat; each machine surfaces its own transport errors |
+| Chat and the event feed | text chat; join, leave and error lines | the host decides who hears a chat line; each machine surfaces its own transport errors |
 | Voice | 3D positional voice | each peer |
-| Master server and browser | an opt-in listing of the host's game, the update check, signaling for NAT traversal | the host opts in per session; the master is external infrastructure |
+| Master server and browser | the listing of the host's game, the update check, signaling for NAT traversal | the host, for each session; the master is external infrastructure |
 | Physics props | pickup, drag, throw and drop; per-grab authority; an identity that survives saves and rejoins; world-to-inventory and inventory-to-world transitions | the holder while held; the host owns everything at rest |
 | Sleeping bags and mattresses | folded/deployed actor replacement; clients send the source id and interaction action, the host runs the Blueprint transition and authors the replacement | host ([props.md](props.md)) |
 | Piles and trash | the whole collection loop: piles, clumps, carrying, depositing | the host |
@@ -54,8 +54,8 @@ the commit that ships the change.
 5. **Every lane answers the late join.** A peer that joins mid-event, mid-download or mid-drive
    sees the current state; a lane is not done until that answer exists.
 6. **Per-peer things stay per-peer.** Own vitals, own inventory, own view.
-7. **Fifty players is today's ceiling; the host's limit (`net.max_players`: any whole number from 2 to 50, default 2) is what
+7. **Fifty players is today's ceiling; the host's limit (`net.max_players`: any whole number from 2 to 50, default 4) is what
    a session seats, and about a hundred active entities is the scale everything was sized for.** Measured with load peers
    (dev-only clients with no game behind them) up to 16 seats, when 16 was the ceiling (more is unmeasured): a host at 16 seated a real client with 6 load
-   peers and a real client with 14, each world-ready after the join replay, and at the default limit a third
+   peers and a real client with 14, each world-ready after the join replay, and at a limit of 2 a third
    player is refused with `MV-H21` naming the limit. A real 16-player session has not been played.

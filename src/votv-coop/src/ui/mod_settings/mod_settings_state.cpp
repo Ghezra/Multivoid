@@ -5,6 +5,7 @@
 
 #include "ui/mod_settings/mod_settings.h"
 
+#include "mod_settings_chat.h"
 #include "mod_settings_detail.h"
 #include "mod_settings_host_rows.h"
 #include "mod_settings_part.h"
@@ -45,6 +46,7 @@ constexpr uint8_t kSelfHitTestInvisible = 4;
 bool g_expandedBySearch = false;
 // A pass is running: a widget set from inside it is not a change, and the pass does not start another.
 bool g_applying = false;
+uint32_t g_statePasses = 0;   // the passes run to their end
 bool g_filling = false;
 // Dev switches of the server arm: the state function, and the config's notice of the server rows, taken away.
 bool g_devStatesOff = false;
@@ -73,6 +75,16 @@ void SetAllAreas(bool open) {
         if (void* area = Sec().area[s].Get()) calls::SetBool(area, L"ExpandableArea", L"SetIsExpanded", L"IsExpanded", open);
 }
 
+// An area the page hides (no row of it stands) does not count: what nobody sees open is not folded.
+bool AnyAreaExpanded() {
+    for (int s = 0; s < kSectionCount; ++s) {
+        if (Sec().areaVis[s] == kCollapsed + 1) continue;
+        void* const area = Sec().area[s].Get();
+        if (area && AreaExpanded(area)) return true;
+    }
+    return false;
+}
+
 // A widget property is written only when the pass found it different from what it last wrote.
 void SetVisibility(void* widget, uint8_t& applied, uint8_t vis) {
     if (applied == vis + 1) return;
@@ -99,6 +111,8 @@ std::string ChosenOf(const CR::Row* row) {
 bool Held(const Entry& e) {
     namespace LG = coop::session::local_grants;
     using coop::permissions::grants::Projected;
+    // No right opens a rule kept outside the config to a guest: only the host has the file it is written to.
+    if (!e.row) return false;
     if (!coop::config::SessionLayerHolds(e.row) || LG::AppliedSerial() != coop::net::session_serial::Current()) return false;
     const bool cheat = (CR::RowFlags(e.row) & CR::kRowGrantsCheats) != 0;
     return LG::Has(cheat ? Projected::CheatsSwitch : Projected::Rules);
@@ -107,7 +121,7 @@ bool Held(const Entry& e) {
 // What the row's name says of a value that moved under a staged one: the value now, in the screen's words; else nothing.
 std::string MovedTo(size_t i, const Entry& e) {
     CR::RowScope scope = CR::RowScope::Machine;
-    if (!HasValue(e) || !HasStaged(i) || !CR::ScopeOf(e.row, scope) || !IsHostingScope(scope)) return {};
+    if (!e.row || !HasStaged(i) || !CR::ScopeOf(e.row, scope) || !IsHostingScope(scope)) return {};
     const std::string live = e.read();
     if (live == StagedOver(i)) return {};
     // Nothing is said when the row already shows the words of the value now.
@@ -119,9 +133,8 @@ std::string MovedTo(size_t i, const Entry& e) {
 }  // namespace
 
 RowState ScopeState(const Entry& e, coop::config::SessionSide side) {
-    if (!HasValue(e)) return {true, true};   // no config row, so no scope: every side sees it
     CR::RowScope scope = CR::RowScope::Machine;
-    if (!CR::ScopeOf(e.row, scope)) return {true, true};
+    if (!EntryScope(e, scope)) return {true, true};   // no scope: every side sees it
     return StateFor(side, scope, side == coop::config::SessionSide::Client && Held(e));
 }
 
@@ -135,7 +148,7 @@ RowState StateOf(const Entry& e, coop::config::SessionSide side) {
     if (e.kind == Kind::Meter) return {g_devMeterAlways || e.shown(&ChosenOf), true};
     if (!profile::Shows(e.row, &ChosenOf)) return {false, false};
     RowState own{true, true};
-    return part::State(e, own) ? own : ScopeState(e, side);
+    return part::State(e, side, &ChosenOf, own) ? own : ScopeState(e, side);
 }
 
 bool RowStands(size_t i) { return Sec().vis[i] == kSelfHitTestInvisible + 1; }
@@ -162,6 +175,8 @@ void FillShown(size_t i) {
     g_filling = false;
 }
 
+uint32_t StatePasses() { return g_statePasses; }
+
 bool ApplyStates() {
     Section& sec = Sec();
     void* const settings = sec.settings.Get();
@@ -186,6 +201,10 @@ bool ApplyStates() {
         void* const row = sec.row[i].Get();
         if (!row) continue;
         const RowState st = StateOf(entries[i], side);
+        if (st.why != sec.why[i]) {
+            sec.why[i] = st.why;
+            if (!DescribeRow(i, entries[i])) UE_LOGW("%s: the row %s's description could not be written", kTag, NameOf(entries[i]));
+        }
         // A row that has just become locked or hidden shows what the config holds, unless its state keeps the staged value.
         const bool becameLocked = !st.enabled && !sec.locked[i];
         sec.locked[i] = !st.enabled;
@@ -205,7 +224,7 @@ bool ApplyStates() {
         // The words beside the row's name, before the search reads it.
         CR::RowScope scope = CR::RowScope::Machine;
         const bool everyone = side == coop::config::SessionSide::Client && st.shown && HasValue(entries[i]) &&
-                              entries[i].section != kCoopRules && CR::ScopeOf(entries[i].row, scope) &&
+                              entries[i].section != kCoopRules && EntryScope(entries[i], scope) &&
                               scope == CR::RowScope::Server;
         const std::string now = MovedTo(i, entries[i]);
         if (everyone != sec.everyone[i] || now != sec.nowShown[i]) {
@@ -265,6 +284,7 @@ bool ApplyStates() {
         if (void* area = sec.area[s].Get())
             SetVisibility(area, sec.areaVis[s], areaHasRow[s] ? kSelfHitTestInvisible : kCollapsed);
     g_applying = false;
+    ++g_statePasses;
     return searching;
 }
 
@@ -279,18 +299,19 @@ void OnServerRows() {
         g_sideSeen = side;
         for (size_t i = 0; i < n; ++i) {
             CR::RowScope scope = CR::RowScope::Machine;
-            if (!HasStaged(i) || !HasValue(entries[i]) || !CR::ScopeOf(entries[i].row, scope) || !IsHostingScope(scope))
+            if (!HasStaged(i) || !HasValue(entries[i]) || !EntryScope(entries[i], scope) || !IsHostingScope(scope))
                 continue;
             DropStaged(i);
-            UE_LOGI("%s: the staged value of %s dropped at the change of the session's side", kTag, entries[i].row->key);
+            UE_LOGI("%s: the staged value of %s dropped at the change of the session's side", kTag, NameOf(entries[i]));
         }
+        chat_setting::DropPending();
     }
     Section& sec = Sec();
     if (!sec.built) return;
     for (size_t i = 0; i < n; ++i) {
         if (!HasValue(entries[i])) continue;
         CR::RowScope scope = CR::RowScope::Machine;
-        if (!CR::ScopeOf(entries[i].row, scope) || !IsHostingScope(scope) || HasStaged(i)) continue;
+        if (!EntryScope(entries[i], scope) || !IsHostingScope(scope) || HasStaged(i)) continue;
         if (entries[i].kind == Kind::Text) {
             // The widget was filled with `textFilled` (FillToken): a value that is still that one leaves what is typed alone.
             if (sec.textSeen[i] && sec.textFilled[i] == entries[i].read()) continue;
@@ -314,7 +335,13 @@ void OnSearchChanged() {
 void OnHideAll() {
     Section& sec = Sec();
     if (!sec.built) return;
-    // The game's handler toggled its own areas to one state; ours take the state of one of them.
+    // On our page the press folds ours while any of them stands open, else opens them: the game's handler flips its own
+    // flag for areas that are not on screen, so their state says nothing about ours.
+    if (PageShown() == Page::Ours) {
+        SetAllAreas(!AnyAreaExpanded());
+        return;
+    }
+    // On the game's page its handler toggled its own areas to one state; ours take the state of one of them.
     void* const misc = NS::DonorField(sec.settings.Get(), L"EA_misc");
     if (misc) SetAllAreas(AreaExpanded(misc));
 }

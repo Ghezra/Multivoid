@@ -287,12 +287,12 @@ void SrvAlertStep(bool host, uint64_t t) {
 
 
 // VOTVCOOP_ENTITY_PROBE=feedstay: a client feeds the hunting Ariral (npc_arirFollower_C). In single player a held food is
-// taken (its forceDrop, then its pickup) and nothing slaps; the punch branch, which a puppet's empty hand drew, slaps and
+// taken (its forceDrop, then its pickup; coop/creatures/follower_host) and nothing slaps; the punch branch, which a puppet's empty hand drew, slaps and
 // runs the follower off. Slot 1, 30 s: a shrimp pack in hand. HOST 35 s: the arirFollower event, its followers held on the
 // act drill's pad, 29 m from the host. HOST, once its hand lane says slot 1 holds a food: slot 1 sent 2 m off the follower
 // (inside the host's 3 m lend), 1.5 s later beside it; the follower let go 1 s after. HOST 1 and 3 s after (`[FEEDSTAY]`):
 // the follower's distance to slot 1's puppet and to the host and its `slapped`; at 3 s the verdict: it took the food
-// without a slap and stands within 3 m of slot 1. Red: arir_take_off.
+// without a slap and stands within 3 m of slot 1. Red: follower_red "request".
 bool FeedStayMode() {
     return ArmIs("feedstay");
 }

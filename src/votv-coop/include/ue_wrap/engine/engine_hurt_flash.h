@@ -6,6 +6,7 @@
 
 #include "ue_wrap/core/types.h"
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -19,8 +20,9 @@ using ue_wrap::SavedMaterial;
 // Tint every slot of both body meshes that has a picture parameter (`tex`, else `diffuse`): the picture is drawn into a
 // render target reddened and set in its place, on the slot's own dynamic instance or on one made of its
 // material. A slot with no picture stays as it is. False when nothing was tinted, and when `saved` is not empty (a
-// flash is on: a second apply would take the target for the original). Game thread.
-bool ApplyHurtTint(void* puppet, std::vector<SavedMaterial>& saved, void* outfit = nullptr);
+// flash is on: a second apply would take the target for the original). `outfits`: the meshes worn over the body, tinted
+// with it, null where there is none. Game thread.
+bool ApplyHurtTint(void* puppet, std::vector<SavedMaterial>& saved, const std::array<void*, 2>& outfits = {});
 
 // Put every slot back as `saved` has it, then discard. Game thread.
 void RestoreHurtTint(std::vector<SavedMaterial>& saved);
@@ -53,8 +55,6 @@ void SetHurtTintLeavesPicture(bool leaves);
 // `playerVisible` is false, mesh_playerVisible when true) -- the override when one is set, else the mesh's own --
 // or null. Game thread.
 void* PuppetBodyMaterial(void* puppet, bool playerVisible, int32_t slot);
-// [dev] The material any mesh component shows in a slot (a worn outfit's). Null when unread.
-void* ComponentMaterial(void* comp, int32_t slot);
 
 // Resolve the tint's functions and names once per puppet spawn, so the first flash walks no object array. Game thread.
 void ResolveHurtTintCalls();

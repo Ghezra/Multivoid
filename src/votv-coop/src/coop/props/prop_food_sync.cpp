@@ -468,6 +468,12 @@ void SendRelease(coop::net::Session& s, void* actor) {
     UE_LOGI("prop_food_sync: let go of '%ls' here, uses=%d -- FoodRelease sent", key.c_str(), now.uses);
 }
 
+// A peer's puppet lets go of nothing: its body reads this machine's own save slot, so a forceDrop of it (the killer wisp's
+// grab) would drop this machine's own hand.
+sg::Verdict OnForceDropPre(const sg::Call& c) {
+    return coop::players::Registry::Get().IsPuppet(c.object) ? sg::Verdict::Cancel : sg::Verdict::Run;
+}
+
 // A drop body has returned on the local player: the food it spawned is the player's droppedItem, and its condition is
 // the hand's only until the host's first value lands on it. The two bodies are Blueprint functions, so the script
 // gate sees them on every route; the field itself signals nothing.
@@ -547,7 +553,7 @@ void RegisterNameWatches() {
     else
         UE_LOGE("prop_food_sync: the watch on the white mushroom's BeginPlay was refused -- a client's copies keep their puffball timer");
     const bool simulate = sg::WatchName(kRowSimulateDrop, kTag, nullptr, &OnDropPost);
-    const bool force = sg::WatchName(kRowForceDrop, kTag, nullptr, &OnDropPost);
+    const bool force = sg::WatchName(kRowForceDrop, kTag, &OnForceDropPre, &OnDropPost);
     if (simulate && force)
         UE_LOGI("prop_food_sync: the watch on the player's drop is registered");
     else

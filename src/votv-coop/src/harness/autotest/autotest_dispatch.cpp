@@ -16,13 +16,13 @@
 #include "coop/dev/atv_riders_drill.h"
 #include "coop/dev/atv_seat_drill.h"
 #include "coop/dev/cremator_drill.h"
-#include "coop/dev/data_drill.h"
 #include "coop/dev/bulk_record_drill.h"
 #include "coop/dev/drive_box_drill.h"
 #include "coop/dev/drive_deny_drill.h"
 #include "coop/dev/roach_drill.h"
 #include "coop/dev/npc_rest_drill.h"
 #include "coop/dev/rows_drill.h"
+#include "coop/dev/access_drill.h"
 #include "coop/dev/a1_drill.h"
 #include "coop/dev/births_drill.h"
 #include "coop/dev/show_census.h"
@@ -400,6 +400,8 @@ void SpawnEnvGatedTests(coop::net::Role role) {
         UE_LOGI("harness: rows_drill set (%s) -- spawning rows drill thread", RoleStr(role));
         if (HANDLE h = ::CreateThread(nullptr, 0, &coop::dev::rows_drill::Thread, nullptr, 0, nullptr)) ::CloseHandle(h);
     }
+    // A password changed while the game runs: who the host admits, who stays, what the list says.
+    SpawnIfRow(coop::config_registry::rows::access_drill, "access drill", &coop::dev::access_drill::Thread, role);
     // What creatures show: the host raises them beside the guest and counts.
     SpawnIfEnum(coop::config_registry::rows::show_census, "show census", &coop::dev::show_census::Thread, role);
     // What creatures show: the copy's plays against the host's sends, and the states of a join.
@@ -437,13 +439,9 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIfEnum(coop::config_registry::rows::joint_drill, "joint drill", &JointDrillThread, role);
     // A wire piston, motor, gun and teleport beam: the host's circuit reaches every player.
     SpawnIfEnum(coop::config_registry::rows::wire_parts_drill, "wire parts drill", &WirePartsDrillThread, role);
-    // Where the settings, bans and rights live, in a hosted world. Its row is read from the environment alone.
-    if (role == coop::net::Role::Host) coop::dev::data_drill::Spawn(/*atMenu=*/false);
 }
 
 void SpawnMenuDrills() {
-    // The dialogs about where the settings, bans and rights live, at the main menu.
-    coop::dev::data_drill::Spawn(/*atMenu=*/true);
     // The lobby-facts drill's client: a peer at the main menu with no net role, which browses and joins by the master's list.
     SpawnIfEnum(coop::config_registry::rows::lobby_facts_drill, "lobby facts drill", &coop::dev::lobby_facts_drill::Thread,
                 coop::net::Role::Client);

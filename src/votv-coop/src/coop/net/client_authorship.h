@@ -120,7 +120,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::BulkChunk:
     case ReliableKind::BulkEnd:
     case ReliableKind::ClientWorldReady:
-    case ReliableKind::TrashPileState:
     case ReliableKind::InventoryPickup:
     case ReliableKind::ChatMessage:
     case ReliableKind::LockerDoorState:
@@ -345,6 +344,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PropSaveData:
     case ReliableKind::EventCue:
     case ReliableKind::ChatSpeaker:
+    case ReliableKind::ChatChannels:  // the host's channel table
+    case ReliableKind::ChatAnswer:    // the host's answer to one client's line
     case ReliableKind::PileResyncRequest:
     case ReliableKind::SkySignalCatch:
     case ReliableKind::DeskState:
@@ -413,6 +414,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GarbageBinState:
     case ReliableKind::MinerState:
     case ReliableKind::CreatureShow:   // what a host creature showed: a client authors none
+    case ReliableKind::HandGive:       // a prop the host made for one guest's hand: a client gives none
     case ReliableKind::SpillState:
     case ReliableKind::SpillPour:
     case ReliableKind::SwingerRestPose:

@@ -4,9 +4,8 @@
 
 #include "coop/creatures/kerfur_convert.h"
 #include "coop/building/building_ask.h"
-#include "coop/creatures/arir_feed.h"      // the hunting Ariral's grab at a client's hand is the host's
 #include "coop/creatures/birch_sync.h"    // the Killer Birch is the host's
-#include "coop/creatures/erie_sync.h"
+#include "coop/creatures/erie_carry_sync.h"
 #include "coop/creatures/erie_hunt_sync.h"  // the Erie zone's rise and the angry flesh's hunt
 #include "coop/world/cookier_sync.h"        // the Cookier's walk on every machine
 #include "coop/creatures/murderfur_sync.h"  // the murderfur's dig is the host's
@@ -97,7 +96,7 @@ coop::net::Session* g_session = nullptr;  // the process's one Session, for the 
 }  // namespace
 
 void InstallLoadWatchers(coop::net::Session& session) {
-    coop::erie_sync::Install(&session);  // a client's acts on the living Erie
+    coop::erie_carry_sync::Install(&session);  // a client carries the living Erie off
     coop::halloween_sync::Install(&session);   // the Halloween pumpkins, and the alien dropper's descent
     coop::prank_sync::Install(&session);       // the hidden flag of the jumping alien and the ominous bunny
     coop::easter_sync::Install(&session);      // a client's Easter egg for the ominous bunny
@@ -117,7 +116,6 @@ void Install(coop::net::Session& session) {
     coop::kerfur_color_sync::Install(&session);  // a custom-colour kerfur's colour: the host's
     coop::arir_ship_sync::Install(&session);  // the Ariral ship in the sky
     coop::arir_rep_sync::Install(&session);  // the Arirals' reputation is the host's
-    coop::arir_feed::Install(&session);  // the hunting Ariral's grab at a client's hand is the host's
     coop::scout_target::Install(&session);  // the Rozital scouts hunt and pin any player
     coop::hole_sync::Install(&session);      // the Hole Repair opens on every machine
     coop::firetank_sync::Install(&session);  // the Firetank's flame on every machine
@@ -181,7 +179,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::building_ask::OnPeerLeftSlot(slot);  // and its half-sent asks
     coop::kerfur_hold_sync::OnPeerLeftSlot(slot);
     coop::furfur_haunt::OnPeerGone(static_cast<uint8_t>(slot));  // the Furfur that haunted it takes another
-    coop::erie_sync::OnPeerLeftSlot(slot);
+    coop::erie_carry_sync::OnPeerLeftSlot(slot);
     coop::camera_watch_sync::OnPeerLeftSlot(slot);  // the leaver watches nothing
     coop::evil_ending_sync::OnPeerLeftSlot(slot);  // the Evil's ending waits for it no more
 }
@@ -229,11 +227,10 @@ void Tick(coop::net::Session& session) {
     coop::creature_event_relay::Tick();  // CLIENT: the killer wisp mirrors' per-viewer event, the loop their parked tick stops
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wall_preview"}; coop::wall_preview_sync::Tick(); }  // a wall builder's preview; a custom picture's name
     // The fork-only lanes' ticks.
-    coop::arir_feed::Tick();
     coop::birch_sync::Tick();
     coop::bucket_pour::Tick();
     coop::chair_seat::Tick();
-    coop::erie_sync::Tick();
+    coop::erie_carry_sync::Tick();
     coop::firetank_sync::Tick();
     coop::wisp_zap_sync::Tick();
     coop::madness_sync::Tick();

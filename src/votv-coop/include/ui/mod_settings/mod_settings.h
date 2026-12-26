@@ -1,7 +1,8 @@
 // ui/mod_settings/mod_settings.h -- the mod's own settings inside the game's own Settings screen.
 //
-// Ten "Multiplayer: ..." sections, each a header cloned from the game's Misc section over the game's own settings slots
-// (uicomp_settingsSlot_C), are added to the ui_settings_C that is shown: the main menu's, and the pause menu's own in a world. The
+// Ten sections, each a header cloned from the game's Misc section over the game's own settings slots
+// (uicomp_settingsSlot_C), are added to the ui_settings_C that is shown: the main menu's, and the pause menu's own in a world.
+// They stand on a page of their own, a list beside the game's that a button in the screen's button row swaps in. The
 // rows are listed in mod_settings_rows.inc. The game's model is kept: a change is staged, Apply writes it through the row's own
 // writer, Back (or the screen opening again) drops it, Reset sends every row to its default but the player's own choices and the
 // host's rules (mod_settings_state.cpp). A row carries a variableIndex no game switch has, so settingsCopy is never written.
@@ -22,38 +23,44 @@
 #include <string>   // tokens
 #include <vector>
 
+namespace coop::chat_channels { struct Table; }
+
 namespace ui::mod_settings {
 
 // Once per pump frame tail: registers the observers until all are (once a second, at most 300 times), and reads the meter rows
-// every 50 ms while the settings screen is up; two tests otherwise.
+// every 50 ms while the settings screen is up with our page shown; a few tests otherwise.
 void OnFrameTail();
 
-// The menu's Settings button pressed as the player presses it: its bound event, run on `menu` (the main or the pause menu). False
-// when the call was refused. Game thread. (mod_settings_watch.cpp, which holds the stub's name once.)
+// The menu's Settings button pressed as the player presses it: its bound event, run on `menu` (the main or the pause menu), and
+// then our page shown, since whoever calls this opens Settings for one of our rows. False when the call was refused. Game
+// thread. (mod_settings_watch.cpp, which holds the stub's name once.)
 bool PressSettings(void* menu);
 
 // Once per pump frame tail: what the Profile section needs each frame. The settings screen is up from the Settings press to its
 // Back, to a key that left it (the game's Escape, read from the menu's key event) or to the pause menu closing, and the Profile
-// area is open from its own OnExpansionChanged. While the screen is up and the area is open, the engine's skin verdicts are
-// settled, the skin pictures are baked (one a tick) and the open skin list is served. Every frame, in every world, the preview
-// mannequin runs and the thumbnails take a world change; the rest is a few flag reads while no screen is up.
+// area is open from its own OnExpansionChanged. While the screen is up with our page shown and the area open, the skin pictures
+// are baked (one a tick) and the open skin list is served. Every frame, in every world, the preview mannequin runs and the
+// thumbnails take a world change; the rest is a few flag reads while no screen is up.
 void TickProfile();
 
 // The mod's language changed (coop/language): the standing sections and the Binds screen's rows are relabelled on the widgets
 // that stand, so folded areas, the scroll offset, staged values and click bindings stay. Game thread.
 void OnLanguageChanged();
 
-// ---- for the opener (ui/mod_settings/settings_opener) ----
+// ---- our page ----
 
-// A callback with no arguments, on the game thread.
-using Observer = void (*)();
-// Told after the game's Settings button was pressed and the sections stand in the screen it shows (built then, or refilled, at
-// that press): the moment a row can be scrolled to. A press that built nothing tells nobody. A fixed small list: a function is
-// kept once, and a full list refuses the rest, said once.
-void OnSectionsBuilt(Observer fn);
-// Told when the settings screen was left: after its own Back ran (whichever screen's sections stand in it), or when a key given to
-// the menu took the player off it (the game's Escape). The same list shape.
-void OnSettingsLeft(Observer fn);
+// Which list of the settings screen is shown: the game's own, or ours. Every press of the menu's Settings button starts at the
+// game's; the screen's own button swaps them, and staged values, folds and scroll places stay.
+enum class Page : uint8_t { Game, Ours };
+// False when the sections do not stand. Game thread. (mod_settings_page.cpp.)
+bool ShowPage(Page page);
+Page PageShown();
+void* PageButton();            // the button that swaps them, or null
+void* GameScroll();            // the game's own list, or null
+void DevPageStays(bool on);    // the page drill's red: a press of the button changes nothing
+
+// ---- the areas and the rows ----
+
 // The area of the mod's sections that holds `row` is opened, as the player's click on its header does; true when the call was made.
 // The areas are opened once at the build and the player may fold one, so a caller that scrolls to a row opens its area first.
 bool ExpandAreaOf(const coop::config_registry::Row* row);
@@ -79,8 +86,9 @@ bool CheatRowShown(const coop::config_registry::Row* row, bool cheatsOn);
 
 // ---- for the drill ----
 
-// Runs the settings screen's Back as its button does (the bound event), on the screen the sections stand in. False when no screen
-// is built or the call was refused.
+// Runs the settings screen's Apply or Back as its button does (the bound event), on the screen the sections stand in. False when
+// no screen is built or the call was refused.
+bool DevPressApply();
 bool DevPressBack();
 
 enum class WatchState { Pending, Live, Dead };
@@ -91,7 +99,7 @@ WatchState Watches(const char** deadWhich);
 bool        Built();
 const char* BuildFailure();                 // null while none
 void*       Screen();                       // the ui_settings_C the sections were added to, or null
-void*       Scroll();                       // its scroll box, or null
+void*       Scroll();                       // our list's scroll box, or null
 // The widget a player presses for this row, or null; `nth` picks among the entries of one row, as WidgetValue's does.
 void*       Control(const coop::config_registry::Row* row, size_t nth = 0);
 
@@ -100,10 +108,10 @@ void*       Control(const coop::config_registry::Row* row, size_t nth = 0);
 bool WidgetValue(const coop::config_registry::Row* row, std::string& token, size_t nth = 0);
 bool Staged(const coop::config_registry::Row* row, std::string& token, size_t nth = 0);
 
-// How many times each event has run, and the row the last change was of (null before any). `skinWrites` counts the skin row's
-// writer's requests to the local body.
+// How many times each event has run, and the row the last change was of (null before any). `states` counts the state passes,
+// `skinWrites` the skin row's writer's requests to the local body.
 struct Counts {
-    uint32_t start = 0, change = 0, apply = 0, back = 0, reset = 0, fill = 0, skinWrites = 0;
+    uint32_t start = 0, change = 0, apply = 0, back = 0, reset = 0, fill = 0, states = 0, skinWrites = 0;
     const coop::config_registry::Row* lastChanged = nullptr;
 };
 Counts Seen();
@@ -120,6 +128,8 @@ void Restore(const std::vector<SavedValue>& saved);
 
 // Dev red arm: a change is written through at once instead of staged.
 void DevWriteThrough(bool on);
+// Dev red arm: Apply says nothing about a refused value at the page's foot.
+void DevRefusedSilent(bool on);
 // Dev red arm: the skin row's writer takes the pick and asks the local body for nothing.
 void DevSkipSkinWrite(bool on);
 // Dev red arm: the backup skin row never stands.
@@ -212,7 +222,8 @@ void DevBindsCheatRowsStay(bool on);
 
 // The health element of the preview plate as built: 0 none, 1 a number, 2 sticks, 3 a bar; -1 while no preview is built.
 int   NameplatePreviewHealth();
-// The Copy to Custom row's button, or null.
+// The Copy to Custom row and its button, or null.
+void* NameplateCopyRow();
 void* NameplateCopyButton();
 // The preview's box, the last widget of the section, or null.
 void* NameplatePreviewBox();
@@ -221,24 +232,35 @@ void* NameplatePreviewCaption();
 float NameplatePreviewScale();
 // Dev: while on, the preview draws a plate under the style Off too (the nameplates arm's red).
 void  DevNameplateOffDraws(bool on);
-// The widget of `row` takes `token` and its change handler runs, as a player's pick does (false when the row is not in the table).
-bool  DevNameplatePick(const coop::config_registry::Row* row, const std::string& token);
+// The widget of `row` takes `token` and its change handler runs, as a player's pick does (false when the row is not in the table);
+// `nth` picks among the entries of one row, as WidgetValue's does.
+bool  DevNameplatePick(const coop::config_registry::Row* row, const std::string& token, size_t nth = 0);
 // Dev: while on, a closed Custom row stays enabled, so it stages its change (the nameplates arm's red step).
 void  DevNameplateGateOff(bool off);
 // The staged values are dropped and every widget is set from the config again, as the screen opening does.
 void  DevDropStage();
 
-// ---- the acts, the facts and the meters, for the drill ----
+// ---- the acts, the facts, the meters and the rules kept outside the config, for the drill ----
 
-// The control and the slot widget of the act, fact or meter named `ident` (its identifier in the table), or null.
+// The control and the slot widget of the entry named `ident` (its identifier in the table), or null.
 void* NamedControl(const char* ident);
 void* NamedRow(const char* ident);
-// Whether something is staged for it, which none of them ever has.
+// Whether something is staged for it, which only a rule ever has, and the staged token, false when nothing is.
 bool  NamedStaged(const char* ident);
+bool  NamedStagedToken(const char* ident, std::string& token);
+// What a rule's widget holds as its token, and a player's pick of `token` on it; false when unread or absent.
+bool  NamedWidgetValue(const char* ident, std::string& token);
+bool  DevPickNamed(const char* ident, const std::string& token);
+// The chat's own channels are staged, as Your own, for the next Apply.
+void  StageOwnChannels(const coop::chat_channels::Table& table);
+// Dev: while on, Apply takes the chat's choice and writes nothing (the chat arm's red).
+void  DevChatWriteOff(bool off);
 // Dev: while on, an act's press stages a value for it, as a row with a value does (the headers arm's red).
 void  DevActsStage(bool on);
 // Dev: while on, a meter's row stands whatever its own rule says; applied at the next state pass (the headers arm's red).
 void  DevMeterAlways(bool on);
+// Dev: while on, no Messages row closes under the host's rule; applied at the next state pass (the closed arm's red).
+void  DevNoMessageRule(bool on);
 // Dev: while on, the Forget dialog's Forget clears nothing (the headers arm's red).
 void  DevForgetNothing(bool on);
 

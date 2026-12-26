@@ -15,6 +15,7 @@
 #include "coop/dev/clump_drill.h"  // OnConvert: the clump birth drill's judge
 #include "coop/dev/dronesack_drill.h"  // NoteWirePropDestroy (the drone sack drill's record)
 #include "coop/dev/letgo_release_delay.h"  // Release: remote_prop::OnRelease, held first on a client when the knob is set
+#include "coop/dev/pile_take_drill.h"  // NoteWireSpawn (the pile take drill's count of pieces)
 #include "coop/creatures/npc_mirror.h"
 #include "coop/creatures/owner_entity_sync.h"
 #include "coop/creatures/walker_state_client.h"
@@ -42,7 +43,6 @@
 #include "coop/props/remote_prop_spawn.h"
 #include "coop/props/bracket_position_wait.h"  // OnDestroy: a destroy of a waiting spawn
 #include "coop/props/join_membership_sweep.h"  // HasLoadTailQuiesced
-#include "coop/props/trash_pile_sync.h"
 
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
@@ -227,6 +227,7 @@ bool HandleEntityEvent(net::Session& session,
         if (!coop::prop_element_tracker::SessionIsHost())
             coop::element::quiescence_drain::RetirePendingDestroyFor(p);
         remote_prop_spawn::OnSpawn(p, msg.senderPeerSlot, localPlayer);
+        coop::dev::pile_take_drill::NoteWireSpawn(p, msg.senderPeerSlot);   // [dev] a latched read when off
         // Advance the join loading bar; outside a join this is one relaxed atomic load.
         coop::join_progress::NotePropApplied();
         break;
@@ -261,13 +262,9 @@ bool HandleEntityEvent(net::Session& session,
         }
         // localPlayer is passed so OnDestroy can release a held physics-handle grab of the doomed
         // actor before K2_DestroyActor; the handle would otherwise read a dangling component next
-        // frame. The keyed echo guard for the dispenser-pile counter channel: a wire destroy must
-        // not re-broadcast from our own death watch.
-        if (p.key.len > 0) {
-            if (session.role() == net::Role::Client && msg.senderPeerSlot == 0) coop::walker_state_client::OnHostDestroy(p.key);
-            const std::wstring dkey = coop::net::StringFromWireKey(p.key);
-            coop::trash_pile_sync::NotifyWireDestroy(dkey);
-        }
+        // frame.
+        if (p.key.len > 0 && session.role() == net::Role::Client && msg.senderPeerSlot == 0)
+            coop::walker_state_client::OnHostDestroy(p.key);
         coop::dev::dronesack_drill::NoteWirePropDestroy(p.elementId, p.key.data, p.key.len, msg.senderPeerSlot);
         // A spawn waiting for the snapshot bracket's end is dropped by its own eid, or by its key for a key-only destroy.
         coop::props::bracket_position_wait::OnDestroy(p.elementId, p.key);

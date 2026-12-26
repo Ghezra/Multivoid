@@ -67,10 +67,7 @@
 #include "coop/mod_data/legacy_note.h"      // the old-place notices, the empty-folder warning
 #include "coop/net/master_slots.h"         // the master list and the chosen slot
 #include "coop/net/peer_identity.h"        // the durable Ed25519 identity
-#include "coop/player_data/adoption.h"         // RunSelftest: the taking over of an older install's files
-#include "coop/player_data/folder_settle.h"    // CompareWithEngine: the computed folder beside the engine's
-#include "coop/player_data/slot_pass.h"        // StartPass: the players' files move to that folder
-#include "coop/player/player_profile_store.h"  // MoveRow: the stored inventories
+#include "coop/player/player_profile_store.h"  // RunSetSelftest: the stored inventories
 #include "coop/net/announce_facts.h"       // the facts the host tells the master, wired at boot
 #include "coop/net/player_limit.h"         // the host's player-limit row, mirrored for the net thread
 #include "coop/player/local_body.h"         // SetInitialSkin
@@ -100,6 +97,7 @@
 #include "coop/dev/radio_rule_drill.h"  // [dev] the radio rule drill
 #include "coop/language/language_choice.h"  // Start: the language chosen at boot and followed after
 #include "coop/session/host_intent.h"
+#include "coop/session/host_start.h"   // DerivedName, HostFromEnv
 #include "coop/session/server_settings_sync.h"
 #include "coop/session/shutdown.h"
 #include "l10n/l10n.h"
@@ -109,7 +107,6 @@
 #include "ui/chat/chat_bar.h"
 #include "coop/session/session_ended.h"
 #include "ui/mod_settings/mod_settings.h"
-#include "ui/mod_settings/settings_opener.h"
 #include "ui/identity_notice.h"
 #include "ui/multiplayer_menu.h"
 #include "ui/event_binds.h"
@@ -118,7 +115,6 @@
 #include "ui/pause_players/pause_players.h"
 #include "ui/native_surface.h"
 #include "ui/content_offer_dialog.h"
-#include "ui/data_folder_dialog.h"
 #include "ui/bug_report_window.h"
 #include "ui/end_reason_dialog.h"
 #include "ui/game_build_dialog.h"
@@ -228,13 +224,10 @@ DWORD WINAPI TimelineThread(LPVOID param) {
     coop::net::peer_identity::RunBindingSelftest();
     // The store of downloaded files, on a store of its own in a scratch folder.
     coop::content_store::RunSelftest(&coop::net::Sha256);
-    coop::player_data::RunPassSelftest();  // the move of the players' files, on scratch folders
-    coop::data_home::RunSelftest(&coop::net::Sha256);  // the settings, bans and rights taken over, on scratch folders
     coop::player_profile_store::RunSetSelftest();  // a set meeting a save name again, on scratch folders
     // Which data layout these bytes keep and where the mod's data folder is: the line a rig run reads
-    // to know the bytes it is measuring (dl2: what the mod can make again is in the mod folder; the player
-    // key, the players' saved data and the settings, bans and rights are in the player data folder, which
-    // the rig makes the mod folder; beside the exe stay the logs, the reports and what a player authors).
+    // to know the bytes it is measuring (dl2: everything the mod keeps for itself is in the mod folder;
+    // beside the exe stay the logs, the reports and what a player authors).
     UE_LOGI("data: layout dl2, folder %ls", ue_wrap::paths::ModDataDir().empty()
                                               ? L"(none)" : ue_wrap::paths::ModDataDir().c_str());
     // The durable player identity: an Ed25519 keypair whose public key is the network identity and
@@ -437,8 +430,8 @@ DWORD WINAPI TimelineThread(LPVOID param) {
                 ::Sleep(100);
             }
             };  // runAutotestTeleport
-            // A client never teleports to a fixed checkpoint: net_pump places it itself at its
-            // first body of the session (TakeJoinPlacement: the profile's pose, the start point,
+            // A client never teleports to a fixed checkpoint: coop/session/join_placement places its
+            // first body of the session (the profile's pose, the start point,
             // or the host's position under join_at_host).
             if (!saveTransferClient) {
                 runAutotestTeleport();
@@ -447,8 +440,8 @@ DWORD WINAPI TimelineThread(LPVOID param) {
                 // announce, then start from the answer. The start is queued, and RunPlayLoop below
                 // drains it on its first pass.
                 const std::string w = cfg::ResolveString(coop::config_registry::rows::save);
-                coop::session_manager::HostFromEnv(
-                    coop::session_manager::Nickname() + "'s game", w, netCfg);
+                coop::host_start::HostFromEnv(
+                    coop::host_start::DerivedName(), w, netCfg);
             } else {
                 // The env client goes through the same session_manager door as the browser: the
                 // connect raises the join cover and queues the start, and RunPlayLoop (entered with
@@ -624,17 +617,8 @@ void Start() {
     coop::join_window_baseline::Install(&session_runtime::Session());
     // The SaveGames directory the engine names is asked once, on the game thread, and every other thread (the bulk worker that
     // stages a received save, the session-start backup) reads the kept answer; the sweep is posted behind that ask.
-    // The pass over the players' files starts on its own worker behind that answer, and a host start waits for its end.
     ue_wrap::game_thread::Post([] {
-        const coop::player_data::SettleOnExit settled;    // a host start's wait ends however this task does
-        coop::player_data::CompareWithEngine(ue_wrap::save_browser::SaveGamesDir());
-        coop::player_data::PassInput pass;
-        pass.items = {coop::player_profile_store::MoveRow()};
-        pass.savesDir = ue_wrap::save_browser::SaveGamesDir();
-        const std::string dieAfter = cfg::ResolveEnum(coop::config_registry::rows::keepid_die_after);
-        pass.dieAfter = dieAfter == "off" ? 0 : dieAfter.front();
-        pass.onOpenOnly = cfg::ResolveFlag(coop::config_registry::rows::keepid_slot_on_open);
-        coop::player_data::StartPass(std::move(pass));
+        coop::legacy_note::NoteSavesFolder(ue_wrap::save_browser::SaveGamesDir());
         coop::save_transfer::CleanupStaleSlotsAtBoot();
     });
     // The roster reads this session.
@@ -729,11 +713,7 @@ void Start() {
     ui::bug_report_window::Install();   // follows the report's status from before the first one
     ui::game_build_dialog::Init();
     ui::settings_check_dialog::Init();   // after the game build popup, which the kit then shows first
-    ui::data_folder_dialog::Init();      // after the settings check, which the kit then shows first
     ui::content_offer_dialog::Init();
-    // The door the browser and the code window press Open Settings through: the opener listens for the settings sections and their
-    // Back, and fills it.
-    ui::mod_settings::settings_opener::Install();
 
     // The Players page of the pause menu: its two pause-menu watches, its session-end surface and its observers. Once, before
     // any session can exist.

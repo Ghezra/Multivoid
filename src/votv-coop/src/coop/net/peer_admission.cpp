@@ -9,6 +9,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/dev/access_red.h"      // [dev] the access drill's reds on the host's judgement
 #include "coop/net/connect_history.h"
 #include "coop/net/lobby_password.h"
 #include "coop/net/net_clock.h"
@@ -21,6 +22,7 @@
 #include <steam/isteamnetworkingsockets.h>
 #pragma warning(pop)
 
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -88,12 +90,26 @@ HostPasswordCache g_hostPw;
 // checking: failing closed is right only when failing open would admit, and here it could
 // only deny. The collateral: peers behind one carrier NAT share an address row, and ten wrong
 // guesses between them lock it for ten minutes, far above what typing costs and far below a
-// search of the 30-bit generated password.
+// search of a password that is no word.
 constexpr int      kMaxGuesses    = 10;
 constexpr uint64_t kGuessWindowMs = 600'000;
 connect_history::History g_guesses{connect_history::Policy{kMaxGuesses, kGuessWindowMs,
                                                            kGuessWindowMs},
                                    "password guesses"};
+// The generation of the live password the guess history was last cleared for: failures against an earlier password
+// say nothing about this one. Only the host moves the generation.
+uint32_t g_guessGeneration = 0;
+// [dev] that history's live sources, as the net thread last left it, for the access drill's thread.
+std::atomic<int> g_guessRows{0};
+// [dev] the access drill's hold on this side's proof: its thread sets the first and reads the second.
+std::atomic<bool> g_holdProof{false};
+std::atomic<bool> g_proofHeld{false};
+
+// The password a joiner is judged by: the running host's, as it stands now.
+LobbyAccess::Value JudgedAccess(LobbyAccess::Value now, const std::string& atStart) {
+    if (coop::dev::access_red::ValueStruck()) now.password = atStart;  // [dev] the start's
+    return now;
+}
 
 // The source a proved peer is counted by: its address where the transport knows one, else the
 // key it has just proved.
@@ -114,6 +130,8 @@ struct HostRow {
     // The flags we sent, inside both signatures, so the client's proof is verified against the blob
     // we challenged with, never against anything that comes back.
     uint8_t  flags = 0;
+    // The generation of the live password this peer was challenged under; one proof ends the row.
+    uint32_t accessGeneration = 0;
     PubKey   remotePub{};
     // Whether the accept edge counted this arrival against the connection cap; false where
     // it could not (no address known there), and then the proof counts it.
@@ -138,6 +156,9 @@ struct ClientRow {
     // global mutex, and read where it is used it would put file I/O on the net thread between
     // verifying the host and sending our proof, on every join.
     std::string drill;
+    // [dev] a finished proof the access drill's hold keeps from being sent.
+    bool             held = false;
+    AuthProofPayload heldProof{};
 };
 ClientRow g_client;
 
@@ -149,6 +170,18 @@ std::string g_provedKey;
 void PublishProvedKey(const std::string& key) {
     std::lock_guard<std::mutex> lk(g_provedKeyMu);
     g_provedKey = key;
+}
+
+// What this side holds once the transport has taken its finished proof.
+void NoteProofSent() {
+    // A corrupted proof must not set `proved`: were the host to seat us anyway, the client's
+    // own AssignPeerSlot gate must be the second refusal.
+    if (g_client.drill == "corrupt") return;
+    g_client.proved = true;
+    PublishProvedKey(peer_identity::FingerprintOf(g_client.hostPub));
+    UE_LOGI("peer_admission: host identity VERIFIED (guid %s) -- proof sent, awaiting "
+            "the seat",
+            peer_identity::GuidForPublicKey(g_client.hostPub).c_str());
 }
 
 }  // namespace
@@ -206,7 +239,8 @@ HostResult HostOnPendingReliable(Session& session, int pendIdx, uint32_t hConn,
         AuthChallengePayload out{};
         // The joiner is told what is required: a direct or LAN connect has no browser row, and a
         // guess would either withhold a required proof or emit one to a host that never asked.
-        if (!session.LobbyPassword().empty()) out.flags |= kAuthFlagPasswordRequired;
+        const LobbyAccess::Value access = JudgedAccess(session.Access().Current(), session.LobbyPassword());
+        if (!access.password.empty()) out.flags |= kAuthFlagPasswordRequired;
         if (!peer_identity::RandomBytes(out.nonce, sizeof(out.nonce))) {
             // No randomness means no freshness, and a predictable nonce is worse than no exchange,
             // since it looks like one.
@@ -217,6 +251,7 @@ HostResult HostOnPendingReliable(Session& session, int pendIdx, uint32_t hConn,
         }
         std::memcpy(row.nonce, out.nonce, sizeof(row.nonce));
         row.flags = out.flags;
+        row.accessGeneration = access.generation;
 
         // The host proves itself first, over the client's nonce.
         Blob blob;
@@ -320,13 +355,32 @@ HostResult HostOnPendingReliable(Session& session, int pendIdx, uint32_t hConn,
 
         // The lobby password, after the identity and never before: the tag is bound to the peer's
         // public key, and checked against an unproved key it would be checked against a claim.
-        const std::string& want = session.LobbyPassword();
-        if (!want.empty()) {
+        // Read once: the host may change it while this peer is between its challenge and its proof.
+        const LobbyAccess::Value access = JudgedAccess(session.Access().Current(), session.LobbyPassword());
+        if (access.generation != g_guessGeneration) {
+            g_guesses.Clear();
+            g_guessGeneration = access.generation;
+            g_guessRows.store(0, std::memory_order_release);
+        }
+        internal::AccessCheck check =
+            internal::JudgeAccess(!access.password.empty(), access.generation, row.accessGeneration);
+        if (check == internal::AccessCheck::AskAgain && coop::dev::access_red::StaleStruck())
+            check = internal::AccessCheck::CheckTag;  // [dev] the old challenge's tag is judged
+        if (check != internal::AccessCheck::Open) {
+            const std::string& want = access.password;
             if (!proof.hasPw) {
                 // A distinct reason, shown to a person: "wrong password" for a client that sent
                 // none would send them looking for a typo in a box they never filled in.
                 r.code = EndReason::PasswordRequired;
                 r.reason = "this server needs a password";
+                return r;
+            }
+            if (check == internal::AccessCheck::AskAgain) {
+                // The tag answers the password of the challenge: judging it would let an old one in, or call a friend
+                // caught by the change a guesser.
+                UE_LOGI("peer_admission: the password changed since this peer was challenged -- asking again");
+                r.code = EndReason::PasswordRequired;
+                r.reason = "the password changed during the join";
                 return r;
             }
             // The bound, asked before the HMAC so a flood costs the comparison and not the
@@ -370,6 +424,7 @@ HostResult HostOnPendingReliable(Session& session, int pendIdx, uint32_t hConn,
             if (!lobby_password::TagsEqual(expect, got)) {
                 // Only a failure is recorded, and only for a source that has a row.
                 if (guess.count >= 0) g_guesses.Record(source, nowMs);
+                g_guessRows.store(g_guesses.LiveRows(nowMs), std::memory_order_release);
                 UE_LOGW("peer_admission: WRONG PASSWORD from a peer that proved its "
                         "identity (attempt %d of %d from this %s%s)",
                         guess.count >= 0 ? guess.count + 1 : 0, kMaxGuesses,
@@ -400,6 +455,7 @@ HostResult HostOnPendingReliable(Session& session, int pendIdx, uint32_t hConn,
 
 void ClientReset() {
     g_client = ClientRow{};
+    g_proofHeld.store(false, std::memory_order_release);
     PublishProvedKey({});
 }
 
@@ -412,6 +468,7 @@ std::string ProvedHostKey() {
 
 bool ClientOnConnected(Session& session, uint32_t hConn) {
     g_client = ClientRow{};
+    g_proofHeld.store(false, std::memory_order_release);
     PublishProvedKey({});
     if (peer_identity::LocalIdentityString().empty()) {
         UE_LOGE("peer_admission: no local identity -- cannot open the exchange");
@@ -592,23 +649,42 @@ bool ClientOnReliable(Session& session, uint32_t hConn, ReliableKind kind,
                 "host must REFUSE us and we must never receive the save.");
     }
 
+    if (g_holdProof.load(std::memory_order_acquire)) {
+        g_client.heldProof = out;
+        g_client.held = true;
+        g_proofHeld.store(true, std::memory_order_release);
+        UE_LOGW("peer_admission: [dev] the finished proof is held back");
+        return true;
+    }
     if (!session.SendRawReliableToConn(hConn, ReliableKind::AuthProof,
                                        &out, sizeof(out))) {
         *outCode = EndReason::CouldNotSendProof;
         *outClose = "could not send the identity proof";
         return true;
     }
-    if (drill == "corrupt") {
-        // A corrupted proof must not set `proved`: were the host to seat us anyway, the client's
-        // own AssignPeerSlot gate must be the second refusal.
-        return true;
-    }
-    g_client.proved = true;
-    PublishProvedKey(peer_identity::FingerprintOf(g_client.hostPub));
-    UE_LOGI("peer_admission: host identity VERIFIED (guid %s) -- proof sent, awaiting "
-            "the seat",
-            peer_identity::GuidForPublicKey(g_client.hostPub).c_str());
+    NoteProofSent();
     return true;
 }
+
+void DrillHoldProof(bool on) { g_holdProof.store(on, std::memory_order_release); }
+
+bool DrillProofHeld() { return g_proofHeld.load(std::memory_order_acquire); }
+
+bool ClientTakeHeldProof(uint32_t& hConn, AuthProofPayload& proof) {
+    if (!g_client.held || g_holdProof.load(std::memory_order_acquire)) return false;
+    g_client.held = false;
+    g_proofHeld.store(false, std::memory_order_release);
+    hConn = g_client.hConn;
+    proof = g_client.heldProof;
+    return true;
+}
+
+void ClientHeldProofSent(bool sent) {
+    // No close on a failed send: the host ends an unproved socket on its own deadline.
+    if (sent) NoteProofSent();
+    else UE_LOGE("peer_admission: [dev] the held proof could not be sent");
+}
+
+int DrillGuessRows() { return g_guessRows.load(std::memory_order_acquire); }
 
 }  // namespace coop::net::peer_admission

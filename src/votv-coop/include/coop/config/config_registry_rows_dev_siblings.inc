@@ -201,8 +201,8 @@
 #include "coop/config/config_registry_rows_dev_native_dialog.inc"
 // The settings check drill and its red arm: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_settings_check.inc"
-// The settings-opener drill's rows: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_settings_opener.inc"
+// The turn-on drill's rows: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_turn_on.inc"
 // The host's join code state and its drill: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_host_code.inc"
 // The Mushroom Duende drill's row: its own file, one concept.
@@ -247,8 +247,8 @@
 #include "coop/config/config_registry_rows_dev_visit.inc"
 // The carried drill and the life of its client: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_carried.inc"
-// The player data folder and the key's drill arms: their own file, one concept.
-#include "coop/config/config_registry_rows_dev_player_data.inc"
+// The key's drill arm: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_identity.inc"
 // The helper drill's rows: its own file, one concept, included as _dev_pile.inc is above.
 #include "coop/config/config_registry_rows_dev_helper.inc"
 // The bunkhouse door drill and its red arm: their own file, one concept.
@@ -269,3 +269,11 @@
 #include "coop/config/config_registry_rows_dev_rows.inc"
 // The /save command's row: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_spots.inc"
+// The away mark's drill: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_away.inc"
+// The drill of a password changed while the game runs, and its reds: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_access.inc"
+// The skin list drill: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_skin_list_drill.inc"
+// The living Erie's drill and red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_erie.inc"

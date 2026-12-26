@@ -4,7 +4,7 @@
 // See coop/creatures/kerfur_convert.h.
 
 #include "coop/creatures/kerfur_convert.h"
-#include "coop/player/skin_outfit.h"
+#include "coop/player/gamer_glow.h"
 
 #include "coop/creatures/kerfur_color_sync.h"      // a new form's colour
 #include "coop/creatures/kerfur_convert_client.h"  // the wire apply
@@ -404,7 +404,7 @@ void PaintGamerCopies() {
                 g_gamerCopies.push_back(GamerCopy{npc, R::InternalIndexOf(npc), mesh});
     }
     if (g_gamerCopies.empty()) return;
-    const auto color = coop::skin_outfit::GamerColor(now);
+    const auto color = coop::gamer_glow::ColorAt(now);
     const ue_wrap::FVector rgb{color.R, color.G, color.B};
     static const R::FName kColor = ue_wrap::fname_utils::StringToFName(L"color");
     for (const GamerCopy& copy : g_gamerCopies) {

@@ -25,6 +25,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/core/reflection_dispatch.cpp
     src/ue_wrap/core/reflection_props.cpp
     src/ue_wrap/core/asset_load.cpp
+    src/ue_wrap/core/asset_registry.cpp
     src/ue_wrap/core/object_path.cpp
     src/ue_wrap/core/class_resolve.cpp
     src/ue_wrap/core/world_provider.cpp
@@ -80,6 +81,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/engine_audio_stream.cpp
     src/ue_wrap/engine/engine_bones.cpp
     src/ue_wrap/engine/engine_component.cpp
+    src/ue_wrap/engine/engine_pose_follower.cpp
     src/ue_wrap/engine/component_template.cpp
     src/ue_wrap/engine/emitter_attach.cpp
     src/ue_wrap/devices/fun_gun.cpp
@@ -221,7 +223,6 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/engine/widget_pixels.cpp
     src/ue_wrap/engine/widget_state.cpp
     src/ue_wrap/engine/widget_focus.cpp
-    src/ue_wrap/engine/os_cursor.cpp
     src/ue_wrap/engine/text_box_style.cpp
     src/ue_wrap/engine/object_spawn.cpp
     src/ue_wrap/engine/font_letters.cpp
@@ -251,6 +252,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/zombie.cpp
     src/ue_wrap/actors/creature_body.cpp
     src/ue_wrap/actors/krampus.cpp
+    src/ue_wrap/actors/arir_follower.cpp
     src/ue_wrap/actors/funguy.cpp
     src/ue_wrap/actors/gore_slither.cpp
     src/ue_wrap/actors/antibreather.cpp
@@ -280,6 +282,8 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/world/weapon_catalog.cpp
     src/ue_wrap/world/physsound_table.cpp
     src/ue_wrap/actors/prop.cpp
+    src/ue_wrap/actors/player_grab.cpp
+    src/ue_wrap/actors/trash_pile.cpp
     src/ue_wrap/actors/ambient_creature.cpp
     src/ue_wrap/actors/prop_keys.cpp
     src/ue_wrap/actors/prop_flags.cpp
@@ -306,4 +310,8 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/chat/emoji_brush.cpp
     src/ue_wrap/actors/main_gamemode_pictures.cpp
     src/ue_wrap/actors/picture_pieces.cpp
+    src/ue_wrap/cooked/package_bytes.cpp
+    src/ue_wrap/cooked/skeletal_mesh_export.cpp
+    src/ue_wrap/cooked/skeletal_mesh_package.cpp
+    src/ue_wrap/cooked/pak_file.cpp
 )

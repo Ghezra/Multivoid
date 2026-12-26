@@ -56,13 +56,6 @@ std::string ReadPlayerSkin() {
     IniScan st = IniScan::Ok;
     IniFault fault = IniFault::None;
     std::string skin = internal::ReadLiveIniWithScan("player_skin", st, fault);
-    if (st == IniScan::Ok && skin == "kerfur_maid") {
-        skin = coop::skins::Appearance("kerfur_omega_nc", coop::skins::Outfit::Maid);
-        if (!WriteIniValue(config_registry::rows::player_skin, skin.c_str())) {
-            g_identityNotDurable.store(true, std::memory_order_relaxed);
-            UE_LOGW("config: could not persist the migrated Kerfur outfit");
-        }
-    }
     if (!coop::skins::IsValidAppearance(skin)) {
         skin = coop::skins::PickRandomStarterSkin();
         const std::string shownSkin =

@@ -140,8 +140,8 @@ void* Resolve(uint32_t eid, const coop::net::WireKey& key) {
     return coop::prop_key_index::Find(coop::remote_prop::KeyToWString(key));
 }
 
-// A locked copy's lock stands where the row last wrote it: made anew after a write and only then, so what took the
-// lock off between writes (another lane's write to the copy) keeps it off until the row writes again.
+// A locked copy's lock stands where the row last wrote it: made anew when the written pose changes and only then, so what
+// took the lock off between (another lane's write to the copy) keeps it off until the row writes a new pose.
 void LockAfterWrite(Drive& dr, void* actor) {
     const ue_wrap::FVector& l = dr.d.renderedLoc;
     const ue_wrap::FRotator& r = dr.d.renderedRot;
@@ -591,7 +591,8 @@ void TickApplyAndDrive(coop::net::Session& s) {
         }
         if (dr.locked) coop::copy_lock::MeasureSlip(actor);   // ahead of the write: what the physics did since the lock
         const uint64_t projectFrom = coop::phys_cost::NowUs();
-        AD::AdvanceLerp(dr.d, nowMs);
+        // A joint brings its copy back by itself, and a write each tick would fight what presses on it.
+        AD::AdvanceLerp(dr.d, nowMs, dr.locked ? AD::Astray::Leave : AD::Astray::PutBack);
         projectUs += coop::phys_cost::NowUs() - projectFrom;
         ++projected;
         LockAfterWrite(dr, actor);
@@ -609,13 +610,13 @@ void StepDrives() {
     UE_ASSERT_GAME_THREAD("prop_drive_stream::StepDrives");
     const uint64_t nowMs = AD::NowMs();
     for (auto& [eid, dr] : g_drives) {
-        if (!AD::LerpInFlight(dr.d)) continue;   // at rest: nothing to write, so nothing is asked of the engine
+        if (!AD::LerpInFlight(dr.d)) continue;   // at rest: nothing is asked here; putting a copy back is the tick's
         void* actor = dr.d.LiveActor();
         // Whatever the tick has to judge (a dead actor, a hand that took it, simulation switched back on) is left to it.
         if (!actor || coop::prop_drive_host::InAHand(actor)) continue;
         if (!dr.locked && dr.d.mesh && ue_wrap::engine::IsComponentSimulatingPhysics(dr.d.mesh)) continue;
         if (dr.locked) coop::copy_lock::MeasureSlip(actor);
-        AD::AdvanceLerp(dr.d, nowMs);
+        AD::AdvanceLerp(dr.d, nowMs, AD::Astray::Leave);   // a pose is ahead: the write comes anyway
         LockAfterWrite(dr, actor);
     }
 }
@@ -785,6 +786,14 @@ void OnRemoteHandEnded(uint8_t slot, void* actor, uint16_t holdGen, bool release
 void PendingYieldCounts(uint32_t& pending, uint32_t& unyielded) {
     pending = g_pendingN;
     unyielded = g_unyieldedN;
+}
+
+void UnparkForGrab(void* actor) {
+    for (auto& [eid, dr] : g_drives)
+        if (dr.d.LiveActor() == actor) {
+            if (!dr.locked) GiveBackPhysics(dr, actor);   // a locked copy simulates: its lock goes once the hand has it
+            return;
+        }
 }
 
 bool YieldToLocalGrab(void* actor) {

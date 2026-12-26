@@ -4,6 +4,7 @@
 set(VOTVCOOP_UI_SOURCES
     src/ui/mod_keys.cpp
     src/ui/moderation_window.cpp
+    src/ui/host_access_window.cpp
     src/ui/screenshot_key.cpp
     src/ui/camera_key.cpp
     src/ui/bug_report_window.cpp
@@ -37,9 +38,12 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/mod_settings/mod_settings_binds_keys.cpp
     src/ui/mod_settings/mod_settings_binds_rows.cpp
     src/ui/mod_settings/mod_settings_calls.cpp
+    src/ui/mod_settings/mod_settings_chat.cpp
     src/ui/mod_settings/mod_settings_cheats.cpp
     src/ui/mod_settings/mod_settings_combo_width.cpp
     src/ui/mod_settings/mod_settings_objects.cpp
+    src/ui/mod_settings/mod_settings_description.cpp
+    src/ui/mod_settings/mod_settings_page.cpp
     src/ui/mod_settings/mod_settings_profile.cpp
     src/ui/mod_settings/mod_settings_nameplates.cpp
     src/ui/mod_settings/mod_settings_rows.cpp
@@ -47,13 +51,13 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/mod_settings/mod_settings_help.cpp
     src/ui/mod_settings/mod_settings_content.cpp
     src/ui/mod_settings/mod_settings_mic_level.cpp
+    src/ui/mod_settings/mod_settings_row_rules.cpp
     src/ui/mod_settings/mod_settings_section.cpp
     src/ui/mod_settings/mod_settings_stage.cpp
     src/ui/mod_settings/mod_settings_staged.cpp
     src/ui/mod_settings/mod_settings_state.cpp
     src/ui/mod_settings/mod_settings_watch.cpp
-    src/ui/mod_settings/settings_opener.cpp
-    src/ui/settings_door.cpp
+    src/ui/services_turn_on.cpp
     src/ui/native_text_field.cpp
     src/ui/host_session_settings.cpp
     src/ui/host_session_settings_build.cpp
@@ -79,8 +83,6 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/open_in_windows.cpp
     src/ui/content_offer_dialog.cpp
     src/ui/settings_check_dialog.cpp
-    src/ui/data_folder_dialog.cpp
-    src/ui/rights_seal_dialog.cpp
     src/ui/end_reason_dialog.cpp
     src/ui/join_cover.cpp
     src/ui/nameplate_widget.cpp
@@ -89,8 +91,13 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/chat/chat_lines.cpp
     src/ui/chat/chat_rows.cpp
     src/ui/chat/chat_bar.cpp
+    src/ui/chat/chat_bar_label.cpp
+    src/ui/chat/chat_tab_strip.cpp
     src/ui/chat/chat_suggest.cpp
     src/ui/chat/chat_emoji_grid.cpp
+    src/ui/chat/chat_editor.cpp
+    src/ui/chat/chat_editor_rows.cpp
+    src/ui/chat/chat_editor_preview.cpp
     src/ui/game_icons.cpp
     src/ui/nameplate_compose.cpp
     src/ui/nameplate_heart.cpp

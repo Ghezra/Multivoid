@@ -4,18 +4,20 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/dev/hs_drill.h"           // the busy-port arm's two seams
+#include "coop/dev/hs_drill.h"           // the busy-port and relay arms' seams
 #include "coop/dev/world_kind_probe.h"   // its census of the world's actors at the host start
 #include "coop/net/end_reason.h"
 #include "coop/net/ice_policy.h"
 #include "coop/net/master_slots.h"
 #include "coop/net/udp_port_holder.h"
-#include "coop/player_data/slot_pass.h"  // NameHostedSlot
 #include "coop/save/save_transfer.h"
+#include "coop/save/slot_lock.h"         // NameHostedSlot
 #include "coop/session/host_code.h"
+#include "coop/session/session_manager.h"   // Nickname
 #include "coop/session/shutdown.h"
 #include "coop/text/utf8_codec.h"
 #include "l10n/l10n.h"
+#include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/engine/world_identity.h"
@@ -36,10 +38,19 @@ namespace WI = ue_wrap::world_identity;
 
 namespace {
 
-std::string CouldNotStartBecause(const char* what) {
-    char text[512];
-    l10n::Fmt(text, sizeof(text), l10n::T("Could not start multiplayer: %s"), what);
+// DerivedName's decision, from its two inputs.
+std::string DerivedNameFor(const std::string& nick, bool showName) {
+    if (nick.empty() || !showName) return l10n::T("Multivoid game");
+    char text[256];
+    l10n::Fmt(text, sizeof(text), l10n::T("%s's game"), nick.c_str());
     return text;
+}
+
+// What a throw is told as, once the world has loaded. Its own words are the log's; the player reads that the mod failed and where
+// to report it.
+std::string CouldNotStartOnError() {
+    return host_notice::WithHostAgain(l10n::T("Could not start multiplayer because of an error in the mod. Please report it: "
+                                              "Settings > Multiplayer: Help > Report a bug."));
 }
 
 // A UDP port another process holds. The listen would not say so (coop/net/udp_port_holder.h), so it is asked here, before
@@ -63,14 +74,25 @@ net::Refusal StartRefusal(const net::Config& cfg) {
     return {};
 }
 
-// The port refusal's detail names another program (PortRefusal has logged the holder without the name), so it is not printed
-// here.
-void LogRefusal(const net::Refusal& r) {
-    UE_LOGW("host_start: refused -- [%s] %s", net::Describe(r.code).id,
-            r.code == net::EndReason::UdpPortInUse ? "another process holds the UDP port" : ue_wrap::log::Text(r.detail).c_str());
-}
+void LogRefusal(const net::Refusal& r) { UE_LOGW("host_start: refused -- %s", host_notice::RefusalForLog(r).c_str()); }
 
 }  // namespace
+
+std::string DerivedName() {
+    return DerivedNameFor(coop::session_manager::Nickname(),
+                          coop::config::ResolveFlag(::coop::config_registry::rows::net_show_my_name));
+}
+
+bool RunDerivedNameSelftest() {
+    // The named form is the player's language's: it holds the nickname and is not the generic name.
+    const std::string generic = l10n::T("Multivoid game");
+    const std::string named = DerivedNameFor("Ann", true);
+    const bool pass = named.find("Ann") != std::string::npos && named != generic && DerivedNameFor("Ann", false) == generic &&
+                      DerivedNameFor("", true) == generic;
+    if (pass) UE_LOGI("host_start name selftest: 3/3 PASS");
+    else UE_LOGE("host_start name selftest FAIL: a derived game name is wrong");
+    return pass;
+}
 
 void SayOpenPort(uint16_t port) {
     char text[256];
@@ -124,25 +146,17 @@ void AnnounceHiddenInBackground() {
 }
 
 // The start once the one-action latch is the caller's: released on every path, here or by the worker that takes it over.
-bool StartLatched(const std::wstring& slot, const std::string& name, bool listed, bool locked, const std::string& password,
+bool StartLatched(const std::wstring& slot, const std::string& name, bool listed, const std::string& password,
                   bool direct) {
     using hs::g_actionBusy;
     coop::dev::world_kind_probe::CensusIfOn("at the host session start");
     coop::save_transfer::SetHostSlot(slot);
-    coop::player_data::NameHostedSlot(slot);  // the save this start holds (harness/host_slot_gate)
+    coop::slot_lock::NameHostedSlot(slot);    // the save this start holds (harness/host_slot_gate)
     const uint32_t generation = WI::Generation();
     const std::string world = coop::text::ToUtf8(slot);
     const std::string masterUrl = slots::Selected().url;
     const uint16_t port = PlayerListenPort();
-    // The secret this session will require: empty unless `locked`. A lock with no secret is not announced: the padlock in the
-    // browser is a promise, so with nothing to check the session is honestly open and the player is told.
-    const std::string lobbyPw = locked ? password : std::string();
-    if (locked && lobbyPw.empty()) {
-        UE_LOGW("host_start: asked to host LOCKED with an EMPTY password -- hosting OPEN instead. A padlock nothing enforces is "
-                "worse than no padlock: it tells the host they are protected.");
-        host_notice::Say(l10n::T("No password is set, so this game is open to anyone."));
-        locked = false;
-    }
+    const bool locked = !password.empty();
 
     // An Open port host on a held port announces nothing and begins no session.
     if (direct) {
@@ -165,7 +179,7 @@ bool StartLatched(const std::wstring& slot, const std::string& name, bool listed
         cfg.role = net::Role::Host;
         cfg.topology = net::Topology::LanDirect;
         cfg.port = port;
-        cfg.lobbyPassword = lobbyPw;
+        cfg.lobbyPassword = password;
         if (const net::Refusal r = StartRefusal(cfg); r.code != net::EndReason::None) {
             LogRefusal(r);
             host_notice::SayCouldNotStart(r);
@@ -188,13 +202,14 @@ bool StartLatched(const std::wstring& slot, const std::string& name, bool listed
     const uint64_t announcerGen = hs::Announcer().Generation();
     host_code::BeginSession(masterUrl, direct ? port : uint16_t{0});
     host_notice::Say(l10n::T("Starting multiplayer..."));
-    std::thread([masterUrl, name, world, locked, listed, direct, lobbyPw, port, generation, announcerGen] {
+    std::thread([masterUrl, name, world, locked, listed, direct, password, port, generation, announcerGen] {
         // An exception escaping a detached thread is std::terminate; the store(false) is outside the try so the latch clears on
         // every path.
         bool announced = false;
-        const auto failed = [&announced](const char* what) {
+        const auto failed = [&announced, generation](const char* what) {
             UE_LOGW("host_start: worker exception -- host NOT started: %s", ue_wrap::log::Text(what).c_str());
-            host_notice::Say(CouldNotStartBecause(what), hs::HostStatusKind::Failed);
+            if (hs::HostWorldGone(generation)) host_notice::SayCancelled();
+            else host_notice::Say(CouldNotStartOnError(), hs::HostStatusKind::Failed);
             if (announced) hs::EndHostedLobby();
         };
         try {
@@ -211,12 +226,20 @@ bool StartLatched(const std::wstring& slot, const std::string& name, bool listed
             }
 
             net::Config cfg = HostSessionConfig(info, direct, port, slots::OriginOf(masterUrl));
-            cfg.lobbyPassword = lobbyPw;
+            cfg.lobbyPassword = password;
             // Refused before anything is said of the listing or the address: an Automatic host falling back to a held port
-            // says that, not "hosting by address".
-            if (const net::Refusal r = StartRefusal(cfg); r.code != net::EndReason::None) {
+            // says that, not "hosting by address"; and one whose player chose the relay does not fall back at all, since an open
+            // port, and the announce kept for it, would give out the address.
+            net::Refusal r;
+            if (!direct && !info.ok && !coop::dev::hs_drill::RelayCheckOff())
+                r = net::OpenFallbackRefusal(net::ResolveIcePolicy(), info.servicesOff,
+                                             info.refusedStatus != 0 ? host_notice::RefusalWord(info) : std::string());
+            if (r.code == net::EndReason::None) r = StartRefusal(cfg);
+            if (r.code != net::EndReason::None) {
                 LogRefusal(r);
-                host_notice::SayCouldNotStart(r);
+                // A player who left the world while the list was asked is not told how to leave it.
+                if (hs::HostWorldGone(generation)) host_notice::SayCancelled();
+                else host_notice::SayCouldNotStart(r);
                 host_code::AnnounceStepFinished(/*skipped=*/false);
                 // The lobby it announced goes with the refused start, and the listing mirrors return to the no-lobby values
                 // even when nothing was announced (EndHostedLobby is a no-op for the announcer then).
@@ -225,7 +248,7 @@ bool StartLatched(const std::wstring& slot, const std::string& name, bool listed
                 return;
             }
             if (info.ok && !listed) {
-                // The lobby is CREATED hidden: the master holds it, the browser never lists it, and its id is never joined.
+                // The lobby is CREATED hidden: the master holds it, the browser never lists it, and friends join it by its code.
                 hs::g_listedState.store(false, std::memory_order_relaxed);
                 UE_LOGI("host_start: announced HIDDEN -- lobby=%s world='%s'", lobby::LogId(info.lobbyId, false).c_str(),
                         ue_wrap::log::Text(world).c_str());
@@ -251,7 +274,7 @@ bool StartLatched(const std::wstring& slot, const std::string& name, bool listed
                         host_notice::Say(l10n::T(net::Describe(net::EndReason::OnlineServicesOff).text), hs::HostStatusKind::Unlisted);
                     else if (info.refusedStatus != 0)
                         host_notice::SayRefused(info);
-                    else if (listed)
+                    else
                         host_notice::Say(l10n::T("Server list unreachable: hosting by address."), hs::HostStatusKind::Unlisted);
                 }
             } else {
@@ -279,7 +302,7 @@ bool StartLatched(const std::wstring& slot, const std::string& name, bool listed
 }  // namespace
 
 
-bool StartHostingWorld(const std::wstring& slot, const std::string& name, bool listed, bool locked, const std::string& password,
+bool StartHostingWorld(const std::wstring& slot, const std::string& name, bool listed, const std::string& password,
                        bool direct) {
     UE_ASSERT_GAME_THREAD("host_start::StartHostingWorld");
     if (const net::Refusal r = hs::SubstrateRefusal(); r.code != net::EndReason::None) {
@@ -290,7 +313,7 @@ bool StartHostingWorld(const std::wstring& slot, const std::string& name, bool l
     }
     if (hs::g_actionBusy.exchange(true)) {
         UE_LOGW("host_start: action busy -- the host start is ignored");
-        host_notice::Say(l10n::T("Could not start multiplayer: another host action is still running."),
+        host_notice::Say(host_notice::WithHostAgain(l10n::T("Could not start multiplayer: another host action is still running.")),
                          hs::HostStatusKind::Failed);
         return false;
     }
@@ -299,16 +322,27 @@ bool StartHostingWorld(const std::wstring& slot, const std::string& name, bool l
     const auto failed = [](const char* what) {
         hs::g_actionBusy.store(false);
         UE_LOGW("host_start: the start threw -- host NOT started: %s", ue_wrap::log::Text(what).c_str());
-        host_notice::Say(CouldNotStartBecause(what), hs::HostStatusKind::Failed);
+        host_notice::Say(CouldNotStartOnError(), hs::HostStatusKind::Failed);
         return false;
     };
     try {
-        return StartLatched(slot, name, listed, locked, password, direct);
+        return StartLatched(slot, name, listed, password, direct);
     } catch (const std::exception& e) {
         return failed(e.what());
     } catch (...) {
         return failed("an unknown error");
     }
+}
+
+void HostFromEnv(const std::string& name, const std::string& world, const net::Config& env) {
+    // On the game thread: the start names the host slot and reads the world's generation there. The env host's lobby is
+    // created HIDDEN unless the dev row env_host_listed says otherwise (a script or test lobby never shows in the browser,
+    // not even for a beat; joiners connect by address or, with the row, through the browser).
+    const bool listed = coop::config::ResolveFlag(coop::config_registry::rows::env_host_listed);
+    ue_wrap::game_thread::Post([name, world, env, listed] {
+        StartHostingWorld(coop::text::FromUtf8Lossy(world.data(), world.size()), name, listed, env.lobbyPassword,
+                          /*direct=*/env.topology == net::Topology::LanDirect);
+    });
 }
 
 uint16_t PlayerListenPort() {
@@ -319,13 +353,13 @@ uint16_t PlayerListenPort() {
 // (MTA precedent: the server runs regardless of the master list), so all three ways start a session: DIRECT hosts a plain
 // LanDirect UDP listen on `port` (announced with that port: the master records conn="direct" and the announce's source
 // address, and /v1/join hands joiners "ip:port"); AUTO with the announce ok takes the master's P2P Config; AUTO with no answer
-// falls back to a LanDirect listen on `port`.
+// falls back to a LanDirect listen on `port`, which StartLatched refuses when the player chose the relay (net.ice).
 net::Config HostSessionConfig(const net::lobby::HostInfo& info, bool direct, uint16_t port, net::online_services::Origin masterOrigin) {
     if (!direct && info.ok) return hs::LobbyP2PConfig(net::Role::Host, info, masterOrigin);
-    // AUTO with no answer from the master falls back to a LanDirect listen, unconditionally: a joiner needs the host's `gen:`
-    // identity to dial a P2P host, that identity is published by /v1/join alone, and nothing else writes net.host_identity, so
-    // an unlisted P2P host is unreachable even with a healthy signaling server. LanDirect stays reachable with no master
-    // alive, through the Join by IP box that ships.
+    // AUTO with no answer from the master falls back to a LanDirect listen: a joiner needs the host's `gen:` identity to dial a
+    // P2P host, that identity is published by /v1/join alone, and nothing else writes net.host_identity, so an unlisted P2P host
+    // is unreachable even with a healthy signaling server. LanDirect stays reachable with no master alive, through the Join by IP
+    // box that ships.
     net::Config cfg;
     cfg.role = net::Role::Host;
     cfg.topology = net::Topology::LanDirect;

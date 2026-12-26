@@ -4,6 +4,7 @@
 # appends VOTVCOOP_PROPS_SOURCES to VOTVCOOP_SOURCES.
 
 set(VOTVCOOP_PROPS_SOURCES
+    src/coop/creatures/erie_sync.cpp
     src/coop/props/prop_act_decide.cpp
     src/coop/props/prop_act_destroyed.cpp
     src/coop/props/prop_act_host.cpp
@@ -47,16 +48,19 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_consume.cpp
     src/coop/props/prop_act_kitchen.cpp
     src/coop/props/prop_act_stock.cpp
+    src/coop/props/prop_act_trash.cpp
     src/coop/props/prop_act_torch.cpp
     src/coop/props/prop_act_goose.cpp
     src/coop/props/prop_act_snowman.cpp
     src/coop/props/prop_act_usedon.cpp
     src/coop/props/prop_act_hostact.cpp
+    src/coop/props/prop_act_opening.cpp
     src/coop/props/prop_act_gadget.cpp
     src/coop/props/prop_act_touch.cpp
     src/coop/props/prop_act_self.cpp
     src/coop/props/prop_act_curio.cpp
     src/coop/props/prop_act_critter.cpp
+    src/coop/props/prop_act_erie.cpp
     src/coop/props/prop_act_hive.cpp
     src/coop/props/prop_act_switch.cpp
     src/coop/props/prop_act_lines.cpp
@@ -128,7 +132,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/open_container_sync.cpp
     src/coop/building/building_ask.cpp
     src/coop/creatures/kerfur_hold_sync.cpp
-    src/coop/creatures/erie_sync.cpp
     src/coop/world/halloween_sync.cpp
     src/coop/world/prank_sync.cpp
     src/coop/world/easter_sync.cpp
@@ -172,13 +175,13 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/remote_prop_spawn.cpp
     src/coop/props/join_membership_sweep.cpp
     src/coop/props/host_spawn_watcher.cpp
+    src/coop/props/hand_give.cpp
     src/coop/props/trash_channel.cpp
     src/coop/props/trash_grab_intent.cpp
     src/coop/props/trash_collect_sync.cpp
     src/coop/props/trash_use_intercept.cpp
     src/coop/props/trash_morph_gate.cpp
     src/coop/props/trash_native_hold.cpp
-    src/coop/props/trash_pile_sync.cpp
     src/coop/props/trash_mirror.cpp
     src/coop/props/trash_clump_pose_stream.cpp
     src/coop/props/trash_roll.cpp

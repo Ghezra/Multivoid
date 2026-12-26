@@ -4,15 +4,21 @@
 
 #include "mod_settings_detail.h"
 
+#include "ui/mod_settings/mod_settings.h"   // Built
 #include "ui/native_screen.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/core/sdk_profile.h"
+#include "ue_wrap/engine/umg_build.h"
 
 #include <cstdio>
+#include <vector>
 
 namespace ui::mod_settings::detail {
 
 namespace R = ue_wrap::reflection;
+namespace U = ue_wrap::umg;
+namespace P = ue_wrap::profile;
 
 Section& Sec() {
     static Section s;
@@ -42,4 +48,27 @@ bool ExpectClass(void* obj, const wchar_t* cls, const wchar_t* what, const char*
     return false;
 }
 
+// A struct property of the donor copied whole onto the same property of `dst`, both read from the live class: its offset and size
+// are the engine's own. A brush inside it (the property itself, or a member of FSlateBrush's size) has its unreflected handle
+// zeroed by the style helper.
+bool CloneProp(void* dst, void* src, const wchar_t* prop) {
+    void* cls = R::ClassOf(dst);
+    const int32_t off = R::FindPropertyOffset(cls, prop);
+    void* type = R::PropertyInnerStruct(cls, prop);
+    const int32_t size = type ? R::StructSize(type) : 0;
+    if (off < 0 || size <= 0 || R::FindPropertyOffset(R::ClassOf(src), prop) != off) return false;
+    std::vector<size_t> brushes;
+    if (static_cast<size_t>(size) == P::off::FSlateBrush_Size) brushes.push_back(0);
+    for (const auto& f : R::EnumerateStructFields(type))
+        if (static_cast<size_t>(f.size) == P::off::FSlateBrush_Size) brushes.push_back(static_cast<size_t>(f.offset));
+    return U::CloneStyle(dst, static_cast<size_t>(off), src, static_cast<size_t>(off), static_cast<size_t>(size),
+                         brushes.data(), static_cast<int>(brushes.size()));
+}
+
 }  // namespace ui::mod_settings::detail
+
+namespace ui::mod_settings {
+
+bool Built() { return detail::Sec().built && detail::Sec().settings.Get(); }
+
+}  // namespace ui::mod_settings

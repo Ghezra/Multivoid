@@ -27,6 +27,10 @@ void* GetStaticMeshComponent(void* actor);
 // fight the pose drive. Game thread.
 bool SetComponentTickEnabled(void* component, bool enabled);
 
+// UActorComponent::SetTickableWhenPaused: a component that does not tick in a paused game (a skeletal mesh by default) takes
+// no new pose there. Game thread.
+bool SetTickableWhenPaused(void* component, bool tickable);
+
 // UActorComponent::IsComponentTickEnabled; false when it does not read. Game thread.
 bool IsComponentTickEnabled(void* component);
 
@@ -98,9 +102,10 @@ bool ReadAnimTickOption(void* skeletalMeshComponent, uint8_t& out);
 // USkinnedMeshComponent::SetSkeletalMesh(NewMesh, bReinitPose=true), resolved on the owning class.
 // Game thread.
 bool SetSkeletalMesh(void* skeletalMeshComponent, void* skeletalMeshAsset);
-void* AddSkeletalLayer(void* actor, void* parent, void* mesh);
-bool BindSkeletalLayer(void* layer, void* parent);
+
+// A dynamic material's `color` parameter, written and read. Game thread.
 bool SetMaterialColor(void* mid, const FLinearColor& value);
+bool ReadMaterialColor(void* mid, FLinearColor& out);
 
 // USkeletalMeshComponent::SetAnimClass: assign and instantiate an AnimBP class. Game thread.
 bool SetAnimClass(void* skeletalMeshComponent, void* animBlueprintClass);

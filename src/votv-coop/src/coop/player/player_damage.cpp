@@ -8,7 +8,6 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/creatures/arir_feed.h"
 #include "coop/creatures/creature_hit.h"
 #include "coop/creatures/wisp_touch.h"  // InReplay: the leak watch learns a wisp's touch run here
 #include "coop/element/element.h"
@@ -427,14 +426,9 @@ void InstallSound() {
     g_soundHooked = true;
 }
 
-void HushNextSound(void* creature) {
-    if (!g_soundHooked) return;
-    g_hushSource = creature;
-    ue_wrap::ufunction_hook::SetArmed(g_soundFn, &OnSound2DPre, true);
-}
-
-// The creatures whose punch is followed in the same run by a 2D sound of their own, and the cue the victim plays for it.
-// Matched up the class chain, as a child punches by its parent's graph.
+// The creatures whose punch comes with a 2D sound of their own, and the cue the victim plays for it. Matched up the
+// class chain, as a child punches by its parent's graph. The following Ariral's plays BEFORE the punch, not after it,
+// so its lane hushes it itself (HushNextSound) as it lets the pass run.
 struct CueClass {
     const wchar_t* name;
     uint8_t cue;
@@ -443,6 +437,7 @@ struct CueClass {
 CueClass g_cueClasses[] = {
     {ue_wrap::profile::name::NpcClass_Krampus, coop::net::kPlayerHitCueStab, {}},
     {ue_wrap::profile::name::NpcClass_Antibreather, coop::net::kPlayerHitCueSlap, {}},
+    {ue_wrap::profile::name::NpcClass_ArirFollower, coop::net::kPlayerHitCueSlapPlain, {}},
 };
 bool g_cueNamesResolved = false;
 
@@ -490,9 +485,6 @@ void DeliverToOwner(const sg::Call& c, bool punch) {
     }
     const uint8_t slot = coop::players::Registry::Get().PeerIdOfActor(c.object);
     if (slot == coop::players::kPeerIdHost || slot >= coop::players::kMaxPeers) return;
-    // The hunting Ariral punches a body whose hand is empty, and a puppet's always is here: a peer holding a food is
-    // fed instead (coop/creatures/arir_feed).
-    if (punch && coop::arir_feed::IsFollower(c.callerObject) && coop::arir_feed::HostFeed(c.callerObject, slot)) return;
     if (WalkerSparesPuppet(c.callerObject, slot)) return;
     coop::net::PlayerHitPayload p = punch ? BuildPunch(c) : BuildAddDamage(c);
     p.cue = cue;
@@ -622,6 +614,12 @@ sg::Verdict OnAchievementPre(const sg::Call& c) {
 
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
+}
+
+void HushNextSound(void* creature) {
+    if (!g_soundHooked) return;
+    g_hushSource = creature;
+    ue_wrap::ufunction_hook::SetArmed(g_soundFn, &OnSound2DPre, true);
 }
 
 uint32_t RefusedDamage() { return g_verbCanceled.load(std::memory_order_relaxed); }

@@ -428,12 +428,13 @@ CFG_ENUM(strike_drill, "strike_drill", "dev", "off", "off|on", "VOTVCOOP_STRIKE_
     "to its world and be heard sparking first, and the near one must hurt it once. Then the client's own "
     "church roll must be refused, and the host's must reach the client's puppet. It ends on 'rig: VERDICT "
     "strike'.")
-CFG_ENUM(strike_red, "strike_red", "dev", "none", "none|no_send|own_damage|own_roll|host_only|no_sparks",
+CFG_ENUM(strike_red, "strike_red", "dev", "none", "none|no_send|own_damage|own_roll|host_only|no_sparks|visited",
     "VOTVCOOP_STRIKE_RED",
     "Drill red arms (BOTH peers) of strike_drill, each of which must make it FAIL: no_send, the host does not "
     "send its strikes; own_damage, a client's strikes are not muted; own_roll, a client's church roll is not "
     "refused; host_only, a roll picked for a client serves no one; no_sparks, the analyzer's sparks are not "
-    "sent.")
+    "sent. visited is level_visit_drill's: the storm picks a player in a visited map too, and its client, host and "
+    "alone arms must FAIL.")
 CFG_ENUM(pry_drill, "pry_drill", "dev", "off", "off|host|client|join",
     "VOTVCOOP_PRY_DRILL",
     "Drill (BOTH peers): a stuck pryable (a sign, a torch holder) pried off its wall by its own "
@@ -856,10 +857,6 @@ CFG_FLAG(slot_life_off, "slot_life_off", "dev", false, "VOTVCOOP_SLOT_LIFE_OFF",
     "Developer red arm of the entity probe's deadtarget mode (the HOST): never set. Registry::SlotAlive counts this "
     "machine's own player as alive whatever its health, as the host was before, so a hunter keeps a dead host and the "
     "probe's [DEADTARGET] verdict must FAIL on the host's death.")
-CFG_FLAG(arir_take_off, "arir_take_off", "dev", false, "VOTVCOOP_ARIR_TAKE_OFF",
-    "Developer red arm of the entity probe's feedstay mode (the HOST): never set. The hunting Ariral is lent no puppet's "
-    "hand, so it punches a client holding food, the punch is turned into the feed, and the slap's run follows: the probe's "
-    "[FEEDSTAY] verdict must FAIL with slapped 1.")
 CFG_FLAG(detector_ask_off, "detector_ask_off", "dev", false, "VOTVCOOP_DETECTOR_ASK_OFF",
     "Developer red arm of the entity probe's detect mode (the CLIENT): never set. A client's metal detector checks on its own "
     "machine, which holds no buried item the host has made since, so the probe's [DETECT] verdict must FAIL.")
@@ -996,13 +993,13 @@ CFG_FLAG(trasher_hunt_off, "trasher_hunt_off", "dev", false, "VOTVCOOP_TRASHER_H
     "Developer red arm of the entity probe's p5 mode: never set. The trashBase Ariral reads the host alone, so it throws the "
     "base's props while a client stands there, as before (coop/creatures/hunt_target).")
 CFG_FLAG(erie_carry_off, "erie_carry_off", "dev", false, "VOTVCOOP_ERIE_CARRY_OFF",
-    "Developer red arm of the entity probe's p5 mode: never set. A client's pick-up of the living Erie is cancelled, as "
-    "before (coop/creatures/erie_sync).")
+    "Developer red arm of the entity probe's p5 mode: never set. A client's pick-up of the living Erie is refused, as "
+    "in upstream's lane (coop/creatures/erie_carry_sync).")
 CFG_FLAG(entity_gaps_off, "entity_gaps_off", "dev", false, "VOTVCOOP_ENTITY_GAPS_OFF",
     "Developer red arm of the entity probe's gaps mode: never set. The flesh room, the ghost car spawner, the murderfur's "
     "dig and brain and the signal screen's visitors run on every machine, as before (coop/creatures/murderfur_sync, "
     "coop/world/screen_visit_sync, coop/world/world_relay_sync); a carried Erie is not shown and a mid-rain joiner gets "
-    "no rain (coop/creatures/erie_sync, coop/world/flesh_rain_sync).")
+    "no rain (coop/creatures/erie_carry_sync, coop/world/flesh_rain_sync).")
 
 CFG_FLAG(shared_scares_off, "shared_scares_off", "dev", false, "VOTVCOOP_SHARED_SCARES_OFF",
     "Developer red arm of the entity probe's shared mode: never set. The toilet Duende fades for its viewer alone, each "

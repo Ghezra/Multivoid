@@ -1,8 +1,7 @@
 // coop/server_profile/server_profile.h -- the server a host runs, as a folder of the mod's data.
 //
-// A server is one folder, `multivoid_servers\<server id>\` in the player data folder
-// (coop/player_data/data_home.h says where), owned by the host: the stores
-// a server owns (its settings, permissions, bans, players' profiles) will live under it. MTA's
+// A server is one folder, `multivoid_servers\<server id>\` in the mod's folder, owned by the host: the
+// stores a server owns (its settings, permissions, bans, players' profiles) will live under it. MTA's
 // precedent is the one-folder layout of a server's files (mtaserver.conf beside acl.xml and
 // banlist.xml); keeping each server's stores in its own folder inside one install is our choice,
 // MTA keeps one set per install. The id rule is ours: a name a player types is never a path.
@@ -18,8 +17,8 @@
 
 namespace coop::server_profile {
 
-// The folder of the server `id` (a valid id), where coop/player_data/data_home says it lives this run;
-// empty when it lives nowhere. Creates nothing. Any thread.
+// The folder of the server `id` (a valid id) in the mod's folder; empty when there is none. Creates
+// nothing. Any thread.
 std::wstring ServerDir(std::string_view id);
 
 // True iff `id` is a usable folder name: 1..24 bytes of [a-z0-9-], not starting or ending with
@@ -46,7 +45,8 @@ struct HostingId {
 HostingId IdForHosting(std::string_view hostNickUtf8);
 
 // Once per HOST session start, on the TimelineThread, before the config's session layer is
-// filled; never on a client. Resolves the hosted server (setting `net.server` from the nickname at
+// filled; also on the game thread, cold, when the host writes a server's store before a first
+// hosting (coop/server_profile/chat_choice); never on a client. Resolves the hosted server (setting `net.server` from the nickname at
 // the first host start) and creates its folder when absent. RETURNS the folder it created or
 // adopted, empty when it could not be made or the config refused the server row: the host session
 // continues and the failure is logged. A store takes this value at its load and keeps it (the ban

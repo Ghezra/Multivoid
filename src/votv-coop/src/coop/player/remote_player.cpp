@@ -14,7 +14,6 @@
 #include "coop/player/local_body.h"
 #include "coop/player/skin_registry.h"
 #include "coop/player/skin_effects.h"
-#include "coop/player/skin_outfit.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_seat.h"
 #include "ue_wrap/core/call.h"
@@ -279,6 +278,7 @@ void RemotePlayer::SetVitals(float health01, float food01, float sleep01) {
 
 void RemotePlayer::SetTargetPose(const coop::net::PoseSnapshot& snap) {
     if (!valid()) { actor_ = nullptr; return; }
+    lastPoseMs_ = NowMs();
 
     // The puppet's `dead` follows its player's: a creature that reads the player it holds or hunts (a Rufus's grab, a
     // served getMainPlayer) reads a revived player alive at once, not at the next write of its own.
@@ -453,7 +453,7 @@ void RemotePlayer::Tick() {
         };
         if (wantFlash) {
             if (sHfg) hfgClasses("before flash");
-            E::ApplyHurtTint(actor_, hurtSavedMaterials_, skin_effects::OutfitComponent(actor_));
+            E::ApplyHurtTint(actor_, hurtSavedMaterials_, coop::skin_effects::OutfitsOf(actor_));
             if (sHfg) UE_LOGI("[HFG] flash on, collection forced ran=%d", E::ForceGarbageCollection() ? 1 : 0);
         } else {
             E::RestoreHurtTint(hurtSavedMaterials_);
@@ -499,6 +499,7 @@ void RemotePlayer::Destroy() {
     // The plush display is a separate actor that would outlive the puppet as an orphan: torn down first, with its latches,
     // and also for a puppet whose body already went (a world change), so a respawn starts un-ragdolled.
     ragdoll_.TeardownForDestroy();
+    lastPoseMs_ = 0;  // this object is used again for the slot's next player
     if (!actor_) return;
     ResetBurning();
     // The AnimInstance dies with the actor, so no field cleanup.

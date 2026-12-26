@@ -142,7 +142,10 @@ const char* StepWaits(Step s) {
     return "?";
 }
 
-enum class Mode { Off, Menu, Pause, Binds, BindsPause, Profile, Headers, Pictures, Nameplates, MenuLine, Server, GuestRules };
+enum class Mode {
+    Off, Menu, Pause, Binds, BindsPause, Profile, Headers, Pictures, Nameplates, MenuLine, Server, GuestRules, Page, Chat,
+    ChatEditor, Refused, Closed, ClosedGuest
+};
 
 Mode ModeNow() {
     static const Mode m = [] {
@@ -150,7 +153,9 @@ Mode ModeNow() {
         return v == "menu" ? Mode::Menu : v == "pause" ? Mode::Pause : v == "binds" ? Mode::Binds
              : v == "binds_pause" ? Mode::BindsPause : v == "profile" ? Mode::Profile : v == "headers" ? Mode::Headers
              : v == "pictures" ? Mode::Pictures : v == "nameplates" ? Mode::Nameplates : v == "menuline" ? Mode::MenuLine
-             : v == "server" ? Mode::Server : v == "guestrules" ? Mode::GuestRules : Mode::Off;
+             : v == "server" ? Mode::Server : v == "guestrules" ? Mode::GuestRules : v == "page" ? Mode::Page : v == "chat" ? Mode::Chat
+             : v == "chateditor" ? Mode::ChatEditor : v == "refused" ? Mode::Refused : v == "closed" ? Mode::Closed
+             : v == "closedguest" ? Mode::ClosedGuest : Mode::Off;
     }();
     return m;
 }
@@ -309,11 +314,11 @@ void JudgeBack() {
     Go(Step::Reopen);
 }
 
-// Leg 3's end: the check, slider and combo rows read their defaults, in the config and on the widget, and the text row KEPT the
-// value Apply wrote (a text row is what the player typed, and Reset leaves it).
+// Leg 3's end: the check and slider rows read their defaults, in the config and on the widget, and the text row and the address
+// combo KEPT what Apply wrote (the player's text and who sees their address are not Reset's to change).
 void JudgeReset() {
     for (int s = 0; s < kSlots; ++s) {
-        const bool kept = s == kText;
+        const bool kept = s == kText || s == kCombo;
         const char* what = kept ? "the value it kept" : "its default";
         const std::string want = kept ? g_changed[s] : DefaultToken(s), now = ConfigToken(s);
         std::string widget;
@@ -331,7 +336,7 @@ void JudgeReset() {
     FinishF(RV::Outcome::Pass,
             "a change of a check, a slider, a combo and a text row was staged, written by Apply with its subscriber told, and "
             "left the game's settings byte-identical; Back left the ini as it was and the next open showed it; Reset sent the "
-            "check, slider and combo rows to their defaults and kept the text row");
+            "check and slider rows to their defaults and kept the text row and the address combo");
 }
 
 // The button of this leg's class, enabled state and press point, said once per button; false when the leg has ended INVALID.
@@ -700,6 +705,15 @@ void OnFrameTail(coop::net::Session* session) {
         detail::pause::OnFrameTail(&detail::guestrules::Tick);
         return;
     }
+    if (mode == Mode::ClosedGuest) {
+        detail::closed_pair::Feed(session);
+        detail::pause::OnFrameTail(&detail::closed_pair::Tick);
+        return;
+    }
+    if (mode == Mode::Closed) {
+        detail::closed::OnFrameTail();
+        return;
+    }
     if (mode == Mode::Binds || mode == Mode::BindsPause) {
         detail::binds::OnFrameTail(mode == Mode::BindsPause);
         return;
@@ -716,8 +730,24 @@ void OnFrameTail(coop::net::Session* session) {
         detail::nameplates::OnFrameTail();
         return;
     }
+    if (mode == Mode::Page) {
+        detail::page_arm::OnFrameTail();
+        return;
+    }
+    if (mode == Mode::Refused) {
+        detail::refused::OnFrameTail();
+        return;
+    }
     if (mode == Mode::MenuLine) {
         detail::menuline::OnFrameTail();
+        return;
+    }
+    if (mode == Mode::Chat) {
+        detail::chat::OnFrameTail();
+        return;
+    }
+    if (mode == Mode::ChatEditor) {
+        detail::chat_editor::OnFrameTail();
         return;
     }
     Tick();
@@ -733,6 +763,11 @@ RedArm RedNow() {
              : v == "meter_always" ? RedArm::MeterAlways : v == "off_draws" ? RedArm::OffDraws
              : v == "red_forget_nothing" ? RedArm::ForgetNothing : v == "guest_rules_own_write" ? RedArm::GuestOwnWrite
              : v == "cheats_switch_wildcard" ? RedArm::CheatsWildcard : v == "guest_rules_budget" ? RedArm::GuestBudget
+             : v == "chat_apply_off" ? RedArm::ChatApplyOff
+             : v == "chat_editor_check_off" ? RedArm::ChatEditorCheckOff
+             : v == "page_stays" ? RedArm::PageStays
+             : v == "refused_silent" ? RedArm::RefusedSilent
+             : v == "messages_rule_off" ? RedArm::MessagesRuleOff
              : RedArm::Off;
     }();
     return r;

@@ -289,7 +289,6 @@ void PeerRagdoll::RisePlush(const coop::net::RagdollPoseSnapshot& snap, void* pu
 }
 
 void PeerRagdoll::OnSkinChanged(void* puppetActor) {
-    if (void* mesh = OwnMesh()) coop::skin_effects::SetOutfitPose(puppetActor, mesh);
     // A skin change tears the skin rig down and builds a new one visible: under the plush it hides again, as at the rise.
     if (phase_ == Phase::Shown && style_ == Style::Plush) coop::skin_effects::SetRigVisible(puppetActor, false);
 }
@@ -328,7 +327,6 @@ void PeerRagdoll::RiseBody(const coop::net::RagdollPoseSnapshot& snap, void* pup
         return;
     }
     rise_.mesh.Set(mesh);
-    rise_.actor.Set(puppetActor);
     if (child && R::IsLive(child)) rise_.child.Set(child);
     rise_.parent.Set(parent);
     if (!E::GetComponentRelativeTransform(mesh, rise_.relLoc, rise_.relRot)) {
@@ -395,7 +393,6 @@ void PeerRagdoll::RiseBody(const coop::net::RagdollPoseSnapshot& snap, void* pup
 
     // (4) to (8).
     if (!RunBodySteps(mesh, puppetActor)) return;
-    coop::skin_effects::SetOutfitPose(puppetActor, mesh);
     phase_ = Phase::Shown;
     ReadFollowTuning();
     UE_LOGI("PeerRagdoll: RISE body (%s) puppet=%p Mesh=%p parent=%p: placed=%d (pelvis %.0f cm from the streamed pelvis in XY, %.0f "
@@ -538,11 +535,6 @@ void PeerRagdoll::UndoBody(const char* why) {
     if (hadChild) {
         void* const child = rise_.child.Get();
         childOk = child && E::SetComponentVisible(child, true, false);
-    }
-    if (void* actor = rise_.actor.Get()) {
-        void* standing = rise_.child.Get();
-        if (!standing) standing = ue_wrap::puppet::GetMeshPlayerVisibleComponent(actor);
-        coop::skin_effects::SetOutfitPose(actor, standing);
     }
     if (ranAny)
         UE_LOGI("PeerRagdoll: %s: restore -- stop simulating=%d%s, re-attach at the saved relative transform=%d%s, asset=%d%s, "

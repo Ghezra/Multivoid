@@ -6,14 +6,17 @@
 #include "coop/config/config_registry.h"
 #include "coop/session/rig_verdict.h"
 #include "ue_wrap/core/types.h"
+#include "ue_wrap/engine/engine_widget.h"
 #include "ue_wrap/engine/umg_build.h"
 #include "ui/mod_settings/mod_settings.h"
+#include "ui/native_screen.h"
 
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
 
+namespace coop::chat_channels_file { struct Stored; }
 namespace coop::net { class Session; }
 namespace coop::plate_style { struct PlateSpec; }
 
@@ -24,6 +27,15 @@ inline constexpr const char* kTag = "mod-settings-drill";
 // A widget's rect on screen, a real one (a pixel each way); false when it cannot be read.
 inline bool Rect(void* w, ue_wrap::FVector2D& tl, ue_wrap::FVector2D& sz) {
     return w && ue_wrap::umg::WidgetScreenRect(w, tl, sz) && sz.X >= 1.f && sz.Y >= 1.f;
+}
+
+// The screen's "I'm feeling lucky" button, shown: the game shows it only in its joke mode (Construct reads lib_C.isFunny), so an
+// arm that judges the button row's room for it shows it itself, before the frame it measures. The next opening of Settings
+// makes a new screen. Null when it cannot be found or shown.
+inline void* ShowLucky() {
+    void* const screen = ui::mod_settings::Screen();
+    void* const lucky = screen ? ui::native_screen::DonorField(screen, L"button_lucky") : nullptr;
+    return lucky && ue_wrap::engine::SetWidgetVisibility(lucky, 0) ? lucky : nullptr;
 }
 
 // Whether the widget lies inside the screen's scroll box: a row outside it is not painted, so its rect is a stale one.
@@ -63,13 +75,71 @@ Pace ToView(void* scroll, void* w, bool& requested, const char* what, const char
 // away, for the binds arm, or the boot's return before the menu is installed, or the thanks roll left shown under its row, for
 // the menuline arm, or the state function kept off, for the server arm, or two rows of the expected order swapped, an act staged
 // as a value, the microphone row kept up or the Forget answer clearing nothing, for the headers arm, or the preview drawn under
-// the style Off, for the nameplates arm; for the guestrules arm a guest's page writing his own file with the config's door
-// open, a wildcard opening the cheats switch, or one budget for every command line.
+// the style Off, for the nameplates arm, or the page button doing nothing, for the page arm; for the guestrules arm a guest's page writing his own file with the config's door
+// open, a wildcard opening the cheats switch, or one budget for every command line; Apply writing no chat choice, for the
+// chat arm; Done working on a table the check refuses, for the chateditor arm; Apply leaving the foot alone, for the refused arm;
+// the Messages rows left open whatever the host's rule says, for the closed arm.
 enum class RedArm {
     Off, Back, Binds, Escape, Owned, MenuLine, Thanks, Server, Headers, ActStaged, MeterAlways, OffDraws, ForgetNothing,
-    GuestOwnWrite, CheatsWildcard, GuestBudget
+    GuestOwnWrite, CheatsWildcard, GuestBudget, ChatApplyOff, ChatEditorCheckOff, PageStays, RefusedSilent, MessagesRuleOff
 };
 RedArm RedNow();
+
+// The closed arms: rows that another row's choice or the host's rule closes or hides, judged as a player meets them,
+// `rig: VERDICT mod-settings-closed`. `closed` runs at the main menu (mod_settings_drill_closed.cpp), `closedguest` on a host
+// and a guest of one session (mod_settings_drill_closed_pair.cpp). Game thread.
+namespace closed {
+inline constexpr const char* kVerdictTag = "mod-settings-closed";
+// What a closed row says under the pointer: the msgids the product marks.
+inline constexpr const char* kWhyGuest = "These messages are off for everyone in this game.";
+inline constexpr const char* kWhyHost = "These messages are off for everyone: the switch is further down this page.";
+inline constexpr const char* kWhySpeakers = "To choose a device here, turn off Play voices through the game's sound.";
+inline constexpr const char* kWhyCopy = "To change it, press Copy to Custom.";
+inline constexpr const char* kWhyNoPlates = "No nameplates are shown.";
+inline constexpr const char* kWhyCustom = "The style is already Custom.";
+inline constexpr const char* kWhySize = "The style is Off, so there is no plate to size.";
+
+// A row as a player meets it: whether it stands, whether it answers, and its words under the pointer. False when unread.
+struct Look {
+    bool         stands = false;
+    bool         answers = false;
+    std::wstring words;
+};
+bool Read(const coop::config_registry::Row* row, Look& out);
+// The same for a slot of the screen that is no row of the table: `widget` its slot, `control` what answers a press.
+bool ReadSlot(void* widget, void* control, Look& out);
+// Each is empty when the row is as named, else what is wrong. Closed: it says `why`, a blank line and `own`; open: `own` alone.
+std::string WrongClosed(const coop::config_registry::Row* row, const char* why, const std::wstring& own);
+std::string WrongOpen(const coop::config_registry::Row* row, const std::wstring& own);
+std::string WrongHidden(const coop::config_registry::Row* row);
+
+void OnFrameTail();
+}
+namespace closed_pair {
+void Feed(coop::net::Session* session);
+void Tick();
+}
+
+// The chat arm (mod_settings_drill_chat.cpp): the two chat rows of Co-op rules, at the main menu's Settings, or in the pause
+// menu's at a peer of role host. Once per frame tail while the arm is on. Game thread.
+namespace chat {
+void OnFrameTail();
+// What the two chat drills stand on (mod_settings_drill_chat_stage.cpp). Take: the hosted server's chat.json and the
+// install's rows are held as they are; returns what the file chooses.
+coop::chat_channels_file::Stored Take();
+// Both are put back as taken; a no-op when nothing is held. Every ending of a drill runs it.
+void PutBack();
+// `tick` once per frame tail once the mod's sections stand in the Settings of the pause menu (a peer of role host), else
+// in the main menu's, which is pressed once as its button does. `invalid` once, when they never stand.
+void Drive(void (*tick)(), void (*invalid)(const char* why));
+void* Menu();   // the menu whose Settings Drive brought up; null while there is none
+}
+
+// The chateditor arm (mod_settings_drill_chat_editor.cpp): the channel editor behind [Set up...], on the same stage. Once
+// per frame tail while the arm is on. Game thread.
+namespace chat_editor {
+void OnFrameTail();
+}
 
 // The nameplates arm's judges of the preview (mod_settings_drill_preview.cpp): the style Off and the size row. False with `why`.
 // Game thread.
@@ -132,13 +202,13 @@ void End();
 namespace nameplates {
 void OnFrameTail();
 
-// What the arm's legs share, for the judges in mod_settings_drill_copy.cpp. The eleven Custom rows by element index, and the
+// What the arm's legs share, for the judges in mod_settings_drill_copy.cpp. The twelve Custom rows by element index, and the
 // token the arm seeds each with.
 const coop::config_registry::Row* ElementRow(int k);
 const char* SeedToken(int k);
 // The preview's health element a style's table names.
 int HealthKind(const coop::plate_style::PlateSpec& spec);
-// The eleven rows hold `spec`'s values and are closed or open; false with `why`.
+// The twelve rows hold `spec`'s values and are closed or open; false with `why`.
 bool JudgeRows(const coop::plate_style::PlateSpec& spec, bool open, const char* what, char* why, size_t len,
                bool allowStaged = false);
 // The preview's health element is of kind `want`; false with `why`.
@@ -198,12 +268,24 @@ void OnFrameTail();
 }
 
 // The headers arm: the drill that presses Settings at the main menu, folds each of the mod's sections through its header's own press,
-// scrolls the game's last sections and the mod's together into view, and judges each header: its text starts with the prefix the
+// scrolls the mod's sections into view together on our page, and judges each header: its text starts with the prefix the
 // catalogue gives the first one, it reads as the section was built, and it is not cut; first it proves the cut check on a header
-// given a text no view holds. `pictures`: the pictures arm, which opens Settings the same way, photographs each section a page at a
+// given a text no view holds. `pictures`: the pictures arm, which photographs the button row, then each section a page at a
 // time and judges nothing. Once per frame tail while either arm is on. Game thread.
 namespace headers {
 void OnFrameTail(bool pictures);
+}
+
+// The refused arm (mod_settings_drill_refused.cpp): what the page's foot says about a value a writer refuses,
+// `rig: VERDICT mod-settings-refused`. Once per frame tail while the arm is on. Game thread.
+namespace refused {
+void OnFrameTail();
+}
+
+// The page arm (mod_settings_drill_page.cpp): our page of Settings by the cursor alone, `rig: VERDICT mod-settings-page`. Once
+// per frame tail while the arm is on. Game thread.
+namespace page_arm {
+void OnFrameTail();
 }
 
 // The menuline arm: the drill that judges the main menu with multiplayer_menu_off on -- our line absent, the host bar on Start

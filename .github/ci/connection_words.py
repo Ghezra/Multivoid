@@ -18,16 +18,17 @@ LAN, and for DOC_PATTERNS: the old host mode Direct by name, and LAN not said as
 how a doc says LAN. A doc line may say "connect directly" in prose (friends connect directly to the host's PC);
 "directly by IP" was the old name of Join by IP, and is gone with the mode name.
 
-The same gate keeps the mod's sections of the game's Settings screen named as ours. Every MS_SECTION header of
-mod_settings_rows.inc is "Multiplayer: " and a name (a file with no MS_SECTION at all fails: a wrong path would read
-as clean), and so is the key bindings' header (kHeader of mod_settings_binds_rows.cpp). The names are read from that
+The same gate keeps the mod's sections of the game's Settings screen named. They stand on a page of their own, under the
+Multiplayer button, so every MS_SECTION header of mod_settings_rows.inc is a bare name, never "Multiplayer: " and a name
+(a file with no MS_SECTION at all fails: a wrong path would read as clean). The key bindings' header (kHeader of
+mod_settings_binds_rows.cpp) stands among the game's keys and is "Multiplayer: " and a name. The names are read from the
 table, never from a list here: a new section is covered the day it is added. Then no text names a section wrongly:
 
   - a path "Settings > Multiplayer: X" whose X is none of the table's names;
   - an old header or path: "Settings > Multiplayer" without a colon, "Settings > Voice chat", "Settings > Profile",
     "under Voice chat", "under Profile", "under Multiplayer" without a colon, "Multiplayer interface", "Multiplayer voice";
   - a path "Settings > Multiplayer: X > Y" whose Y is no row that stands in section X. A section's rows are its MS_* lines:
-    a line's own label, or for a host's row (MS_SERVER_*) the CFG_LABEL of its registry row.
+    a line's own label, or for a host's row of a config row (MS_SERVER_CHECK and its sisters) the CFG_LABEL of that row.
 
 Those are scanned in every msgid, every player doc above, the docs that send a player to a section (SECTION_DOCS) and the
 string literals of every config_registry_rows*.inc (the help text a player reads). A text is read as one line with its
@@ -97,8 +98,8 @@ ALLOWED_EXACT = (
     "refused until it is set in Settings > Multiplayer: Connection > Your address.",
 )
 
-# The mod's sections of the game's Settings screen: every header starts with this and names the section, so no player
-# reads one as the game's own.
+# The mod's sections of the game's Settings screen: a header names the section, and a text sends a player to it as
+# "Settings > Multiplayer: <name>", the button and then the section. The key bindings' header carries this prefix.
 SECTION_PREFIX = "Multiplayer: "
 SECTION_LINE = re.compile(r"^\s*MS_SECTION\(")
 SECTION_HEADER = re.compile(r'^\s*MS_SECTION\(\s*\w+\s*,\s*L10N_MARK_C\(\s*"settings section"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)\s*\)\s*$')
@@ -106,9 +107,10 @@ SECTION_HEADER = re.compile(r'^\s*MS_SECTION\(\s*\w+\s*,\s*L10N_MARK_C\(\s*"sett
 # registry's) and the registry's labels.
 SECTION_ID = re.compile(r'^\s*MS_SECTION\(\s*(\w+)\s*,\s*L10N_MARK_C\(\s*"settings section"\s*,\s*"((?:[^"\\]|\\.)*)"',
                         re.MULTILINE)
-OWN_ROW = re.compile(r'^MS_(?!SECTION\b|SERVER_)\w+\(\s*\w+\s*,\s*(\w+)\s*,\s*L10N_MARK\(\s*"((?:[^"\\]|\\.)*)"',
-                     re.MULTILINE)
-HOST_ROW = re.compile(r"^MS_SERVER_\w+\(\s*(\w+)\s*,\s*(\w+)\b", re.MULTILINE)
+# A label is marked plain, or, for an owned row, in the "settings row" context.
+OWN_ROW = re.compile(r'^MS_(?!SECTION\b|SERVER_(?!OWNED\b|ACTION\b))\w+\(\s*\w+\s*,\s*(\w+)\s*,\s*'
+                     r'(?:L10N_MARK\(|L10N_MARK_C\(\s*"settings row"\s*,)\s*"((?:[^"\\]|\\.)*)"', re.MULTILINE)
+HOST_ROW = re.compile(r"^MS_SERVER_(?!OWNED\b|ACTION\b)\w+\(\s*(\w+)\s*,\s*(\w+)\b", re.MULTILINE)
 CFG_LABEL = re.compile(r'CFG_LABEL\(\s*(\w+)\s*,\s*L10N_MARK\(\s*"((?:[^"\\]|\\.)*)"\s*\)\s*\)')
 BINDS_HEADER = re.compile(r'constexpr\s+const\s+char\s*\*\s*kHeader\s*=\s*L10N_MARK\(\s*"((?:[^"\\]|\\.)*)"\s*\)\s*;')
 
@@ -324,22 +326,21 @@ def literal_hits(name, text, names):
 
 
 def section_names(text):
-    """The names of the mod's sections (each header without its prefix), read from the table's text."""
+    """The names of the mod's sections (their headers), read from the table's text."""
     names = []
     for raw in text.splitlines():
         if raw.lstrip().startswith("//"):
             continue
         m = SECTION_HEADER.match(raw)
-        if m is not None and m.group(1).startswith(SECTION_PREFIX) and m.group(1)[len(SECTION_PREFIX):].strip():
-            names.append(m.group(1)[len(SECTION_PREFIX):])
+        if m is not None and _section_why(m.group(1)) is None:
+            names.append(m.group(1))
     return names
 
 
 def section_rows(table_text, registry_texts):
     """{a section's name: the labels of the rows that stand in it}, read from the table's text and the registry's."""
     code = "\n".join(ln for ln in table_text.splitlines() if not ln.lstrip().startswith("//"))
-    ids = {ident: header[len(SECTION_PREFIX):] for ident, header in SECTION_ID.findall(code)
-           if header.startswith(SECTION_PREFIX)}
+    ids = {ident: header for ident, header in SECTION_ID.findall(code) if _section_why(header) is None}
     rows = {name: [] for name in section_names(table_text)}
     labels = {}
     for text in registry_texts:
@@ -353,8 +354,17 @@ def section_rows(table_text, registry_texts):
     return {name: tuple(found) for name, found in rows.items()}
 
 
+def _section_why(header):
+    """Why a section header is not a bare name, or None."""
+    if not header.strip():
+        return "an MS_SECTION header with no name"
+    if header.lower().startswith("multiplayer"):
+        return "the section header '%s' starts with 'Multiplayer': the page's button says that" % header
+    return None
+
+
 def _header_why(header):
-    """Why a header is not the prefix and a name, or None."""
+    """Why the key bindings' header is not the prefix and a name, or None."""
     if not header.startswith(SECTION_PREFIX):
         return "the section header '%s' does not start with '%s'" % (header, SECTION_PREFIX)
     if not header[len(SECTION_PREFIX):].strip():
@@ -363,8 +373,8 @@ def _header_why(header):
 
 
 def section_hits(text):
-    """[(line, why)] for a mod_settings_rows.inc text: a header that is not the prefix and a name or cannot be read, and
-    a text with no MS_SECTION at all. A comment line (its macro list) is not a section."""
+    """[(line, why)] for a mod_settings_rows.inc text: a header that is not a bare name or cannot be read, and a text
+    with no MS_SECTION at all. A comment line (its macro list) is not a section."""
     found = []
     seen = 0
     for n, raw in enumerate(text.splitlines(), 1):
@@ -375,7 +385,7 @@ def section_hits(text):
         if m is None:
             found.append((n, "an MS_SECTION whose header is not a literal of the form L10N_MARK_C(\"settings section\", \"...\")"))
         else:
-            why = _header_why(m.group(1))
+            why = _section_why(m.group(1))
             if why:
                 found.append((n, why))
     if seen == 0:
@@ -433,12 +443,17 @@ def selftest_sections():
     if got != ["s:1"]:
         print("connection_words selftest: a name split over two literals read as %r, expected s:1" % got)
         ok = False
+    owned = ('MS_SECTION(kA, L10N_MARK_C("settings section", "Profile"))\n'
+             'MS_SERVER_OWNED(x, kA, L10N_MARK_C("settings row", "Your name"), L10N_MARK("d"), o, r, w)\n')
+    if section_rows(owned, ()) != {"Profile": ("Your name",)}:
+        print("connection_words selftest: an owned row's label in its context is not read: %r" % section_rows(owned, ()))
+        ok = False
     macro = '#define MS_SECTION(id, header)\n//   MS_SECTION(id, header)   a section\n'
-    good = macro + 'MS_SECTION(kA, L10N_MARK_C("settings section", "Multiplayer: Profile"))\nMS_CHECK(x)\n'
-    bare = good + 'MS_SECTION(kB, L10N_MARK_C("settings section", "Profile"))\n'
-    odd = good + 'MS_SECTION(kB, L10N_MARK("Multiplayer: Connection"))\n'
-    nameless = good + 'MS_SECTION(kB, L10N_MARK_C("settings section", "Multiplayer: "))\n'
-    for name, text, want in (("a prefixed header", good, []), ("a bare header", bare, [(5, "")]),
+    good = macro + 'MS_SECTION(kA, L10N_MARK_C("settings section", "Profile"))\nMS_CHECK(x)\n'
+    prefixed = good + 'MS_SECTION(kB, L10N_MARK_C("settings section", "Multiplayer: Profile"))\n'
+    odd = good + 'MS_SECTION(kB, L10N_MARK("Connection"))\n'
+    nameless = good + 'MS_SECTION(kB, L10N_MARK_C("settings section", ""))\n'
+    for name, text, want in (("a bare header", good, []), ("a prefixed header", prefixed, [(5, "")]),
                              ("an unreadable header", odd, [(5, "")]), ("a header with no name", nameless, [(5, "")]),
                              ("no MS_SECTION", "MS_CHECK(x)\n", [(0, "")]),
                              ("the macro comment alone", "//   MS_SECTION(id, header)\n", [(0, "")])):
@@ -446,7 +461,7 @@ def selftest_sections():
         if got != [line for line, _ in want]:
             print("connection_words selftest: %s read as lines %r, expected %r" % (name, got, [line for line, _ in want]))
             ok = False
-    if section_names(good + 'MS_SECTION(kB, L10N_MARK_C("settings section", "Multiplayer: Voice chat"))\n') != ["Profile", "Voice chat"]:
+    if section_names(good + 'MS_SECTION(kB, L10N_MARK_C("settings section", "Voice chat"))\n') != ["Profile", "Voice chat"]:
         print("connection_words selftest: the names read from the table are not Profile and Voice chat")
         ok = False
     table = good.replace("MS_CHECK(x)\n", 'MS_CHECK(a, kA, L10N_MARK("Your name"),\n    L10N_MARK("d"))\n'

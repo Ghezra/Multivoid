@@ -30,6 +30,7 @@
 #include "coop/world/world_actor_sync.h"  // HostEnroll: the drain's world actors
 #include "ue_wrap/engine/engine.h"   // TryGetActorLocation / TryGetActorRotation
 #include "ue_wrap/actors/kerfur.h"   // HasSaveKey -- the walk's savePersisted gate
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -37,6 +38,7 @@
 #include "ue_wrap/core/ufunction_hook.h"   // the spawn-catch thunk
 #include "ue_wrap/facts/function_row.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -151,13 +153,15 @@ coop::element::ElementId EnrollUntrackedNpcActor(void* obj, const std::wstring& 
 
 // Two drills' red arms leave one creature class out of the enrolment: [dev] octa_red=no_source the Geom Octa,
 // [dev] prop_act_ariral_off the Arir Slapper. A third, [dev] births_red=host, leaves out every shared birth of a
-// drill step's body.
+// drill step's body. A fourth, [dev] erie_birth_unlisted, the living Erie.
 bool LeftOutByRed(void* cls) {
     if (coop::dev::births_red::HostLeavesOut()) return true;
     static const bool s_noOcta = coop::config::ResolveEnum(::coop::config_registry::rows::octa_red) == "no_source";
     static const bool s_noAriral = coop::config::ResolveFlag(::coop::config_registry::rows::prop_act_ariral_off);
+    static const bool s_noErie = coop::config::ResolveFlag(::coop::config_registry::rows::erie_birth_unlisted);
     const R::FName& name = R::NameOf(cls);
-    return (s_noOcta && R::NameEquals(name, P::name::NpcClass_GeomOcta)) ||
+    return (s_noErie && R::NameEquals(name, L"eriePlushLive_C")) ||
+           (s_noOcta && R::NameEquals(name, P::name::NpcClass_GeomOcta)) ||
            (s_noAriral && R::NameEquals(name, L"arirSlapper_C"));
 }
 
@@ -224,6 +228,26 @@ void NoteClientEnd(void* srcObj, void* spawned) {
     }
 }
 
+// The creatures the host's game made for the host alone, under g_pendingMx: the catch leaves such a birth unqueued, and
+// without this note the walk at a join would find the actor standing and share it. One born before the session, or
+// loaded from a save, has no note and is shared.
+std::vector<ue_wrap::CachedObjRef> g_ownBirths;
+
+void NoteOwnBirth(void* born) {
+    ue_wrap::CachedObjRef ref;
+    ref.Set(born);
+    std::lock_guard<std::mutex> lk(g_pendingMx);
+    // The noted creatures that are gone go with each new one: their slot no longer holds them.
+    std::erase_if(g_ownBirths, [](const ue_wrap::CachedObjRef& r) { return !r.Is(r.Raw()); });
+    g_ownBirths.push_back(ref);
+}
+
+bool IsOwnBirth(void* actor) {
+    std::lock_guard<std::mutex> lk(g_pendingMx);
+    return std::any_of(g_ownBirths.begin(), g_ownBirths.end(),
+                       [actor](const ue_wrap::CachedObjRef& r) { return r.Is(actor); });
+}
+
 // Queues a caught spawn for the next pump's drain.
 void Queue(void* spawned) {
     const int32_t idx = R::InternalIndexOf(spawned);
@@ -275,9 +299,13 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
         coop::dev::rng_roll_census::NotePassThrough(cls, /*isHostRole=*/true);
         return;
     }
-    // Every shared birth, but the ones each player's game makes for itself.
+    // Every shared birth, but the ones each player's game makes for itself: those are noted for the walk.
     const auto own = coop::shared_births::OwnOf(srcObj, cls, ue_wrap::ufunction_hook::CurrentCallerFrame());
-    if (own == coop::shared_births::Own::EachPlayers || LeftOutByRed(cls) || SourceLeftOutByRed(srcObj)) return;
+    if (own == coop::shared_births::Own::EachPlayers) {
+        if (coop::creature_class::IsCreature(cls)) NoteOwnBirth(spawned);
+        return;
+    }
+    if (LeftOutByRed(cls) || SourceLeftOutByRed(srcObj)) return;
     Queue(spawned);
 }
 
@@ -373,9 +401,13 @@ void ClearPendingExSpawns() {
     // The disconnect edge: entries queued in the disconnecting tick must never survive into the
     // next session, since a stale address could recycle into an unrelated live actor and pass
     // the liveness gate. Called from the npc_sync disconnect.
+    auto* s = coop::npc_sync::GetSession();
     std::lock_guard<std::mutex> lk(g_pendingMx);
     g_pendingExSpawns.clear();
     g_clientEnds.clear();
+    // A host whose last guest left runs on, and the next one to join must not be handed the host's own creatures, so
+    // the notes go with the session alone.
+    if (!s || !s->running()) g_ownBirths.clear();
 }
 
 int RegisterExistingWorldNpcs(int joiningSlot) {
@@ -391,6 +423,9 @@ int RegisterExistingWorldNpcs(int joiningSlot) {
 
     // [dev] join_walk_red=nowisp: the walk leaves an untracked plain wisp out, the drill's red.
     static const bool s_redNoWisp = coop::config::ResolveEnum(::coop::config_registry::rows::join_walk_red) == "nowisp";
+    // [dev] follower_red=slapper: the walk ignores the notes and shares a creature born for the host alone.
+    static const bool s_redSlapper =
+        coop::config::ResolveEnum(::coop::config_registry::rows::follower_red) == "slapper";
 
     int registered = 0, found = 0, alreadyTracked = 0;
     for (void* obj : ue_wrap::object_index::InstancesWhere(
@@ -403,8 +438,8 @@ int RegisterExistingWorldNpcs(int joiningSlot) {
         // or a prior connect re-scan). The reverse map is the constant-time gate; without it every
         // NPC would be double-registered.
         if (coop::npc_sync::GetNpcIdForActor(obj) != coop::element::kInvalidId) { ++alreadyTracked; continue; }
-        // A visited map's creature is the visitor's alone.
-        if (coop::level_visit::InVisitedMap(obj)) continue;
+        // A visited map's creature is the visitor's alone, and a creature born for the host is the host's alone.
+        if (coop::level_visit::InVisitedMap(obj) || (!s_redSlapper && IsOwnBirth(obj))) continue;
         const std::wstring clsName = R::ClassNameOf(obj);
         if (s_redNoWisp && clsName == P::name::NpcClass_Wisp) continue;
         const coop::element::ElementId eid = EnrollUntrackedNpcActor(

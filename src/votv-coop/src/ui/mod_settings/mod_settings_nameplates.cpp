@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 
 namespace ui::mod_settings {
@@ -61,12 +62,13 @@ const Places& Where() {
     static Places p = [] {
         Places w;
         for (size_t& e : w.element) e = kNone;
-        const CR::Row* rows[PS::kElementCount] = {
+        const CR::Row* const rows[] = {
             CR::rows::ui_plate_name_font.row, CR::rows::ui_plate_name_colour.row, CR::rows::ui_plate_ping.row,
             CR::rows::ui_plate_health.row,    CR::rows::ui_plate_health_place.row,   CR::rows::ui_plate_health_colours.row,
             CR::rows::ui_plate_hunger.row,
             CR::rows::ui_plate_sleep.row,     CR::rows::ui_plate_voice.row,       CR::rows::ui_plate_bubble.row,
-            CR::rows::ui_plate_backdrop.row};
+            CR::rows::ui_plate_backdrop.row,  CR::rows::ui_plate_away.row};
+        static_assert(std::size(rows) == PS::kElementCount, "a row per element");
         size_t n = 0;
         const Entry* entries = Entries(n);
         size_t seen = 0;
@@ -102,6 +104,7 @@ bool IsElement(size_t index) {
 bool g_gateOff = false;     // the dev red arm: a closed row stays enabled, so it stages as an open one does
 
 ue_wrap::CachedObjRef g_copyRow, g_copyButton, g_previewBox, g_caption, g_holder, g_outer;
+const char* g_copyWhy = nullptr;   // the reason the Copy to Custom row's words begin with, null for none
 bool                  g_captionNone = false;   // the caption says that no plate is shown
 bool                  g_offDraws = false;      // the dev red arm: the preview draws under Off too
 NC::Composed          g_plate;          // the preview plate's widgets
@@ -115,9 +118,9 @@ std::string Shown(size_t index) {
     return index < n ? ChosenToken(index, entries[index]) : std::string();
 }
 
-// The style the staged style row names; one the parse refuses is Minimal, the row's fail-closed value.
+// The style the staged style row names; one the parse refuses is the row's default, as the plate itself reads it.
 PS::PresetId ShownPreset() {
-    PS::PresetId id = PS::PresetId::Minimal;
+    PS::PresetId id = PS::DefaultPreset();
     const Places& w = Where();
     if (w.found) PS::ParsePreset(Shown(w.preset).c_str(), id);
     return id;
@@ -125,9 +128,9 @@ PS::PresetId ShownPreset() {
 
 // ESlateVisibility, as the state pass sets it on the rows.
 constexpr uint8_t kCollapsedVis = 1, kSelfHitTestInvisibleVis = 4;
-// The style a state pass read once: its eleven rows are judged against it, so the ini is read once and not eleven times.
+// The style a state pass read once: its Custom rows are judged against it, so the ini is read once and not once a row.
 bool          g_inPass = false;
-PS::PresetId  g_passId = PS::PresetId::Minimal;
+PS::PresetId  g_passId{};   // read inside a pass only, which sets it first
 // The Copy to Custom row and the preview follow the search too: what each was last given (visibility + 1), and the game's answer
 // for the Copy row's own label under the text it was asked with.
 uint8_t       g_copyVis = 0, g_previewVis = 0;
@@ -159,6 +162,7 @@ NC::PlateData Sample(const char* nick) {
     d.foodPct = 62;
     d.sleepPct = 80;
     d.voice = NC::Voice::Speaking;
+    d.away = true;
     return d;
 }
 
@@ -206,22 +210,40 @@ void Preview() {
 // A ready style is one with a table to copy: not Custom, and not Off.
 bool ReadyStyle(PS::PresetId id) { return id != PS::PresetId::Custom && id != PS::PresetId::Off; }
 
-// The Copy button answers while the shown style is a ready one: there is a style to copy.
-void EnableCopy() {
-    if (void* const button = g_copyButton.Get()) U::SetWidgetEnabled(button, ReadyStyle(ShownPreset()));
-}
-
 void OnCopyClick(void* /*widget*/, void*) { Copy(); }
 
 std::wstring CopyLabel() { return coop::text::FromUtf8Lossy(l10n::T("Copy to Custom")); }
 
-// The Copy to Custom row's three texts. The row's beginCalc writes them into its widgets, now and at every later call of the
-// game's.
-bool WriteCopyWords(void* row) {
-    const std::wstring desc = coop::text::FromUtf8Lossy(
+// Why the Copy button does not answer under the style shown; null while it does.
+const char* CopyClosed() {
+    const PS::PresetId id = ShownPreset();
+    if (ReadyStyle(id)) return nullptr;
+    return id == PS::PresetId::Off ? L10N_MARK("No nameplates are shown.") : L10N_MARK("The style is already Custom.");
+}
+
+// The Copy to Custom row's words under the pointer: why its button is closed, then what the button does.
+bool DescribeCopy(void* row) {
+    g_copyWhy = CopyClosed();
+    std::wstring text;
+    if (g_copyWhy) text = coop::text::FromUtf8Lossy(l10n::T(g_copyWhy)) + L"\n\n";
+    text += coop::text::FromUtf8Lossy(
         l10n::T("Fills the Custom rows with the style shown above and switches the style to Custom. Nothing is saved until you "
                 "press Apply."));
-    return FIO::WriteTextProperty(row, L"name", CopyLabel().c_str()) && FIO::WriteTextProperty(row, L"description", desc.c_str()) &&
+    return FIO::WriteTextProperty(row, L"description", text.c_str());
+}
+
+// The Copy button answers while the shown style is a ready one: there is a style to copy. Closed, its row says why.
+void EnableCopy() {
+    if (void* const button = g_copyButton.Get()) U::SetWidgetEnabled(button, ReadyStyle(ShownPreset()));
+    void* const row = g_copyRow.Get();
+    if (row && CopyClosed() != g_copyWhy && !DescribeCopy(row))
+        UE_LOGW("%s: the Copy to Custom row's description could not be written", kTag);
+}
+
+// The Copy to Custom row's three texts. The row's beginCalc writes the name and the button's into its widgets, now and at every
+// later call of the game's.
+bool WriteCopyWords(void* row) {
+    return FIO::WriteTextProperty(row, L"name", CopyLabel().c_str()) && DescribeCopy(row) &&
            FIO::WriteTextProperty(row, L"buttonText", coop::text::FromUtf8Lossy(l10n::T("Copy")).c_str());
 }
 
@@ -294,23 +316,28 @@ bool EndSection(int section, void* settings, void* body, const char** why) {
     return true;
 }
 
-// The table's one state hook, so it asks the cheats row's rule first (mod_settings_cheats.h).
 bool ElementState(const Entry& e, RowState& out) {
-    if (cheats_row::State(e, out)) return true;
     const Places& w = Where();
     if (!w.found) return false;
     size_t n = 0;
     const size_t index = static_cast<size_t>(&e - Entries(n));
     if (index == w.size) {   // open for every style but Off; closed, it keeps what is staged for it
-        out = {true, (g_inPass ? g_passId : ShownPreset()) != PS::PresetId::Off, true, nullptr};
+        const bool off = (g_inPass ? g_passId : ShownPreset()) == PS::PresetId::Off;
+        out = {true, !off, true, nullptr, off ? L10N_MARK("The style is Off, so there is no plate to size.") : nullptr};
         return true;
     }
     if (!IsElement(index)) return false;
     out = {true, true, true, nullptr};
     const PS::PresetId id = g_inPass ? g_passId : ShownPreset();
     if (id == PS::PresetId::Custom) return true;
+    // Under Off the Copy button is closed too, so there is no style to copy from: the preview's own words say why.
+    const char* const reason = id == PS::PresetId::Off ? L10N_MARK("No nameplates are shown.")
+                                                       : L10N_MARK("To change it, press Copy to Custom.");
     for (int k = 0; k < PS::kElementCount; ++k)
-        if (w.element[k] == index) out = {true, g_gateOff, true, PS::ElementToken(PS::Preset(id), static_cast<PS::Element>(k))};
+        if (w.element[k] == index) {
+            const char* const shown = PS::ElementToken(PS::Preset(id), static_cast<PS::Element>(k));
+            out = {true, g_gateOff, true, shown, g_gateOff ? nullptr : reason};
+        }
     return true;
 }
 
@@ -320,7 +347,7 @@ void OnStaged(size_t index) {
     if (!w.found || (index != w.preset && index != w.size && !IsElement(index))) return;
     EnableCopy();
     Preview();
-    if (index == w.preset) ApplyStates();   // the eleven rows open or close with the style
+    if (index == w.preset) ApplyStates();   // the Custom rows open or close with the style
 }
 
 void OnFilled() {
@@ -388,7 +415,6 @@ void Register() {
     h.filled = &OnFilled;
     h.staged = &OnStaged;
     h.unmade = &OnUnmade;
-    h.state = &ElementState;
     h.pass = &OnPass;
     h.relabel = &OnRelabel;
     part::Register(h);
@@ -419,11 +445,11 @@ int NameplatePreviewHealth() {
 }
 
 
-bool DevNameplatePick(const coop::config_registry::Row* row, const std::string& token) {
+bool DevNameplatePick(const coop::config_registry::Row* row, const std::string& token, size_t nth) {
     size_t n = 0;
     const detail::Entry* entries = detail::Entries(n);
     for (size_t i = 0; i < n; ++i)
-        if (entries[i].row == row) {
+        if (entries[i].row == row && nth-- == 0) {
             detail::FillToken(i, token);
             detail::OnChange(i);
             return true;
@@ -431,6 +457,8 @@ bool DevNameplatePick(const coop::config_registry::Row* row, const std::string& 
     return false;
 }
 
+
+void* NameplateCopyRow() { return detail::nameplates::g_copyRow.Get(); }
 
 void* NameplateCopyButton() { return detail::nameplates::g_copyButton.Get(); }
 

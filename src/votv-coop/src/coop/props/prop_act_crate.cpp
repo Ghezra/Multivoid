@@ -92,12 +92,6 @@ void* ComponentOf(void* o, R::InstanceOffset& f) {
     return v && R::IsLive(v) ? v : nullptr;
 }
 
-// One entry of the crate's own graph, as the game's own graph reaches it.
-bool CallEntry(void* crate, int32_t entry) {
-    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(crate), kUbergraph));
-    return f.valid() && f.Set<int32_t>(L"EntryPoint", entry) && ue_wrap::Call(crate, f);
-}
-
 // Whether a component is active now (UActorComponent::IsActive); false when the call does not run.
 bool ComponentActive(void* comp) {
     ue_wrap::ParamFrame f(comp ? R::FindDispatchFunctionCached(R::ClassOf(comp), L"IsActive") : nullptr);
@@ -185,7 +179,7 @@ void PostAction(const sg::Call& c) {
     if (!c.object || g_marked.Raw() != c.object) return;
     void* const crate = g_marked.Get();
     g_marked.Reset();
-    if (crate) CallEntry(crate, kUserLegEntry);
+    if (crate) ue_wrap::CallGraphEntry(crate, kUbergraph, kUserLegEntry);
 }
 
 // ---- the host's half ----
@@ -209,7 +203,7 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload&, vo
         coop::prop_act_state::SendStateTo(slot, crate);
         return true;
     }
-    if (!CallEntry(crate, kAlarmEntry) || !FlagOf(crate, alarm) || !alarm) return false;
+    if (!ue_wrap::CallGraphEntry(crate, kUbergraph, kAlarmEntry) || !FlagOf(crate, alarm) || !alarm) return false;
     // The press's sparks, which the presser's leg plays on the asker's copy alone: the host's player hears them too (issue 72).
     void* const sparks = ComponentOf(crate, s_sparks);
     const bool sparked = sparks && !ComponentActive(sparks) && CC::Activate(sparks);

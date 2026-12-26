@@ -93,7 +93,6 @@ Arm ArmOf() {
     g_resolved = true;
     const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::ragdoll_drill);
     static const struct { const char* name; Arm arm; } kArms[] = {
-        {"outfit", Arm::Outfit}, {"skinjoin", Arm::SkinJoin}, {"skinrepair", Arm::SkinRepair},
         {"body", Arm::Body}, {"plush", Arm::Plush}, {"follow", Arm::Follow}, {"join", Arm::Join}, {"join2", Arm::Join2},
         {"skin", Arm::Skin}, {"longflop", Arm::LongFlop}, {"hostile", Arm::Hostile}, {"cost", Arm::Cost}, {"push", Arm::Push}};
     for (const auto& a : kArms)
@@ -109,9 +108,6 @@ const char* ArmName() {
     case Arm::Join: return "join";
     case Arm::Join2: return "join2";
     case Arm::Skin: return "skin";
-    case Arm::Outfit: return "outfit";
-    case Arm::SkinJoin: return "skinjoin";
-    case Arm::SkinRepair: return "skinrepair";
     case Arm::LongFlop: return "longflop";
     case Arm::Hostile: return "hostile";
     case Arm::Cost: return "cost";
@@ -260,7 +256,6 @@ void Tick(coop::net::Session* session) {
         if (!g_cleaned) {
             g_cleaned = true;
             RoundsReset();
-            OutfitReset();
             JoinReset();
             CostReset();
             PushReset();
@@ -277,9 +272,6 @@ void Tick(coop::net::Session* session) {
     }
     Pump();
     switch (arm) {
-    case Arm::Outfit:
-    case Arm::SkinRepair:
-    case Arm::SkinJoin: OutfitTick(); break;
     case Arm::Hostile: HostileTick(); break;
     case Arm::Cost: CostTick(); break;
     case Arm::Push: PushTick(); break;
@@ -298,7 +290,6 @@ void OnDisconnect() {
     using namespace detail;
     Restore();
     ViewReset();
-    OutfitReset();
     RoundsReset();
     JoinReset();
     HostileReset();

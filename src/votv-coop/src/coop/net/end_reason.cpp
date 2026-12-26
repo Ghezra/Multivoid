@@ -105,7 +105,7 @@ constexpr Row kRows[] = {
     {EndReason::WorldNotSent,            {"MV-H38", L10N_MARK("The host could not send its world to this machine.")}},
     {EndReason::MalformedPicture,        {"MV-H39", L10N_MARK("This machine sent the host pictures an honest sender never makes.")}},
     {EndReason::MalformedJoin,           {"MV-H40", L10N_MARK("Your game sent join data this server could not read. Make sure you both run the same Multivoid build.")}},
-    {EndReason::HostsOwnIdentity,        {"MV-H41", L10N_MARK("This game has the same player identity as the host, so it cannot join as another player. One Windows account is one player: every game started on it has the same identity, whichever folder it is in. To join, play the second game on a second Windows account.")}},
+    {EndReason::HostsOwnIdentity,        {"MV-H41", L10N_MARK("You are joining as the same player as the host, so you cannot join. Both games use the same mod folder, so the mod takes them for one player. To play as two players on one PC, give the second game a mod folder of its own (in a mod manager, another profile).")}},
     {EndReason::WispThrewYouOut,         {"MV-H42", L10N_MARK("A wisp threw you out of the game. You can join again.")}},
     {EndReason::HostWispQuit,            {"MV-H43", L10N_MARK("A wisp closed the host's game.")}},
     // T -- the transport decided
@@ -126,6 +126,9 @@ constexpr int kLast = 127;
 static_assert(V(EndReason::kTransportLast) <= kLast, "the code range is 1..127");
 static_assert(k_ESteamNetConnectionEnd_App_Min + kLast <= k_ESteamNetConnectionEnd_App_Max,
               "every code must fit the transport's application range");
+// A family that grows past its range takes the next one's codes, and the first row found would then speak for both.
+static_assert(V(EndReason::kJoinerLast) < V(EndReason::kHostFirst) && V(EndReason::kHostLast) < V(EndReason::kTransportFirst),
+              "a family of codes runs into the next one");
 // Every enumerator has a row: the families are contiguous, so the row count is the sum of the
 // three spans (the self-test below rules out a duplicated code, which is the other way to reach
 // this count).
@@ -295,7 +298,7 @@ bool RunSelftest() {
         check(ReadUdpPortDetail(UdpPortDetail(1, false, ""), port, copy, program) && port == 1 && !copy && program.empty(),
               "a nameless holder's port reads back", "MV-J39");
         check(!ReadUdpPortDetail("udp_port=", port, copy, program) && !ReadUdpPortDetail("udp_port=5x", port, copy, program) &&
-                  !ReadUdpPortDetail("UDP port 5 could not be opened", port, copy, program) && port == 1,
+                  !ReadUdpPortDetail(std::string(kUdpPortShutDetail) + "5", port, copy, program) && port == 1,
               "another cause's detail is not read as a held port", "MV-J39");
     }
     check(FromTransportEnd(k_ESteamNetConnectionEnd_App_Generic) == EndReason::HostClosed,

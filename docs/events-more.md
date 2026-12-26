@@ -137,22 +137,16 @@ The food a player gives the hunting Ariral (`npc_arirFollower_C`, the `arirFollo
 half second the follower takes the held item of the first player within 1 m (`forceDrop`, then its `pickup`: a shrimp
 pack +20, another food +3) and punches an empty hand. On the host a client's puppet never holds anything, so the
 host's follower punched a client holding food, the punch was refused on the puppet, and the client kept its food; on
-the client its copy ran the same loop on its own. The grab is the host's (`coop/creatures/arir_feed`): a punch on a
-puppet whose owner holds a food (its hand lane's announce, spent through `coop/player/hand_spend`) is the feed
-instead, the food spawned at the puppet and given to the follower's own `pickup` and eat animation, and the owner told
-to empty its hand (`EventCue` 143); any other punch is delivered to its owner as a `PlayerHit`. That punch was the follower's empty-hand branch, which sets its
-`slapped` and runs it off to a far point where it ends itself, so a client's feed ran the follower off at once where a
-single player's does not. Now a client puppet whose owner holds a food, within 3 m of a follower, holds that hand's
-display mirror, so the follower takes its own take branch: its `forceDrop` of the puppet spends the owner's food into
-the puppet's `droppedItem`, its `pickup` eats it, and nothing slaps. As in single player, an empty hand still within 1 m
-is slapped next. `[V]` (`coop/dev/entity_probe`, `feedstay`, three peers: slot 1's shrimp pack taken, `slapped` 0 and
-the follower 60 cm from slot 1 3 s later; red `arir_take_off`: the punch's feed, `slapped` 1, the follower 12 m off.) A copy's `pickup`, its
-`forceDrop` of its own player and its punch on that player are refused on a client, and a puppet's `forceDrop` (which
-would drop the machine's own hand) on every machine. The event's follower did not reach a client at all: its trigger
+the client its copy ran the same loop on its own. The host decides the grab for a guest (`coop/creatures/follower_host`,
+[npcs-and-kerfur.md](npcs-and-kerfur.md)): one that holds a thing is asked to let go of it, the dropped thing goes to the
+follower's own `pickup`, and only an empty hand is punched, which reaches its owner as a `PlayerHit`. A feed does not slap,
+so the follower stays by a client that fed it as in single player; as there, an empty hand still within 1 m is slapped
+next. (`coop/dev/entity_probe`, `feedstay`; red `follower_red` `request`.) A puppet's `forceDrop` (the killer wisp's grab),
+which would drop the machine's own hand, is refused on every machine (`coop/props/prop_food_sync`). The event's follower did not reach a client at all: its trigger
 (`trigger_spawnFollowingArir_C`) is now a spawn source of the npc lane (`coop/creatures/npc_world_enum`). `[V]`
 (`coop/dev/entity_probe`, mode `feed`, three peers: before, slot 1 had no copy of the follower, its shrimp pack beside
-the host's follower stayed in its hand and every peer stayed at 0; after, slot 1's empty hand took the host's slap as a
-`PlayerHit`, its shrimp pack was eaten by the host's follower, its hand emptied and every peer went to 20.00, and the
+the host's follower stayed in its hand and every peer stayed at 0; after, on this build's earlier lane, slot 1's empty hand
+took the host's slap as a `PlayerHit`, its shrimp pack was eaten by the host's follower, its hand emptied and every peer went to 20.00, and the
 host's own feed reached every peer.) In the game picnic food earns nothing: no script of the picnic or its basket calls
 `addAriralRep` on this build.
 
@@ -295,7 +289,7 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the float's show | `coop/world/agrav_sync` |
 | the skeleton chair | `coop/world/skele_chair_sync` |
 | the Arirals' reputation | `coop/world/arir_rep_sync`; `coop/dev/week2_drill` (`rep`) |
-| the hunting Ariral's grab and feed | `coop/creatures/arir_feed`, `coop/creatures/creature_hit`, `coop/player/player_damage`; `coop/dev/entity_probe` (mode `feed`) |
+| the hunting Ariral's grab and feed | `coop/creatures/follower_host`, `coop/creatures/creature_hit`, `coop/player/player_damage`; `coop/dev/entity_probe` (mode `feed`) |
 | the drills | `coop/dev/entity_probe` (`fridge`, `bombbox`, `sndpath`, `skelechair`), `coop/dev/week3_drill` (`lantern`) |
 | the Easter zone and the ominous bunny | `coop/world/easter_sync`, `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`easter`) |
 | the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |

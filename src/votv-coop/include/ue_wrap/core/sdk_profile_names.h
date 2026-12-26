@@ -68,6 +68,8 @@ inline constexpr const wchar_t* NpcClass_Orborb       = L"npc_orborb_C";
 inline constexpr const wchar_t* NpcClass_ArirFollower = L"npc_arirFollower_C";
 inline constexpr const wchar_t* NpcClass_AriralShooter   = L"npc_ariral_shooter_C";
 inline constexpr const wchar_t* NpcClass_AriralPigBeater = L"npc_ariral_pigBeater_C";
+// The slapper, a child of npc_arirFollower_C: mirrored through its parent's row of kNpcAllowlist.
+inline constexpr const wchar_t* NpcClass_ArirSlapper     = L"arirSlapper_C";
 // Event and late-game creatures in the same layer (verified against the CXX header dump):
 // killerwisp_C (Akillerwisp_C : ACharacter, the lethal yellow Killer Wisp, not the base wisp_C
 // swarm nor the coloured per-player wisps; AIPerception plus a Target APawn; spawned by
@@ -186,13 +188,6 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
                                    // (cig_C); its box, size and rate ride the birth blob (coop/world/world_actor_fire)
     // Ghezra/Multivoid's, the classes its own lanes mint on the host:
     L"ufoAbducter_C",              // the UFO that lifts a beaten Firetank, minted by the Firetank (firetank_C)
-    L"eriePlushLive_evil_C",       // the living Erie turned evil, and turned good: the leaf names, matched exactly
-    L"eriePlushLive_good_C",
-    L"erieDrag_evil_C",            // the dragged Erie's evil and good forms
-    L"erieDrag_good_C",
-    L"erieChop_C",                 // the sliced Erie's chop, which mints a new Erie at its end
-    L"erieRise_C",                 // an Erie rising from a dug hole
-    L"fire_white_C",               // the white fire an Erie's descent leaves
     L"artilleryMissle_C",          // the angry flesh's missile
     L"rufusCorpse_C",              // a Rufus's corpse, minted by its death on the host
     L"lockerCorpse_C",             // the gore-in-a-locker scene, minted by the gamemode's locker roll
@@ -205,7 +200,6 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"arirGun_shoot_C",            // a wire gun's shots, minted by its wirePass (prop_wireComponent_rozgun_C); a held
     L"tentacleBallShot_C",         //   arir gun's own shot is each peer's (coop/world/shared_births), since every
     L"kavotiaShot_C",              //   peer's copy fires (coop/props/arir_gun_sync)
-    L"eriePlushLive_C",            // the Erie alive, minted by an Erie hold or the Erie plush's burst (each refused on a client)
     L"superHolyShitAngryBunny_C",  // the angry bunny an eaten bunny egg's spawner mints (bunnySpawner_C, the host's eat)
     L"doohickeyLazer_red_C",       // and its lasers
     L"ceilingstars_C",             // the star spawner's ceiling stars (coop/shots/shot_hosted), a host holder's caught
@@ -233,6 +227,14 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
                                    // the asmodena's fireball and the dev pawn's fire spawn it too, from brains a
                                    // mirror does not run (npc_mirror.cpp), so on the host alone
     L"erieDrag_C",                 // the Erie hold's drag-off: the evil one's at its 100th hit (coop/shots/shot_hosted)
+    L"eriePlushLive_C",            // the living Erie, born of an Erie hold (coop/creatures/erie_sync); its evil and good
+    L"eriePlushLive_evil_C",       // forms, the dragged Erie's, the chop, a dug Erie's rise and the white fire of its
+    L"eriePlushLive_good_C",       // descent: each loads only with its family, so each is matched here by its name
+    L"erieDrag_evil_C",
+    L"erieDrag_good_C",
+    L"erieChop_C",
+    L"erieRise_C",
+    L"fire_white_C",
     L"cookier_C",                  // the Cookier, placed in the map: the host's, enrolled for its walk (coop/world/cookier_sync)
 };
 inline constexpr size_t kWorldActorAllowlistSize =
@@ -287,8 +289,8 @@ inline constexpr const wchar_t* DetachFromControllerFn = L"DetachFromControllerP
 inline constexpr const wchar_t* SkeletalMeshComponentClass = L"SkeletalMeshComponent";
 inline constexpr const wchar_t* SkinnedMeshComponentClass = L"SkinnedMeshComponent";
 inline constexpr const wchar_t* SetSkeletalMeshFn = L"SetSkeletalMesh";   // USkinnedMeshComponent
-inline constexpr const wchar_t* SetMasterPoseComponentFn = L"SetMasterPoseComponent";
 inline constexpr const wchar_t* SetAnimClassFn = L"SetAnimClass";         // USkeletalMeshComponent
+inline constexpr const wchar_t* SetMasterPoseComponentFn = L"SetMasterPoseComponent";  // USkinnedMeshComponent
 
 // UStaticMeshComponent::SetStaticMesh: the trash-proxy mirror's mesh swap (pile <-> clump, the
 // mesh resolved from chipType through getChipPileType); resolved from its own class.
@@ -408,6 +410,7 @@ inline constexpr const wchar_t* FinishAddComponentFn = L"FinishAddComponent";   
 inline constexpr const wchar_t* SetTintColorAndOpacityFn = L"SetTintColorAndOpacity";// FLinearColor
 inline constexpr const wchar_t* RequestRedrawFn = L"RequestRedraw";                  // sets bRedrawRequested
 inline constexpr const wchar_t* RequestRenderUpdateFn = L"RequestRenderUpdate";      // forces render-state/RT refresh
+inline constexpr const wchar_t* SetTickableWhenPausedFn = L"SetTickableWhenPaused";  // on UActorComponent
 inline constexpr const wchar_t* SetComponentTickEnabledFn = L"SetComponentTickEnabled";  // on UActorComponent -- a runtime-added WidgetComponent doesn't tick -> never draws its RT
 inline constexpr const wchar_t* IsComponentTickEnabledFn = L"IsComponentTickEnabled";  // on UActorComponent -- a park restarts only a movement it stopped
 inline constexpr const wchar_t* NameplateSetTextFn = L"SetText";                     // UTextBlock::SetText(FText)
@@ -491,9 +494,9 @@ inline constexpr const wchar_t* GetNumBonesFn = L"GetNumBones";
 inline constexpr const wchar_t* GetBoneNameFn = L"GetBoneName";              // (int32)->FName
 
 // Physics-prop pickup: the hook surface is the engine-native UPhysicsHandleComponent UFunctions.
-// The BP-side verbs on mainPlayer_C (smoothGrab, pickupObject, dropGrabObject, ...) are BP-pure
-// and inlined by their callers, so they never appear as ProcessEvent's function. What does
-// dispatch during a grab: InpActEvt_use (the E press), grab__UpdateFunc / grab__FinishedFunc (the
+// The BP-side verbs on mainPlayer_C (smoothGrab, pickupObject, dropGrabObject, ...) are called by
+// other script and then never appear as ProcessEvent's function; our own let-go calls
+// dropGrabObject (engine_mainplayer). What does dispatch during a player's grab: InpActEvt_use (the E press), grab__UpdateFunc / grab__FinishedFunc (the
 // `grab` timeline), GrabComponentAtLocation* (pickup), SetTargetLocation* (every tick),
 // ReleaseComponent (drop).
 
@@ -564,6 +567,8 @@ inline constexpr const wchar_t* MainPlayerForceWakeupFn = L"forceWakeup";
 // saveSlot.health; coop/player/player_damage refuses it on a peer's puppet. The FName keeps its
 // spaces.
 inline constexpr const wchar_t* MainPlayerAddPlayerDamageFn = L"Add Player Damage";
+// The pawn's own let-go of what it grabs, light or heavy: no throw.
+inline constexpr const wchar_t* MainPlayerDropGrabObjectFn = L"dropGrabObject";
 
 inline constexpr const wchar_t* MaterialInstanceConstantClassName = L"MaterialInstanceConstant";
 

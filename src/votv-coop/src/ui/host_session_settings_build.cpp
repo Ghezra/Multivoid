@@ -1,6 +1,6 @@
-// ui/host_session_settings_build.cpp -- the session window's widget tree: the dialogs' frame (ui/native_window_frame) with the five
-// answers as settings rows, the port to open under the last of them, the status box and the two hanging buttons. The window's logic
-// (its clicks, its host action and its showing) is host_session_settings.cpp; the handles the two share are
+// ui/host_session_settings_build.cpp -- the session window's widget tree: the dialogs' frame (ui/native_window_frame) with the save
+// and the player limit named under its title, the three answers as settings rows, the status box and the hanging buttons. The
+// window's logic (its clicks, its host action and its showing) is host_session_settings.cpp; the handles the two share are
 // host_session_settings_state.h.
 
 #include "host_session_settings_state.h"
@@ -8,9 +8,17 @@
 #include "ui/native_screen_rows.h"
 #include "ui/native_window_frame.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+#include "coop/dev/turn_on_drill.h"   // the drill's red: the status box held at one height
+
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/sdk_profile.h"
+#include "ue_wrap/engine/save_slots_screen.h"
+#include "ue_wrap/engine/size_box_limits.h"
 #include "ue_wrap/engine/umg_build.h"
+
+#include <cstdlib>
 
 namespace ui::host_session_settings::detail {
 
@@ -18,6 +26,7 @@ namespace U  = ue_wrap::umg;
 namespace P  = ue_wrap::profile;
 namespace NR = ui::native_screen_rows;
 namespace WF = ui::native_window_frame;
+namespace SSS = ue_wrap::save_slots_screen;
 
 namespace {
 
@@ -31,13 +40,15 @@ void HeadMark(void* controls, const char* help, const char* row) {
     else UE_LOGW("host_session_settings: the \"(?)\" of %s did not spawn -- the row has no help", row);
 }
 
-// A black framed box of fixed height in `col` holding one wrapping line of text: the status line. Returns the text block.
+// A black framed box in `col` holding one wrapping text, at least kStatusH high (kStatusOpenPortH for an Open port
+// game, whose text has a line of its own about the port): the status line. Returns the text block.
 void* BuildStatusBox(void* col) {
     void* const sizer = NS::Spawn(L"SizeBox", col);
     void* const frame = sizer ? NS::AddFramedBox(sizer, NS::Black(), 2.f) : nullptr;
     void* const inner = frame ? NS::Spawn(L"VerticalBox", frame) : nullptr;
     if (!inner) return nullptr;
-    U::SetSizeBoxHeight(sizer, kStatusH);
+    if (coop::dev::turn_on_drill::FixedStatusBox()) U::SetSizeBoxHeight(sizer, kStatusH);
+    else if (!U::SetSizeBoxMinHeight(sizer, g_direct ? kStatusOpenPortH : kStatusH)) UE_LOGW("host_session_settings: the status box took no least height");
     U::SetContent(sizer, frame);
     if (void* s = U::AddChild(frame, inner)) {
         U::SetSlotAlign(s, P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign, NS::kFill, NS::kFill);
@@ -60,48 +71,48 @@ void* BuildScreen() {
     if (!WF::Build(spec, frame)) return nullptr;
     void* col = frame.column;
 
-    // ---- the five answers, as the game's settings rows, and the port an Open port game listens on ----
+    // Which save this is about, and how many it takes, quiet: the screen that named it is behind the window. The limit is
+    // changed in Settings, and only shown here.
+    char save[400];
+    const int limit = coop::config::ResolveInt(::coop::config_registry::rows::net_max_players);
+    l10n::Fmt(save, sizeof(save), l10n::T("Save: %1$s. Up to %2$d players, you included."),
+              coop::text::ToUtf8(SSS::SelectedSlot(SSS::MainMenuScreen())).c_str(), limit);
+    const ue_wrap::FLinearColor quiet = NS::Srgb(0xA0, 0xA0, 0xA0);
+    g_saveLine = WF::AddTextLine(col, save, quiet, WF::kBodyMarginPx, WF::kCheckGapPx);
+    if (!g_saveLine) UE_LOGW("host_session_settings: the line naming the save did not spawn");
+
+    // ---- the three answers, as the game's settings rows ----
     void* section = NR::BuildSection(col, nullptr);
-    NR::Row name, who, password, listed, hosting, port;
+    NR::Row name, password, listed;
     if (!section || !NR::BuildRow(section, Wide(l10n::T("Session name")).c_str(), name) ||
-        !NR::BuildRow(section, Wide(l10n::T("Who may join")).c_str(), who) ||
         !NR::BuildRow(section, Wide(l10n::T("Password")).c_str(), password) ||
-        !NR::BuildRow(section, Wide(l10n::T("Show in the server browser")).c_str(), listed) ||
-        !NR::BuildRow(section, Wide(l10n::T("Hosted with")).c_str(), hosting) ||
-        !NR::BuildRow(section, Wide(l10n::T("Port to open")).c_str(), port)) {
+        !NR::BuildRow(section, Wide(l10n::T("Show in the server browser")).c_str(), listed)) {
         ReleaseScreen();
         return nullptr;
     }
 
     g_nameField = TF::Create(name.controls, Wide(l10n::Tc("field hint", "server name")).c_str(), kNameMaxBytes, kFieldW);
     if (!g_nameField) { ReleaseScreen(); return nullptr; }
-    g_whoBtn = NR::BuildValueButton(who, L"");
     // 64, matching the join prompt: the authoring side must not truncate what the joining side accepts. An empty box says
     // "(none)" in grey: the foreground is what the hint is drawn from.
-    const ue_wrap::FLinearColor quiet = NS::Srgb(0xA0, 0xA0, 0xA0);
     g_pwField = TF::Create(password.controls, Wide(l10n::Tc("field hint", "(none)")).c_str(), 64, kFieldW, false, &quiet);
     HeadMark(listed.controls,
-             l10n::T("Off: your game is not listed, but it still registers your address, the game's name and "
-                     "version, and how many are playing (no player names) with the server list, so friends with "
-                     "your code can join. Online services off: nothing registers."),
+             l10n::T("On: everyone sees your game in Join a game.\n\nOff: only friends with your join code can find it. For the code "
+                     "to work, your game still registers your address, the game's name and version, and how many are playing (not "
+                     "who) with the server list. With Online services off nothing registers, and there is no code."),
              "Show in the server browser");
     g_listedBtn = NR::BuildCheckButton(listed, &g_listedImage);
-    g_hostingBtn = NR::BuildValueButton(hosting, L"");
-    // Plain text: this window reads the port and never writes it. The logic fills it (Repaint).
-    HeadMark(port.controls,
-             l10n::T("Friends outside your network can join only when this UDP port is forwarded to this PC in your router. "
-                     "Friends on your own network or on a VPN need nothing. Change it in Settings > Multiplayer: Hosting."),
-             "Port to open");
-    g_portText = NS::AddText(port.controls, L"", 16, NS::Value(), NS::kJustRight, 0.f);
-    if (g_portText) NS::SetHSlot(NS::SlotOf(g_portText), 0.f, NS::kRight, NS::kCenter);
-    if (!g_pwField || !g_whoBtn || !g_listedBtn || !g_hostingBtn || !g_portText) { ReleaseScreen(); return nullptr; }
+    if (!g_pwField || !g_listedBtn) { ReleaseScreen(); return nullptr; }
 
     // ---- the status line ----
     g_status = BuildStatusBox(col);
     if (!g_status) { ReleaseScreen(); return nullptr; }
 
-    // The two hanging buttons: Back at the left, Host the primary at the right.
-    g_backBtn = WF::AddButton(frame, l10n::T("Back"), WF::kButtonGapPx);
+    // The hanging buttons: Turn on while it has a use, Back, Host the primary at the right. Turn on
+    // stands first: when its press takes it away the row centres again, and the button that then slides under the pointer
+    // is Back, never Host.
+    g_turnOnBtn = WF::AddButton(frame, l10n::Tc("button", "Turn on"), WF::kButtonGapPx);
+    g_backBtn = g_turnOnBtn ? WF::AddButton(frame, l10n::T("Back"), WF::kButtonGapPx) : nullptr;
     g_hostBtn = g_backBtn ? WF::AddButton(frame, l10n::Tc("button", "Host"), 0.f) : nullptr;
     if (!g_backBtn || !g_hostBtn || !BindEvents()) { ReleaseScreen(); return nullptr; }
 

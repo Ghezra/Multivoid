@@ -37,11 +37,16 @@ set(VOTVCOOP_SOURCES
     src/coop/player/local_death_edge.cpp
     src/coop/player/client_model.cpp
     src/coop/player/skin_effects.cpp
+    src/coop/player/skin_label.cpp
     src/coop/player/skin_registry.cpp
     src/coop/player/skin_registry_selftest.cpp
     src/coop/player/skin_shown.cpp
     src/coop/player/skin_shown_selftest.cpp
     src/coop/player/local_body.cpp
+    src/coop/skin_file/skin_body.cpp
+    src/coop/skin_file/skin_file.cpp
+    src/coop/skin_file/skin_file_build.cpp
+    src/coop/skin_file/skin_file_selftest.cpp
     src/coop/requester_feedback/requester_feedback.cpp
     src/coop/save/save_block.cpp
     src/coop/save/save_button_disable.cpp
@@ -68,6 +73,20 @@ set(VOTVCOOP_SOURCES
     src/coop/comms/peer_action_feed.cpp
     src/coop/comms/chat_rich.cpp
     src/coop/comms/chat_rich_selftest.cpp
+    src/coop/comms/chat_channels.cpp
+    src/coop/comms/chat_channels_selftest.cpp
+    src/coop/comms/chat_channels_file.cpp
+    src/coop/comms/chat_channels_file_selftest.cpp
+    src/coop/comms/chat_table.cpp
+    src/coop/comms/chat_table_selftest.cpp
+    src/coop/comms/chat_resolve.cpp
+    src/coop/comms/chat_resolve_selftest.cpp
+    src/coop/comms/chat_words.cpp
+    src/coop/comms/chat_words_selftest.cpp
+    src/coop/comms/chat_tabs.cpp
+    src/coop/comms/chat_tabs_selftest.cpp
+    src/coop/comms/chat_circle.cpp
+    src/coop/comms/chat_circle_selftest.cpp
     src/coop/notice/hint_feed.cpp
     src/coop/notice/hint_queue.cpp
     src/coop/notice/hint_queue_selftest.cpp
@@ -94,6 +113,7 @@ set(VOTVCOOP_SOURCES
     src/coop/dispatch/event_dispatch_state.cpp
     src/coop/dispatch/event_dispatch_world.cpp
     src/coop/comms/chat_sync.cpp
+    src/coop/comms/chat_sync_selftest.cpp
     src/coop/comms/mute_notice.cpp
     src/coop/comms/ping.cpp
     src/coop/comms/chat_rate.cpp
@@ -246,6 +266,7 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/piramid_sync.cpp
     src/coop/creatures/geom_octa_sync.cpp
     src/coop/creatures/krampus_stab.cpp
+    src/coop/creatures/follower_host.cpp
     src/coop/creatures/orb_authority.cpp
     src/coop/creatures/geom_octa_relay.cpp
     src/coop/creatures/roach_consume.cpp
@@ -271,6 +292,7 @@ set(VOTVCOOP_SOURCES
     src/coop/config/config_selftest.cpp
     src/coop/config/config_review.cpp
     src/coop/config/setting_words.cpp
+    src/coop/config/message_rules.cpp
     src/coop/atomic_file/atomic_file_selftest.cpp
     src/coop/bug_report/report_redact.cpp
     src/coop/bug_report/report_form.cpp
@@ -351,11 +373,13 @@ set(VOTVCOOP_SOURCES
     src/coop/session/host_code.cpp
     src/coop/session/host_start.cpp
     src/coop/session/host_state.cpp
+    src/coop/session/host_access.cpp
     src/coop/session/host_intent.cpp
     src/coop/session/session_update_check.cpp
     src/coop/session/join_beacon.cpp
     src/coop/session/join_progress.cpp
     src/coop/session/join_curtain_state.cpp
+    src/coop/session/join_placement.cpp
     src/coop/session/join_seed.cpp
     src/coop/session/server_settings_sync.cpp
     src/coop/session/local_grants.cpp
@@ -380,6 +404,8 @@ set(VOTVCOOP_SOURCES
     src/coop/session/world_ready_answer.cpp
     src/coop/player/local_streams.cpp
     src/coop/player/local_streams_ragdoll.cpp
+    src/coop/player/away_state.cpp
+    src/coop/player/away_state_selftest.cpp
     src/coop/interactables/device_occupancy.cpp
     src/coop/interactables/claim_table.cpp
     src/coop/interactables/desk_fsm_hold.cpp
@@ -493,6 +519,7 @@ set(VOTVCOOP_SOURCES
     src/coop/net/announce_facts.cpp
     src/coop/net/udp_port_holder.cpp
     src/coop/player/hunger_share.cpp
+    src/coop/server_profile/chat_choice.cpp
     src/coop/server_profile/server_profile.cpp
     src/coop/server_profile/server_profile_selftest.cpp
     src/coop/language/language_choice.cpp
@@ -620,6 +647,8 @@ set(VOTVCOOP_SOURCES
     src/harness/autotest/autotest_nightmare.cpp
     src/harness/autotest/autotest_level_visit.cpp
     src/harness/autotest/autotest_level_visit_dump.cpp
+    src/harness/autotest/autotest_level_visit_lamp.cpp
+    src/harness/autotest/autotest_level_visit_storm.cpp
     src/harness/autotest/autotest_ufo.cpp
     src/harness/autotest/autotest_orb.cpp
     src/harness/autotest/autotest_orb_leave.cpp
@@ -682,7 +711,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/sources_commands.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_COMMANDS_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_shots.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_SHOTS_SOURCES})
-include(${CMAKE_CURRENT_LIST_DIR}/sources_player_data.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/sources_saves.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sources_printer_model.cmake)
 list(APPEND VOTVCOOP_SOURCES ${VOTVCOOP_PRINTER_MODEL_SOURCES})
 include(${CMAKE_CURRENT_LIST_DIR}/sources_fork.cmake)

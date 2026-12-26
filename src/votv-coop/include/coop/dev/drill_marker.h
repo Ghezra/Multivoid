@@ -53,6 +53,10 @@ enum class Tag : uint16_t {
     kEngineHoles = 36,   // the engine holes drill: the host's go and ack, the guest's leg results
     kPcParts = 37,       // the base computer's loose parts' drill: the step words, the answers and the host's copies
     kStrike = 38,       // the strike drill: the host's points, X then Y then Z as float bits, and both sides' step words
+    kPileTake = 39,      // the pile take drill: the peers' words, each token the sender's slot, the word and a value
+    kAway = 40,        // the away drill: the guest's states and the host's answers, each token a word in the top byte and a value
+    kOpening = 41,     // the opening drill: the peers' step words and the element ids they name, the word in the top byte
+    kErie = 42,          // the Erie drill: the Erie the host names, the verdict's end word
     // Ghezra/Multivoid's drills, above upstream's tags:
     kWire = 64,        // the wire drill: a client's verb sent, the host's words behind its own
     kJoint = 65,       // the joint drill: a client's weld or strut sent, the host's words behind its own
