@@ -9,9 +9,11 @@ Set-StrictMode -Version Latest
 # <game> = d.d.d + optional single letter (e.g. 0.9.0n); <N> = decimal, no leading zero.
 $script:TagRegex = '^v(?<game>\d+\.\d+\.\d+[a-z]?)-b(?<n>[1-9]\d*)(?<dev>-dev)?\z'   # \z: '$' would admit one trailing newline
 
-# Repo-relative path of the wire-revision header (kProtocolVersion) -- the same
-# file CMakeLists regex-parses for the build number.
+# Repo-relative path of the wire format (the message kinds the README counts).
 $script:ProtocolHeaderPath = 'src/votv-coop/include/coop/net/protocol.h'
+# Repo-relative path of the build number (kProtocolVersion) -- the same file
+# CMakeLists regex-parses.
+$script:BuildNumberPath = 'src/votv-coop/include/coop/net/build_number.h'
 
 function Get-ReleaseTagRegex { $script:TagRegex }
 
@@ -176,10 +178,13 @@ function Format-LatestGames {
 # --- Proto extraction ----------------------------------------------------
 
 # kProtocolVersion at a given commit, read via `git show` (no checkout needed).
-# Same regex family as CMakeLists.txt:30. Returns $null if absent/unparseable.
+# Same regex family as CMakeLists.txt. A commit made before the number had a header
+# of its own carries it in protocol.h, and every tag up to b410 is such a commit.
+# Returns $null if absent/unparseable.
 function Get-ProtoAtCommit {
     param([Parameter(Mandatory)][string]$Commitish, [string]$GitDir = '.')
-    $content = git -C $GitDir show "${Commitish}:$script:ProtocolHeaderPath" 2>$null
+    $content = git -C $GitDir show "${Commitish}:$script:BuildNumberPath" 2>$null
+    if ($LASTEXITCODE -ne 0) { $content = git -C $GitDir show "${Commitish}:$script:ProtocolHeaderPath" 2>$null }
     if ($LASTEXITCODE -ne 0 -or -not $content) { return $null }
     $m = [regex]::Match(($content -join "`n"), 'kProtocolVersion\s*=\s*(\d+)')
     if ($m.Success) { [int]$m.Groups[1].Value } else { $null }
@@ -352,7 +357,9 @@ function Get-ReleaseBodySource {
 # parse miss THROWS rather than returning $null into a comparison.
 function Get-ProtoFromWorktree {
     param([string]$RepoRoot = '.')
-    $p = Join-Path $RepoRoot $script:ProtocolHeaderPath
+    $p = Join-Path $RepoRoot $script:BuildNumberPath
+    # The publish job runs these scripts over a tag's tree, which may be older than the header.
+    if (-not (Test-Path -LiteralPath $p)) { $p = Join-Path $RepoRoot $script:ProtocolHeaderPath }
     if (-not (Test-Path -LiteralPath $p)) { throw "UNREADABLE build number: $p not found" }
     foreach ($ln in (Get-Content -LiteralPath $p)) {
         $m = [regex]::Match($ln, '^\s*inline constexpr uint16_t kProtocolVersion\s*=\s*(\d+)\s*;')

@@ -9,6 +9,7 @@
 #include "coop/dev/wire_census.h"
 #include "coop/net/connect_history.h"  // Floods -- the source a flood ended stays refused
 #include "coop/net/net_clock.h"        // NowMs -- the probe's echo is timed on the net layer's clock
+#include "coop/net/packet_header.h"
 #include "coop/net/peer_admission.h"   // the identity challenge every peer passes
 #include "coop/net/peer_identity.h"    // GuidForPublicKey -- the proved storage name
 #include "coop/net/player_limit.h"     // Max -- the number the refusal names

@@ -12,7 +12,7 @@
 #include "coop/net/master_slots.h"  // ServicesOffFor -- no new listing while online services are off
 #include "coop/net/peer_identity.h"  // LocalIdentityString -- the identity joiners dial
 #include "coop/net/player_limit.h"  // Max -- the lobby's players_max
-#include "coop/net/protocol.h"  // kProtocolVersion -- announced for the browser's join gate
+#include "coop/net/build_number.h"
 #include "coop/session/shutdown.h"
 #include "coop/version.h"  // kGameTarget -- the announced identity pair's game half
 #include "announce_body.h"  // co-located: the facts of a body and its byte budget

@@ -4,13 +4,14 @@
 // (de)serialisation, nothing about sockets and nothing about the engine. Both peers are x86-64
 // Windows, so structs go raw; the magic and the protocol version guard a mismatch.
 //
-// Rules of the file. kProtocolVersion is the build number of the version pair and bumps on
-// every change a peer would parse differently and on every release. A retired wire value is
-// never reused. Every reliable payload fits one datagram (kMaxReliablePayload) unless the
-// session diverts the kind to the bulk receiver. The direction, the trust and the late-join answer
-// of each kind are stated at the kind; which lane it rides, whether the host relays a client's
-// copy and whether it may be sent before the joiner's world exists are the tables in
-// session_lanes.h. The subsystem pages under docs/ carry the why.
+// Rules of the file. The build number (build_number.h) bumps on every change a peer would parse
+// differently and on every release; it lives apart, since this header reaches most of the mod.
+// A retired wire value is never reused. Every reliable payload fits one datagram
+// (kMaxReliablePayload) unless the session diverts the kind to the bulk receiver. The
+// direction, the trust and the late-join answer of each kind are stated at the kind; which lane
+// it rides, whether the host relays a client's copy and whether it may be sent before the
+// joiner's world exists are the tables in session_lanes.h. The subsystem pages under docs/
+// carry the why.
 
 #pragma once
 
@@ -27,13 +28,9 @@ namespace coop::net {
 // Magic guard: rejects a stray datagram that hits our port. The spelling is "VMTP".
 inline constexpr uint32_t kMagic = 0x564D5450u;
 
-// The build number of the version pair (game target + build). Two peers must carry the same
-// value to share a lobby; the check is byte equality per lobby, an older cohort keeps playing
-// among itself. Bumped on every wire change and on every release.
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 412;
 
 // Default LAN port (overridable via multivoid.ini "net.port=").
 inline constexpr uint16_t kDefaultPort = 47621;
@@ -6656,49 +6653,6 @@ inline constexpr float kMaxCoord = 1.0e6f;
 inline constexpr float kMaxSpeed = 1.0e5f;  // cm/s (well above any real walk/sprint)
 // The farthest a pose's base offset may name (cm, per axis): a player stands on a mover's slab, within its own bounds and a body's height.
 inline constexpr float kMaxBaseOffsetCm = 1000.f;
-
-// Fill a header in place. senderEpoch is the sender's per-process epoch; senderSlot the logical
-// origin (direct sends pass their own slot, the relay passes the true origin).
-inline void WriteHeader(PacketHeader& h, MsgType type, uint32_t seq,
-                        uint32_t senderEpoch, uint8_t senderSlot = 0) {
-    h.magic = kMagic;
-    h.version = kProtocolVersion;
-    h.type = static_cast<uint8_t>(type);
-    h.originContext = 0;
-    h.seq = seq;
-    h.senderEpoch = senderEpoch;
-    h.senderSlot = senderSlot;
-    // 0 = not stamped. Only the pose stream stamps a state time, right after this call.
-    WriteStateTimeMs24(h, 0);
-}
-
-// Validate a received buffer as one of ours: enough bytes + magic + version.
-// Returns the parsed header fields and true if the header is well-formed.
-inline bool ParseHeader(const void* data, int len, MsgType& outType, uint32_t& outSeq,
-                        uint32_t& outSenderEpoch, uint8_t& outSenderSlot) {
-    if (len < static_cast<int>(sizeof(PacketHeader))) return false;
-    PacketHeader h;
-    std::memcpy(&h, data, sizeof(h));
-    if (h.magic != kMagic || h.version != kProtocolVersion) return false;
-    outType = static_cast<MsgType>(h.type);
-    outSeq = h.seq;
-    outSenderEpoch = h.senderEpoch;
-    outSenderSlot = h.senderSlot;
-    return true;
-}
-
-// Peek the protocol version field WITHOUT requiring kProtocolVersion to
-// match. Returns the version (1..65535) if magic matches and the buffer
-// is large enough, 0 otherwise. Lets the receiver distinguish "a peer
-// talking an older/newer protocol" (recognize + close with a reason
-// string) from "random garbage / spoofed packet" (silent drop).
-inline uint16_t PeekProtocolVersion(const void* data, int len) {
-    if (len < static_cast<int>(sizeof(PacketHeader))) return 0;
-    PacketHeader h;
-    std::memcpy(&h, data, sizeof(h));
-    if (h.magic != kMagic) return 0;
-    return h.version;
-}
 
 // Reject a pose that is non-finite (NaN/Inf) or outside sane world bounds, BEFORE
 // it can reach the engine. true == safe to apply.

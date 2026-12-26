@@ -20,7 +20,7 @@
 #include "coop/config/config_report.h"
 #include "coop/mod_environment/mod_environment.h"
 #include "coop/net/peer_identity.h"
-#include "coop/net/protocol.h"
+#include "coop/net/build_number.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/roster.h"
 #include "coop/player/roster_ledger.h"

@@ -120,8 +120,8 @@ One connection carries two kinds of traffic, split by reliability rather than by
 Reliable traffic rides three lanes (high, default, transfer). Every kind that names an element or the world rides the one ordered default lane, the bulk transfer (the world save among it) rides the lowest, so a join's bulk stream never delays a teleport. A joiner's default-lane sends are held behind its snapshot until it completes. `[?]`
 A reliable send either enters the stream, enters a per-lane backlog, or the connection
 dies; it is never warned about and dropped (`coop/net/send_backlog`). The wire format is
-semantic: names, keys and positions, never engine addresses. Every message kind and the build
-number live in `coop/net/protocol.h`; a change to any wire format bumps the build number in the
+semantic: names, keys and positions, never engine addresses. Every message kind lives in
+`coop/net/protocol.h`, the build number in `coop/net/build_number.h`; a change to any wire format bumps the build number in the
 same commit, and two peers play together only when their game-version and build pair is
 byte-equal. That gate runs three times: the browser warns before a connect, the join handshake
 refuses, and the packet header is the backstop.

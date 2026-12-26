@@ -8,6 +8,7 @@
 #include "coop/net/session.h"
 
 #include "coop/net/prop_spawn_hook.h"  // the drill seam on SendPropSpawn
+#include "coop/net/packet_header.h"
 #include "coop/net/net_clock.h"  // NowMs, the net layer's one steady clock
 
 #include "coop/dev/traffic_census.h"

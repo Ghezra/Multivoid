@@ -14,6 +14,7 @@
 //     npc/worldactor/trashcarry batch stamps, whose Serialize* bodies live in their own TUs
 // The BATCH channels (npc, worldactor, trashcarry, voice) keep their own TUs.
 
+#include "coop/net/packet_header.h"
 #include "coop/net/ragdoll_pose_clamp.h"
 #include "coop/net/session.h"
 #include "ue_wrap/core/log.h"

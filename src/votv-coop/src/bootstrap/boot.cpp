@@ -21,7 +21,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/build_trust/build_trust.h"  // ComputeSelf -- this DLL's hash and type
 #include "coop/game_build/game_build.h"    // which game build runs, and what it means for us
-#include "coop/net/protocol.h"  // kProtocolVersion -- the b<N> build rev in the banner
+#include "coop/net/build_number.h"  // kProtocolVersion -- the b<N> build rev in the banner
 #include "coop/version.h"
 #include "harness/compat_boot.h"  // the compat report's boot sections
 #include "harness/harness.h"

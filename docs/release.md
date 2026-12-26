@@ -67,7 +67,7 @@ release is fired as the last thing; its publish job waits for the maintainer's a
    malformed, and only a person judges whether the prose is true.
 3. **Tag HEAD.** `git tag v<game>-b<N>[-dev]`, where HEAD's build number is N and the game is
    the target in `src/votv-coop/CMakeLists.txt`, written without dashes.
-4. **The consume commit.** Bump the build number from N to N+1 in `coop/net/protocol.h` and
+4. **The consume commit.** Bump the build number from N to N+1 in `coop/net/build_number.h` and
    append the consume row to the ledger:
 
    ```

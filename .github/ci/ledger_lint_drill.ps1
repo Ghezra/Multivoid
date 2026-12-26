@@ -18,6 +18,7 @@ $files = @(
     'README.md',
     'docs/install.md',
     'src/votv-coop/CMakeLists.txt',
+    'src/votv-coop/include/coop/net/build_number.h',
     'src/votv-coop/include/coop/net/protocol.h'
 )
 

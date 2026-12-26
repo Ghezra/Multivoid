@@ -12,7 +12,8 @@
 #include "coop/net/lobby_code.h"    // the classifier, the answers' meaning and the seam of a join by code
 #include "coop/net/master_slots.h"  // DefaultSignalingUrl -- a P2P connect's relay when none is named
 #include "coop/net/peer_identity.h"  // LocalIdentityString -- a code that names this machine's own game
-#include "coop/net/protocol.h"      // kProtocolVersion, kDefaultPort, kReleasesUrl
+#include "coop/net/build_number.h"
+#include "coop/net/protocol.h"      // kDefaultPort, kReleasesUrl
 #include "coop/session/host_state.h"  // the action latch, QueueStart, SubstrateRefusal, host_notice::Say
 #include "coop/session/code_join_end.h"  // the gate every ending of a join by code passes
 #include "coop/session/join_progress.h"

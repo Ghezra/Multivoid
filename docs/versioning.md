@@ -11,7 +11,7 @@ runbook for porting to a new game version.
 The mod is identified by two numbers, the way Paper identifies a Minecraft build: the game
 version it targets and its own build number, displayed as `Multivoid 0.9.0n b152`. There is no
 separate semantic version. The game target is set once in `src/votv-coop/CMakeLists.txt` and
-generated into a header; the build number is the wire protocol's version in `coop/net/protocol.h`,
+generated into a header; the build number is the wire protocol's version in `coop/net/build_number.h`,
 bumped by every change to any wire format and by every release. The pair is stamped into the
 DLL's version resource, printed in the boot banner, and carried in the release zip's name; the
 deploy and publish scripts refuse on a mismatch between the resource and the tree. The build
@@ -139,7 +139,7 @@ built from.
 
 | Concept | Files |
 |---|---|
-| the pair | `src/votv-coop/CMakeLists.txt`, `coop/net/protocol.h`, `coop/session/player_handshake_version.cpp` |
+| the pair | `src/votv-coop/CMakeLists.txt`, `coop/net/build_number.h`, `coop/session/player_handshake_version.cpp` |
 | the version surface | `ue_wrap/core/sdk_profile.h`, `ue_wrap/core/sdk_profile_names.h` |
 | the checks | `ue_wrap/core/reflection` (the boot health check), `harness/sdk_check` (names), `harness/fingerprint_census` (logic, [bytecode-fingerprint.md](bytecode-fingerprint.md)), `harness/compat_report` (their one report) |
 | the loader | `.github/ci/abi_gate.py`, `loader/cppmod_entry.cpp` |
