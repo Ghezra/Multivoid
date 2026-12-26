@@ -59,7 +59,7 @@ L'avancement de chaque système : [docs/status.md](../status.md).
 
 ### Limites connues
 
-- Les clients ne peuvent pas encore construire : seul l'hôte place, répare ou retire les murs, les posters et les clous.
+- Les clients peuvent poser et retirer les tapis, accrocher et décrocher les posters ; pour l'instant, seul l'hôte peut monter, réparer ou démonter des murs, et planter ou arracher des clous.
 - Certaines explosions ne sont pas encore partagées.
 - La limite de 16 joueurs est testée en charge avec des joueurs simulés ; une vraie session à 16 joueurs n'a pas encore été jouée.
 - Multivoid ne fonctionne que sur la version 0.9.0n du jeu. L'aperçu 0.10 n'est pas pris en charge.

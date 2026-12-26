@@ -54,7 +54,7 @@ How far each system is: [docs/status.md](docs/status.md).
 
 ### Known limits
 
-- Clients cannot build yet: only the host places, fixes or takes walls, posters, rugs and nails.
+- Clients can lay and take up rugs and put up and take down posters; only the host can place, fix or take walls and nails for now.
 - Some explosions are not shared yet.
 - The 16-player limit is tested with load peers; a real 16-player session has not been played yet.
 - Multivoid runs on game version 0.9.0n only. The 0.10 preview is not supported.

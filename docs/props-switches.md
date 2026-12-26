@@ -209,7 +209,7 @@ director walks to the host's piece and picks the second picture's `mv_` entry as
 `record` (a client's own record with another name leaves the host's; red `picture_claim_off`). The arms `rejoin`, `cached` and `damaged` come back to a server: the client is killed once its store keeps the host's three pictures (the line `rig: MARK picture-kept`) and a new process joins (`picture_drill_life=2`); it is judged when every row is in and `content_fetch` is quiet: `rejoin` asks for nothing and holds all three, `cached` does so with downloads off and shows nothing for a fourth picture painted while it was gone, `damaged` asks once for the file whose byte was turned; reds `content_red_store_blind` (rejoin, cached) and `content_red_store_hash_off` (damaged), given to the second life only. Four client-side reds each disable one check: `picture_red_gate_off` (join), `picture_red_reappend_off` (clientrefresh), `picture_red_idcheck_off` (hostile, wrongid) and `picture_red_wantcheck_off` (hostile, begin). Each says
 `rig: VERDICT picture-<arm> PASS|FAIL|INVALID` at the word that decides it. Both peers need the world's custom content rule on (the host starts with `new_game_rules=customContent=1`): INVALID at the start when it is off. The join arm ends INVALID when no copy took its name before its row. A client that leaves after its ready word ends the arm INVALID; one that left before it is a boot relaunch and the host waits for the next.
 
-## Rugs and posters: a guest lays them and takes them up [?]
+## Rugs and posters: a guest lays them and takes them up
 
 A guest lays a rug or poster roll and takes a laid one up as the host does (`coop/building/roll_act`). The guest's own call
 is cancelled and the host runs the game's act on its copy.
