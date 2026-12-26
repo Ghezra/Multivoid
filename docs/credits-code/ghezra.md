@@ -530,3 +530,9 @@ One contributor's code, from the [credit ledger](../credits.md#the-ledger).
   that bears one, refused them on a guest, and asked the host for a guest's feed, hit and cut. Kept: all of that. On top: the
   births follow the one rule for every creature, an Erie that already stands reaches a joiner, a feed costs the guest its item
   only once the Erie has eaten it, and each act has a drill.
+- **A dead player lies on the other screens** ([#489](https://github.com/VOTV-MP/Multivoid/pull/489)): the bit of a player's pose that says it has fallen left
+  a death out, so the others saw a player who died stand there until it woke. Kept as written: the one condition. On top: the
+  request's drill judges by the peers' own words and what a viewer sees, where it waited on clocks, and it has a red.
+- **A search made anew for each pushed prop** ([#480](https://github.com/VOTV-MP/Multivoid/pull/480)): a prop that moved beside a player asked whether an
+  ATV carries it, and each question walked every class in the game, over a millisecond on the client. Kept: the finding and its timer. Done
+  otherwise: the classes are remembered in the ATV search itself, so every caller has it, and the watch keeps no list of its own.
