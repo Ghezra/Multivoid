@@ -39,7 +39,7 @@ bool WaitWorn(const std::string& name);
 
 // A window shot when the row own_skin_shots asks for one; false, and said, when it was asked and not written.
 bool Shot(const char* name);
-// How many "skin_maker: made <name>" lines this process's log holds; with an empty name, of every skin.
+// How many builds of the skin `name` this process's log says the maker finished; with an empty name, of every skin.
 int Made(const std::string& name);
 // The game's own lines: true when this process's log holds no skin file's name.
 bool LogNamesNoFile();
