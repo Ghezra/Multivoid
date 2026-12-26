@@ -2,6 +2,7 @@
 
 #include "ui/skin_thumbs.h"
 
+#include "coop/player/client_model.h"
 #include "coop/player/skin_preview.h"
 #include "coop/player/skin_registry.h"
 
@@ -98,6 +99,18 @@ std::wstring PathFor(const std::wstring& dir, const std::string& name) {
 bool FileHasBytes(const std::wstring& path) {
     std::error_code ec;
     return fs::is_regular_file(path, ec) && fs::file_size(path, ec) > 0;
+}
+
+// A skin file still being made: its picture waits, and the others are taken meanwhile.
+bool Making(const std::string& name) {
+    return coop::skins::IsFileSkin(name) && coop::client_model::CanWear(name) == coop::client_model::Wearable::Making;
+}
+
+// The first queued skin whose picture can be taken now, -1 for none.
+int NextMade() {
+    for (size_t i = 0; i < g_entries.size(); ++i)
+        if (g_entries[i].state == State::Queued && !Making(g_entries[i].name)) return static_cast<int>(i);
+    return -1;
 }
 
 // A world change: the picture in progress is given up (its mannequin is gone with the world) and every
@@ -201,16 +214,23 @@ void Tick(bool shown) {
     TakeWorldChange();
     if (!shown) return;
     ++g_tick;
+    ++g_tick;
+    // A skin being made is passed over while another picture can be taken.
+    if (g_active >= 0 && Making(g_entries[static_cast<size_t>(g_active)].name) && NextMade() >= 0) {
+        g_entries[static_cast<size_t>(g_active)].state = State::Queued;
+        g_active = -1;
+    }
     if (g_active < 0) {
-        for (size_t i = 0; i < g_entries.size(); ++i) {
-            if (g_entries[i].state != State::Queued) continue;
-            g_active = static_cast<int>(i);
-            g_entries[i].state = State::Baking;
-            g_wornTick = 0;
-            g_requestAt = QpcMs();
-            break;
-        }
-        if (g_active < 0) return;
+        int next = NextMade();
+        // Every queued one is being made: the first is waited on, the mannequin standing for it (the maker reads the
+        // game's skeleton off its body in a menu).
+        for (size_t i = 0; next < 0 && i < g_entries.size(); ++i)
+            if (g_entries[i].state == State::Queued) next = static_cast<int>(i);
+        if (next < 0) return;
+        g_active = next;
+        g_entries[static_cast<size_t>(next)].state = State::Baking;
+        g_wornTick = 0;
+        g_requestAt = QpcMs();
     }
     Entry& e = g_entries[static_cast<size_t>(g_active)];
     SP::Activate(e.name);

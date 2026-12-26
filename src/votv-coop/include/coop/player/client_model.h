@@ -9,11 +9,18 @@
 // and a slot-0 'tex' MID, swap, and the AnimClass never changes. "dr_kel", or empty, is the native
 // stock body with no pak.
 
+// A player's own skin file (coop/player/skin_registry's file name form) has neither: its mesh and picture are what
+// coop/player/file_skin_source answers, and it is Making while they are built.
+
 #pragma once
+
+#include "coop/player/file_skin_source.h"
 
 #include <string>
 
 namespace coop::client_model {
+
+using Wearable = coop::file_skins::Wearable;
 
 // True for "" / "dr_kel": the stock body (no pak assets involved).
 bool IsNativeSkin(const std::string& name);
@@ -39,8 +46,12 @@ void* GetSkinTexture(const std::string& name);
 // very next tick -- two contradictory chat lines and two wire announces in consecutive
 // frames. A gate that does not ask what the operation asks is not a gate.
 //
-// One answer for everyone: true for a skin that ships with the game, else whether both halves of
-// the pak skin load, a kept miss answering as the last probe did. Game thread (it may load).
+// One answer for everyone: Yes for a skin that ships with the game; a pak skin is Yes when both halves load, else No, a
+// kept miss answering as the last probe did; a skin file is what coop/player/file_skin_source says, Making while it is
+// built. Game thread (it may load).
+Wearable CanWear(const std::string& name);
+
+// Whether CanWear is Yes. Game thread.
 bool CanWearSkin(const std::string& name);
 
 // The next question about a name that missed asks the disk again: a new world and a player's own pick

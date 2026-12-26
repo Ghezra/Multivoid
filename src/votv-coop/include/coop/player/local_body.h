@@ -4,7 +4,9 @@
 // -- must wear the SAME skin the player's puppet wears on other peers; otherwise a player sees
 // the stock scientist's torso under their own camera while everyone else sees their chosen
 // skin. This module is the single owner of the LOCAL skin choice: the pick, and the backup, the
-// shipped skin shown in the pick's place where it cannot be worn, by peers and by this body.
+// shipped skin shown in the pick's place where it cannot be worn, by peers and by this body. A
+// pick of the player's own skin file is worn here alone: peers see the backup, and this body does
+// while the file is being made.
 
 #pragma once
 
@@ -31,6 +33,9 @@ std::string LocalSkinNameCopy();
 
 // Render-thread-safe copy of the backup: the shipped skin shown where the pick cannot be worn.
 std::string LocalBackupSkinCopy();
+
+// A session ended: what was said once a session may be said again. Game thread.
+void OnSessionEnd();
 
 // What peers are told about this player's skin, made of the pick and the backup (game thread).
 // Composed when either changes, so a per-tick reader costs no allocation.

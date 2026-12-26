@@ -21,6 +21,8 @@ struct Answer {
 
 struct Source {
     std::string (*title)(const std::string& name) = nullptr;  // any thread
+    bool (*held)(const std::string& name) = nullptr;          // game thread
+    Answer (*ask)(const std::string& name) = nullptr;         // game thread
     void (*refresh)() = nullptr;                              // game thread
     void (*stop)() = nullptr;                                 // game thread
 };
@@ -30,6 +32,13 @@ void Install(const Source& source);
 
 // The title of the skin file `name`, UTF-8; empty when it is not known. Any thread.
 std::string TitleOf(const std::string& name);
+
+// Whether the folder holds the skin file `name`, checked and good. Game thread.
+bool Held(const std::string& name);
+
+// Whether it can be worn now; a skin asked for the first time is queued to be made. A skin made and still alive answers
+// from memory. No when there is no source. Game thread.
+Answer Ask(const std::string& name);
 
 // Reads the skin folder again: the profile is shown, or a skin list is opened. Game thread.
 void Refresh();

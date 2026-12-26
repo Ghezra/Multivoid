@@ -2033,6 +2033,9 @@ msgstr "[[Only the host's game can make this here.]]"
 msgid "Only you can lift a ban."
 msgstr "[[Only you can lift a ban.]]"
 
+msgid "Only you see this skin. The others see your backup skin."
+msgstr "[[Only you see this skin. The others see your backup skin.]]"
+
 msgid "Open folder"
 msgstr "[[Open folder]]"
 
@@ -3934,6 +3937,10 @@ msgstr "[[Your server closed when you left the world. Host again from the menu.]
 #, c-format
 msgid "Your setting for players' cheats now decides for %s."
 msgstr "[[Your setting for players' cheats now decides for %s.]]"
+
+#, c-format
+msgid "Your skin '%s' could not be loaded. You wear your backup skin."
+msgstr "[[Your skin '%s' could not be loaded. You wear your backup skin.]]"
 
 msgid "Your turn on this board has ended."
 msgstr "[[Your turn on this board has ended.]]"

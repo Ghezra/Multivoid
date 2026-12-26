@@ -2618,6 +2618,10 @@ msgstr ""
 msgid "Only you can lift a ban."
 msgstr ""
 
+#: src/coop/player/local_body.cpp
+msgid "Only you see this skin. The others see your backup skin."
+msgstr ""
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Open folder"
 msgstr ""
@@ -5112,6 +5116,11 @@ msgstr ""
 #: src/ui/pause_players/pause_players_rights.cpp
 #, c-format
 msgid "Your setting for players' cheats now decides for %s."
+msgstr ""
+
+#: src/coop/player/local_body.cpp
+#, c-format
+msgid "Your skin '%s' could not be loaded. You wear your backup skin."
 msgstr ""
 
 #: src/coop/object_content/kinds/whiteboard_lane.cpp

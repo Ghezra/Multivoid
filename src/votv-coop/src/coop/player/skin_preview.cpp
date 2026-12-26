@@ -12,6 +12,7 @@
 #include "coop/dev/skin_thumb_probe.h"
 #include "coop/player/client_model.h"
 #include "coop/player/skin_effects.h"
+#include "coop/player/skin_registry.h"
 #include "ue_wrap/actors/puppet.h"
 #include "ue_wrap/core/hot_path_guard.h"   // UE_ASSERT_GAME_THREAD
 #include "ue_wrap/core/log.h"
@@ -130,6 +131,12 @@ void Tick() {
     if (g_hasPending) {
         g_hasPending = false;
         want = g_pendingSkin;
+    }
+    // A skin file being made waits: nothing is put on and nothing latched, so it goes on once it is made.
+    if (!want.empty() && want != g_appliedSkin && coop::skins::IsFileSkin(want) &&
+        CM::CanWear(want) == CM::Wearable::Making) {
+        g_why = "the skin is being made";
+        want.clear();
     }
     if (!want.empty() && want != g_appliedSkin) {
         g_appliedOk = CM::ApplySkinToBody(g_mannequin, want, g_nativeMesh);

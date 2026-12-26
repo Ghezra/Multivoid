@@ -2654,6 +2654,10 @@ msgstr "Это может создать только игра хоста."
 msgid "Only you can lift a ban."
 msgstr "Снять бан можете только вы."
 
+#: src/coop/player/local_body.cpp
+msgid "Only you see this skin. The others see your backup skin."
+msgstr "Этот скин видите только вы. Остальные видят ваш запасной скин."
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Open folder"
 msgstr "Открыть папку"
@@ -5162,6 +5166,11 @@ msgstr "Ваш сервер закрылся, когда вы покинули �
 #, c-format
 msgid "Your setting for players' cheats now decides for %s."
 msgstr "Для игрока %s снова действует ваша общая настройка читов."
+
+#: src/coop/player/local_body.cpp
+#, c-format
+msgid "Your skin '%s' could not be loaded. You wear your backup skin."
+msgstr "Не удалось загрузить ваш скин «%s». На вас запасной скин."
 
 #: src/coop/object_content/kinds/whiteboard_lane.cpp
 msgid "Your turn on this board has ended."

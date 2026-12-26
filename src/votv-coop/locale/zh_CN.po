@@ -2630,6 +2630,10 @@ msgstr "这个只能由房主的游戏生成。"
 msgid "Only you can lift a ban."
 msgstr "只有你能解除封禁。"
 
+#: src/coop/player/local_body.cpp
+msgid "Only you see this skin. The others see your backup skin."
+msgstr "只有你能看到这个皮肤。其他人看到的是你的备用皮肤。"
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Open folder"
 msgstr "打开文件夹"
@@ -5136,6 +5140,11 @@ msgstr "你离开了这个世界，你的服务器已关闭。请从菜单重新
 #, c-format
 msgid "Your setting for players' cheats now decides for %s."
 msgstr "%s 现在沿用你对玩家的作弊设置。"
+
+#: src/coop/player/local_body.cpp
+#, c-format
+msgid "Your skin '%s' could not be loaded. You wear your backup skin."
+msgstr "无法加载你的皮肤“%s”。你现在穿的是备用皮肤。"
 
 #: src/coop/object_content/kinds/whiteboard_lane.cpp
 msgid "Your turn on this board has ended."

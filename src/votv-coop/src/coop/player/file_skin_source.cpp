@@ -24,6 +24,16 @@ std::string TitleOf(const std::string& name) {
     return s ? s->title(name) : std::string();
 }
 
+bool Held(const std::string& name) {
+    const Source* const s = Installed();
+    return s && s->held(name);
+}
+
+Answer Ask(const std::string& name) {
+    const Source* const s = Installed();
+    return s ? s->ask(name) : Answer{};
+}
+
 void Refresh() {
     if (const Source* const s = Installed()) s->refresh();
 }
