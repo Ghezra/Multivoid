@@ -4,8 +4,9 @@
 // The lay from the hand: the preview's place is read, the body cancelled, and a tick later (the caller is the hand item's own
 // graph, which the drop destroys) mainPlayer_C::simulateDrop drops what the hand holds at the place the player points at. The
 // drop lane brings the roll to the host; the ask goes once the host's answer has bound it to an element. One lay is under way
-// at a time: a press meanwhile says so, and the lay ends on the reply, the ask's expiry, a drop that did not happen, a roll
-// gone before it was bound, kLayBoundMs, a changed world or the session's end.
+// at a time: a press meanwhile says so. Before the ask the lay ends on a drop that did not happen, a roll gone before it
+// was bound, or kLayBoundMs; once asked, on the reply or the ask's own expiry; at any time on a changed world or the
+// session's end.
 
 #include "roll_act_detail.h"
 
@@ -56,7 +57,7 @@ using coop::net::PropActFamily;
 
 constexpr uint8_t kActionLay = 4;    // a roll's action that lays it, and a laid piece's that opens its picker
 constexpr uint8_t kActionTake = 7;
-constexpr uint64_t kLayBoundMs = 12000;   // past the host's 10 s wait for the roll's record
+constexpr uint64_t kLayBoundMs = 10000;   // for the stages before the ask; inside the host's 15 s mark on a dropped roll
 
 enum class Stage : uint8_t { None, Drop, Bind, Ready, Asked };
 struct Lay {
@@ -202,7 +203,11 @@ void Tick() {
         End();
         return;
     }
-    if (coop::net::NowMs() - g_lay.startedMs >= kLayBoundMs) {
+    // A drill's hold keeps the lay at its stage: the bound does not run out while it holds.
+    if ((g_lay.stage == Stage::Drop && dev::Holding(dev::Hold::Drop)) ||
+        (g_lay.stage == Stage::Ready && dev::Holding(dev::Hold::Ask)))
+        g_lay.startedMs = coop::net::NowMs();
+    if (g_lay.stage != Stage::Asked && coop::net::NowMs() - g_lay.startedMs >= kLayBoundMs) {
         Fail("its bound ran out");
         return;
     }

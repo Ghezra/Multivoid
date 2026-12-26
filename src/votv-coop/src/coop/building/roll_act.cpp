@@ -53,7 +53,8 @@ using detail::IsA;
 
 constexpr uint8_t kActionTake = 7;
 constexpr uint64_t kMarkMs = 15000;         // a dropped roll may be laid this long after its birth
-constexpr uint64_t kRecordWaitMs = 10000;   // the judge waits this long for the roll's record
+constexpr uint64_t kRecordWaitMs = 5000;    // the judge waits this long for the roll's record: an answer before the
+                                            // guest's ask expires, and the record rides right behind its drop
 constexpr float kFloorRadiusUU = 10.f;      // the game's placeOnGround: this sphere, from 1 above the roll to 50 below
 constexpr float kFloorAboveUU = 1.f;
 constexpr float kFloorBelowUU = 50.f;
@@ -216,7 +217,11 @@ void* LayPiece(void* roll, const FloorPlace& place) {
         uint8_t& to = static_cast<uint8_t*>(piece)[customTo];
         to = custom ? static_cast<uint8_t>(to | toMask) : static_cast<uint8_t>(to & ~toMask);
     }
-    if (!E::FinishDeferredSpawn(piece, place.location, place.rotation)) return nullptr;
+    if (!E::FinishDeferredSpawn(piece, place.location, place.rotation)) {
+        UE_LOGE("roll_act: HOST the piece did not finish its spawn -- destroyed, the roll stays");
+        E::DestroyActor(piece);
+        return nullptr;
+    }
     E::DestroyActor(roll);
     return piece;
 }
