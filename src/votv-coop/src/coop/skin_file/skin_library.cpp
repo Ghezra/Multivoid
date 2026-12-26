@@ -252,13 +252,13 @@ std::vector<Entry> Entries() {
     return ViewOf(s.files);
 }
 
-bool Find(const std::string& name, State& state, fs::path& path) {
+bool Find(const std::string& name, State& state, fs::path* path) {
     Store& s = Shared();
     std::lock_guard<std::mutex> lk(s.mu);
     for (const Record& r : s.files) {
         if (!r.listed || r.name != name) continue;
         state = r.state;
-        path = r.path;
+        if (path) *path = r.path;
         return true;
     }
     return false;

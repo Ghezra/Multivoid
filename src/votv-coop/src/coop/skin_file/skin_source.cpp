@@ -8,16 +8,13 @@
 #include "coop/skin_file/skin_maker.h"
 #include "coop/skin_file/skin_worker.h"
 
-#include <filesystem>
-
 namespace coop::skin_file {
 namespace {
 
 std::string Title(const std::string& name) { return library::TitleOf(name); }
 bool Held(const std::string& name) {
     library::State state{};
-    std::filesystem::path file;
-    return library::Find(name, state, file) && state == library::State::Ready;
+    return library::Find(name, state) && state == library::State::Ready;
 }
 coop::file_skins::Answer Ask(const std::string& name) { return maker::Ask(name); }
 void Refresh() {

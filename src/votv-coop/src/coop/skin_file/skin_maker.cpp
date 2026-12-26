@@ -340,7 +340,7 @@ void Start() {
     g_queue.pop_front();
     library::State state{};
     fs::path file;
-    if (g_failed.count(name) || !library::Find(name, state, file) || state != library::State::Ready) return;
+    if (g_failed.count(name) || !library::Find(name, state, &file) || state != library::State::Ready) return;
     g_job = Job{std::move(name), std::move(file), nullptr};
 }
 
@@ -360,8 +360,7 @@ FS::Answer Ask(const std::string& name) {
     }
     if (g_failed.count(name)) return {FS::Wearable::No};
     library::State state{};
-    fs::path file;
-    if (!library::Find(name, state, file))
+    if (!library::Find(name, state))
         return {library::Walking() ? FS::Wearable::Making : FS::Wearable::No};  // a walk may yet find it
     if (state == library::State::Refused) return {FS::Wearable::No};
     if (state == library::State::Ready) Queue(name);

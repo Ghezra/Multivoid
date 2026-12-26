@@ -48,8 +48,9 @@ std::vector<Entry> Entries();
 // A Ready skin's title; empty otherwise. Any thread.
 std::string TitleOf(const std::string& name);
 
-// What the library holds under `name`, and where its file lies. False when it holds no such skin. Any thread.
-bool Find(const std::string& name, State& state, std::filesystem::path& path);
+// What the library holds under `name`, and with `path` where its file lies. False when it holds no such skin. Any
+// thread; without `path` nothing is allocated, as a body asks each tick.
+bool Find(const std::string& name, State& state, std::filesystem::path* path = nullptr);
 
 enum class Read : uint8_t { Ok, TooLarge, Unreadable };
 
