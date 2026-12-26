@@ -60,6 +60,13 @@ void LayOutNewRow() {
 
 }  // namespace
 
+bool CustomContent(void* worldContext, bool sayWhenOff) {
+    void* const fn = worldContext ? Fn(sayWhenOff ? L"isCustom_func" : L"isCustom") : nullptr;
+    if (!fn) return false;
+    ParamFrame f(fn);
+    return f.valid() && f.Set<void*>(L"__WorldContext", worldContext) && Call(Cdo(), f) && f.Get<bool>(L"isCustom");
+}
+
 bool CharacterStep(void* character, float volume, bool* groundHit) {
     void* fn = character ? Fn(L"step") : nullptr;
     if (!fn) return false;

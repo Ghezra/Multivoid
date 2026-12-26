@@ -229,7 +229,7 @@
 #include "coop/session/player_handshake.h"  // TickSkinConverge
 #include "coop/net/session.h"
 #include "coop/building/building_adopt.h"  // a joiner's copies of the host's pieces
-#include "coop/building/building_inert_rug.h"  // a client's own rug and roll acts, cancelled
+#include "coop/building/roll_ask.h"  // a guest's lay and take-up of a rug or poster
 #include "coop/building/building_join.h"  // and the pieces the host lost since its save was cut
 #include "coop/building/building_lifecycle.h"  // the building lane's session
 #include "coop/world/shared_births.h"  // a guest's game bears no shared birth of its own
@@ -371,7 +371,6 @@ void Install(coop::net::Session& session) {
     coop::owner_entity_sync::Install(&session);  // owner-entity lane: eyer per-peer owned + cross-peer display mirrors
     coop::hook_sync::Install(&session);  // hook lane: owner-phase stream + mirrors, and the ReceiveTick park they depend on
     coop::building_lifecycle::Install(&session);  // the walls, nails, posters and rugs: the host's rows, a joiner's adoption
-    coop::building_inert_rug::InstallWatches();  // a client's own lay, take-up and picker of a rug
     coop::inventory_pickup_sync::Install(&session);  // inventory-collect blip (PlaySound2D pre hook)
     coop::chat_rich::RunSelftest();  // the chat line parser on malformed and over-long text (un-gated, pure)
     coop::chat_sync::Install(&session);  // T-chat (the ui/chat/chat_bar send path)
@@ -669,6 +668,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     coop::dingus_sync::Tick();  // the class table; the host's dingus births read (a read of one atomic while none is queued)
     coop::plant_sync::Tick();  // the plants' poll
     coop::building_adopt::Tick();  // a piece the key index could not answer for is asked again (a counter compare while none waits)
+    coop::roll_act::Tick();  // a guest's lay of a roll from its hand (one test while none is under way)
     coop::media_device_sync::Tick();  // the radios' poll
     coop::moderation::cremate::Tick();  // HOST: the begin-overlap watch until registered, then the trips' recorded events
     coop::dev::dev_lanes::TickDrills(session);  // [dev] the drills' and censuses' legs (a single read each when off)

@@ -460,6 +460,8 @@ coop::net::Served ServeHead(uint8_t slot, const Queued& q) {
     if (v == internal::ActVerdict::Grant && hostRun && fam->replyBytes) fam->replyBytes(slot, reply.detail, reply.count);
     if (!reply.granted) {
         coop::prop_act_lines::HostRefuse(*g_session, slot, q.req.id, reply.reason);   // the hint and cue, ahead of the reply
+        const auto* const asked = coop::prop_act_families::Find(q.req.family);
+        if (asked && asked->onRefused) asked->onRefused(slot, q.req, reply.reason);
         // A refused ask is answered with the state the host holds of its target, whichever family was asked and wherever the refusal
         // came from, so a copy that was wrong is put right (MTA's server sends the value back to the source when it refuses a
         // change, CGame.cpp:2745-2752); a target no state family covers, or not found, has none to send.
@@ -542,6 +544,7 @@ void OnRequest(const coop::net::PropActRequestPayload& p, uint8_t senderSlot) {
             return;
         }
         coop::prop_act_lines::HostRefuse(*g_session, senderSlot, p.id, static_cast<uint8_t>(PropActReason::QueueFull));
+        if (fam && fam->onRefused) fam->onRefused(senderSlot, p, static_cast<uint8_t>(PropActReason::QueueFull));
         Answer(senderSlot, coop::net::PropActReplyPayload{p.id, 0, static_cast<uint8_t>(PropActReason::QueueFull)});
         g_refusals.Note(senderSlot, "queue full", Now());
         return;

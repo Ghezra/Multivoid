@@ -195,7 +195,7 @@ the transfer line and nothing of the 256 MB. A kept file that is gone or damaged
 - A player who has not said yes to the host's custom content, or whose store of 32 pictures is full of pictures pieces show,
   keeps the piece's own material [?].
 - A poster on a wall (`poster_C`) and a rug laid on the floor (`rug_C`, `rug_c_C`) are building pieces: a client's picker
-  is cancelled by the building lane, and the host's choice reaches every client in the piece's record. A file name the
+  on one says to take it up first, and the host's choice reaches every client in the piece's record. A file name the
   picture lane cannot carry (not printable ASCII, or too long) still crosses in the record, and the client shows the
   built-in picture [?].
 
@@ -208,3 +208,20 @@ director walks to the host's piece and picks the second picture's `mv_` entry as
 `forged` (a hand-sent ask for an announced picture on a frame 25 m away is refused for its reach and answered; red `prop_act_reach_off`), `record_client` (a record with a blank name sent to a copy the family has written does not blank it; red `fieldmask_client_keep_off`), `birth` (the host's player holds a named flag and drops it with the game's own verbs, and the client's copy of the new flag names the host's picture; reds `prop_act_born_off` and `prop_act_state_off` together) and
 `record` (a client's own record with another name leaves the host's; red `picture_claim_off`). The arms `rejoin`, `cached` and `damaged` come back to a server: the client is killed once its store keeps the host's three pictures (the line `rig: MARK picture-kept`) and a new process joins (`picture_drill_life=2`); it is judged when every row is in and `content_fetch` is quiet: `rejoin` asks for nothing and holds all three, `cached` does so with downloads off and shows nothing for a fourth picture painted while it was gone, `damaged` asks once for the file whose byte was turned; reds `content_red_store_blind` (rejoin, cached) and `content_red_store_hash_off` (damaged), given to the second life only. Four client-side reds each disable one check: `picture_red_gate_off` (join), `picture_red_reappend_off` (clientrefresh), `picture_red_idcheck_off` (hostile, wrongid) and `picture_red_wantcheck_off` (hostile, begin). Each says
 `rig: VERDICT picture-<arm> PASS|FAIL|INVALID` at the word that decides it. Both peers need the world's custom content rule on (the host starts with `new_game_rules=customContent=1`): INVALID at the start when it is off. The join arm ends INVALID when no copy took its name before its row. A client that leaves after its ready word ends the arm INVALID; one that left before it is a boot relaunch and the host waits for the next.
+
+## Rugs and posters: a guest lays them and takes them up [?]
+
+A guest lays a rug or poster roll and takes a laid one up as the host does (`coop/building/roll_act`). The guest's own call
+is cancelled and the host runs the game's act on its copy.
+
+- Take-up: the piece's own action 7 by the guest's puppet; a poster's roll goes to the guest's hand.
+- Lay from the floor (rugs): the host finds the floor under the roll and turns the rug as the guest looks.
+- Lay from the hand: the guest drops the roll, and once the roll has its element id asks for the lay at the preview's
+  place. A press while one is under way says "Wait, the last one is still being laid."
+- A rug roll set active with the toolgun's prop-properties tool is laid by the host, turned as that player looks.
+
+The host checks that the player may build, that the thing is within reach, that Custom Content is on for a custom rug, that
+the roll's record has arrived, that a lay from the hand names the roll this guest has just dropped and a place with
+something there to carry it, and that a lay from the floor has a floor under the roll. A refusal says so in the guest's
+hint feed and writes its reason to the host's log. What the host keeps per guest goes when the guest leaves; a guest's lay
+under way ends with its world or its session.

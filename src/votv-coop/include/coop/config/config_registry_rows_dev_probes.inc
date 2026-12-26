@@ -313,8 +313,8 @@ CFG_ENUM(building_state_drill, "building_state_drill", "dev", "off",
     "client writes no crack, h2 FAILs. inert_off: a client's damage runs, h4 FAILs. destroy_off: the host sends no destroy, "
     "h5 FAILs. swap_destroy_off: the host sends no destroy for the replaced unfinished wall, h7 FAILs. replay_state_off: "
     "the join replay sends no state, h6 FAILs. dupe_on_rejoin: the rejoined client binds no piece of the replay, so a "
-    "state spawns a second copy, h6 FAILs. After h7 the first client calls each build tool of a client by reflection (h8: the wallbuilder press and addWall, a poster put, a held nail press, tryGetNail, a cheat wallfixer loop) and every one must cancel and ask for the hint. client_build_off: those rows run, h8 FAILs listing them. build_hint_off: no hint is asked for, h8 FAILs on the requests. poster: ONE client and the host's poster alone, of the class the level's posters have (the engine reads it back as poster_c): it must reach the client; INVALID when the level holds no poster_C or the engine spells it poster_C (the arm cannot tell). poster_case_off: the family check compares names letter for letter, as it once did, so the host does not write the poster's birth and h3 FAILs. "
-    "rug (the host and ONE client, which rejoins; new_game_rules=customContent=1): the rugs the host lays from rolls, paints and takes up are the client's and the rejoined client's, and each of the client's own lay, take-up and picker calls is cancelled (r1..r5). rug_birth_off: the host sends no birth, r1 FAILs. rug_inert_off: the client's rug and roll calls run, r3 FAILs. rug_replay_off: the join sends no state for a rug, r5 FAILs. rug_alone: the host and no guest lays, takes up, saves, reloads and finds its rugs as they were. "
+    "state spawns a second copy, h6 FAILs. After h7 the first client calls each build tool of a client by reflection (h8: the wallbuilder press and addWall, a held nail press, tryGetNail, a cheat wallfixer loop) and every one must cancel and ask for the hint. client_build_off: those rows run, h8 FAILs listing them. build_hint_off: no hint is asked for, h8 FAILs on the requests. poster: ONE client and the host's poster alone, of the class the level's posters have (the engine reads it back as poster_c): it must reach the client; INVALID when the level holds no poster_C or the engine spells it poster_C (the arm cannot tell). poster_case_off: the family check compares names letter for letter, as it once did, so the host does not write the poster's birth and h3 FAILs. "
+    "rug (the host and ONE client, which rejoins; new_game_rules=customContent=1): the rugs the host lays from rolls, paints and takes up are the client's and the rejoined client's, and each of the client's own lay, take-up and picker calls is cancelled there, a lay and a take-up asked of the host (r1..r5). rug_birth_off: the host sends no birth, r1 FAILs. rug_inert_off: the client's rug and roll calls run, r3 FAILs. rug_replay_off: the join sends no state for a rug, r5 FAILs. rug_alone: the host and no guest lays, takes up, saves, reloads and finds its rugs as they were. "
     "The hit arms run in place of the wall's steps, "
     "with ONE client: the host builds a long wall (scale X 6; X 10 in wall_hit_end) and the client walks to 80 cm in front of it, "
     "takes a crowbar and swings through the player's own attack until the host serves the hit; the host's health must fall and the "
@@ -549,3 +549,13 @@ CFG_ENUM(opening_red, "opening_red", "dev", "off", "off|ask|alt|twice|count|awar
     "opening is not asked of the host and runs on its own copy. alt: a press on a box without Alt is asked too. twice: "
     "a second press while an ask is on its way sends another. count: the host does not count the burger advancement. "
     "award: the guest drops the host's word that the burger completed it.")
+CFG_ENUM(roll_act_red, "roll_act_red", "dev", "off",
+    "off|ask_off|surface_off|yaw_host|reach_actor|own_drop_off|mark_kept|swallow_off|wait_off", "VOTVCOOP_ROLL_ACT_RED",
+    "Developer red arms of a guest's lay and take-up of rugs and posters: never set. ask_off: a guest's own calls run on "
+    "its copy, unasked. surface_off: the host lays at a place with nothing near it. yaw_host: a lay on the floor turns as "
+    "the host looks. reach_actor: a lay at a place is judged by the reach to the roll. own_drop_off: the host lays a roll "
+    "this guest did not just drop. mark_kept: a decided lay does not use up the drop. swallow_off: a press while a lay is "
+    "under way drops the next roll too. wait_off: the host does not wait for the roll's record.")
+CFG_ENUM(roll_act_hold, "roll_act_hold", "dev", "off", "off|drop|ask", "VOTVCOOP_ROLL_ACT_HOLD",
+    "Developer holds of a guest's lay from the hand: never set. drop: the drop waits. ask: the lay is not asked of the "
+    "host.")

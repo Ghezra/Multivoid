@@ -1965,6 +1965,10 @@ msgstr "世界中"
 msgid "Input level"
 msgstr "输入电平"
 
+#: src/coop/building/roll_ask.cpp
+msgid "It could not be laid."
+msgstr "放置失败。"
+
 #: src/ui/host_tools/host_tools_creatures.cpp
 msgid "It stalks you; the other players see a harmless copy."
 msgstr "它会跟踪你；其他玩家看到的是无害的复制品。"
@@ -3372,6 +3376,10 @@ msgstr "Tab = 补全，上/下 = 选择，点击 = 选定"
 msgid "Take back what I gave"
 msgstr "收回我给的权限"
 
+#: src/coop/building/roll_ask.cpp
+msgid "Take it up first, then choose the picture."
+msgstr "先把它捡起来，再选图片。"
+
 #: src/ui/pause_players/pause_players_rights.cpp
 #, c-format
 msgid "Taken back what you gave %s, who may still use cheats: the permission files allow it."
@@ -4563,6 +4571,10 @@ msgstr "请稍等片刻，再在这块板子上画画。"
 #: src/coop/interactables/atv_spawn_ask.cpp
 msgid "Wait a moment before placing another."
 msgstr "请稍等片刻，再放置下一个。"
+
+#: src/coop/building/roll_ask.cpp
+msgid "Wait, the last one is still being laid."
+msgstr "请稍等，上一个还没放好。"
 
 #: src/ui/server_browser_panels.cpp
 #, c-format

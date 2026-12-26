@@ -33,7 +33,7 @@ inline constexpr uint32_t kMagic = 0x564D5450u;
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 411;
+inline constexpr uint16_t kProtocolVersion = 412;
 
 // Default LAN port (overridable via multivoid.ini "net.port=").
 inline constexpr uint16_t kDefaultPort = 47621;
@@ -3984,7 +3984,14 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // Erie (a client's feed or cut of the living Erie, coop/props/prop_act_erie) names the
                                      // Erie by `eid` and carries its op in verb[0]; a feed also a press number (4 bytes) and the
                                      // hash of the held item's class and name (8). No state kind.
-                                     Erie = 41 };
+                                     Erie = 41,
+                                     // Roll (a guest lays a rug or poster roll, coop/building/roll_act) names the roll by
+                                     // `eid`: op 1 in verb[0] lays it on the floor under it; op 2 lays it at a place, six
+                                     // floats after the op (location, then pitch, yaw, roll). No state kind.
+                                     Roll = 42,
+                                     // Piece (a guest takes up a laid rug or poster, coop/building/roll_act) names the
+                                     // building piece by `eid` and carries op 1 in verb[0]. No state kind.
+                                     Piece = 43 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5, Dead = 6 };
 inline constexpr uint8_t kPropActReasons = 7;   // Granted..Dead: the per-reason counter width
 

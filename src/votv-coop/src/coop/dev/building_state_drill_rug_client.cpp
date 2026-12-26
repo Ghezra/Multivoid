@@ -1,13 +1,13 @@
 // coop/dev/building_state_drill_rug_client.cpp -- the rug arm's client judging, and its own lay, take-up and picker calls,
-// each of which must be cancelled; see coop/dev/building_state_drill.h.
+// each of which must be cancelled here: a lay and a take-up asked of the host, a picker hinted; see
+// coop/dev/building_state_drill.h.
 // Each mark is judged once the op before it has been applied; the words beside it, written by the host before the mark was
 // sent, carry what the op does not (a rug's class, type and picture file name, the ids of the rolls).
 
 #include "building_state_drill_detail.h"
 
 #include "coop/building/building_adopt.h"
-#include "coop/building/building_inert.h"
-#include "coop/building/building_inert_rug.h"
+#include "coop/building/roll_ask.h"
 #include "coop/element/building.h"
 #include "coop/element/mirror_managers.h"  // BuildingMirrors
 #include "harness/autotest/peer_signal.h"
@@ -30,7 +30,7 @@ namespace {
 namespace PS = harness::autotest::peer_signal;
 namespace R  = ue_wrap::reflection;
 namespace BS = coop::building_state;
-namespace RI = coop::building_inert_rug;
+namespace RA = coop::roll_act;
 using coop::rig_verdict::Outcome;
 
 void* CopyOf(uint32_t eid) {
@@ -72,12 +72,11 @@ bool JudgeRug(const BS::Decoded& op, const std::string& facts, const char* leg) 
     return true;
 }
 
-// r3: one of the client's own calls. The thing it was made on still stands, the world holds as many rugs and rolls, and the
-// row that cancels it answered once, asking for the hint when the call is a player's act and for none when it is not.
-bool Try(const char* what, const char* thing, void* on, RI::RugRow row, bool (*call)(void*)) {
+// r3: one of the client's own calls. The thing it was made on still stands, the world holds as many rugs and rolls before
+// any answer of the host's, and the call was cancelled once, with `asks` sent to the host and `hints` said here.
+bool Try(const char* what, const char* thing, void* on, uint32_t asks, uint32_t hints, bool (*call)(void*)) {
     const int rugs = CountRugs(), rolls = CountRolls();
-    const uint32_t cancelled = RI::Cancelled(row), hints = coop::building_inert::dev::HintsAsked();
-    const uint32_t asks = row == RI::RugRow::PlaceGround ? 0 : 1;
+    const RA::dev::Counts before = RA::dev::Read();
     if (!on || rugs < 0 || rolls < 0 || !call(on)) {
         End(Outcome::Invalid, "r3: the client could not make its own call (%s)", what);
         return false;
@@ -92,12 +91,14 @@ bool Try(const char* what, const char* thing, void* on, RI::RugRow row, bool (*c
             rugs, rolls);
         return false;
     }
-    if (RI::Cancelled(row) != cancelled + 1) {
-        End(Outcome::Fail, "r3: %s was not cancelled (%u cancels, expected %u)", what, RI::Cancelled(row), cancelled + 1);
+    const RA::dev::Counts now = RA::dev::Read();
+    if (now.cancels != before.cancels + 1) {
+        End(Outcome::Fail, "r3: %s was not cancelled (%u cancels, expected 1)", what, now.cancels - before.cancels);
         return false;
     }
-    if (coop::building_inert::dev::HintsAsked() != hints + asks) {
-        End(Outcome::Fail, "r3: %s asked for %u hint(s), expected %u", what, coop::building_inert::dev::HintsAsked() - hints, asks);
+    if (now.asks != before.asks + asks || now.hints != before.hints + hints) {
+        End(Outcome::Fail, "r3: %s sent %u ask(s) and said %u hint(s), expected %u and %u", what, now.asks - before.asks,
+            now.hints - before.hints, asks, hints);
         return false;
     }
     UE_LOGI("building-state: r3 ok -- %s was cancelled", what);
@@ -134,13 +135,14 @@ void JudgeRefused(const BS::Decoded& op) {
     void* const e = PropOf(ids.e);
     void* const b = CopyOf(ids.b);
     void* const c = CopyOf(ids.c);
-    if (Try("the lay action on the plain roll", "roll", d, RI::RugRow::RollAct, &LayAction) &&
-        Try("the plain roll set active", "roll", d, RI::RugRow::PlaceGround, &SetActive) &&
-        Try("the custom roll set active", "roll", e, RI::RugRow::PlaceGround, &SetActive) &&
-        Try("the plain roll laid from the hand", "roll", d, RI::RugRow::PlaceHand, &LayFromHand) &&
-        Try("the custom roll laid from the hand", "roll", e, RI::RugRow::PlaceHand, &LayFromHand) &&
-        Try("the take-up of a rug", "rug", b, RI::RugRow::TakeUp, &TakeAction) &&
-        Try("the picker of a rug", "rug", c, RI::RugRow::Picker, &PickerAction))
+    // Neither roll is in this client's hand, so its hand lays send no ask.
+    if (Try("the lay action on the plain roll", "roll", d, 1, 0, &LayAction) &&
+        Try("the plain roll set active", "roll", d, 0, 0, &SetActive) &&
+        Try("the custom roll set active", "roll", e, 0, 0, &SetActive) &&
+        Try("the plain roll laid from the hand", "roll", d, 0, 0, &LayFromHand) &&
+        Try("the custom roll laid from the hand", "roll", e, 0, 0, &LayFromHand) &&
+        Try("the take-up of a rug", "rug", b, 1, 0, &TakeAction) &&
+        Try("the picker of a rug", "rug", c, 0, 1, &PickerAction))
         PS::Mark(Named("bsd-rugok3").c_str());
 }
 

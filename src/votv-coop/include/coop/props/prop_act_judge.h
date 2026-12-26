@@ -21,7 +21,7 @@ inline constexpr float kActReachUU = 200.0f;
 
 // Reads the inputs of Decide that name the target, in Decide's order, and stops at the first that decides: the sender's body,
 // the live target (a registered family names the element type its target is, and a state family the classes), no other slot
-// holding it, the reach. `actor` is
+// holding it, the reach (to the target, or to the place its family names: Family::reachPoint). `actor` is
 // the target once it is live, `dist` and `allowed` the measured and the allowed reach once the reach was asked. True when the
 // request passed every one of them, and the act's own conditions are the caller's to read next.
 bool ReadTarget(coop::net::Session& session, uint8_t slot, const coop::net::PropActRequestPayload& req,

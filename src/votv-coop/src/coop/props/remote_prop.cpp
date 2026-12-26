@@ -9,6 +9,7 @@
 
 #include "coop/config/config.h"           // ResolveEnum, for the hostile drill's red
 #include "coop/config/config_registry.h"  // the hostile drill row
+#include "coop/building/roll_bound.h"   // OnBound: a guest's dropped roll waits for its id before the lay is asked
 #include "coop/dev/swinger_drill.h"     // NotePropPose, NotePropUnresolved
 #include "coop/interactables/atv_drill_events.h"    // NoteMirrorBound: the ATV drill's arrival event
 #include "coop/interactables/swinger_join_pose.h"   // Forget: a release supersedes a parked connect pose
@@ -555,6 +556,7 @@ void RegisterPropMirror(coop::element::ElementId eid,
     auto* row = coop::element::Registry::Get().Get(eid);
     if (row && row->GetActor() == actor) {
         coop::pile_look::OnBound(static_cast<uint32_t>(eid), actor);
+        coop::roll_bound::OnBound(static_cast<uint32_t>(eid), actor);  // a guest's lay under way learns its dropped roll's id
         coop::drive_payload_sync::OnBound(static_cast<uint32_t>(eid), actor, senderSlot);  // a data drive's row, by its author
         coop::walker_state_client::OnBound(actor, key);  // a walker copy takes the host's held pose and hunt
         coop::prop_act_state::Retry(actor, static_cast<uint32_t>(eid));  // a state family copy takes the state held for it

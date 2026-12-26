@@ -285,8 +285,8 @@ void StageH7Build() {
 // order its stage line names them.
 constexpr const wchar_t* kToolPaths[] = {
     L"/Game/objects/prop_wallfixer.prop_wallfixer_C", L"/Game/objects/prop_wallbuilder.prop_wallbuilder_C",
-    L"/Game/objects/prop_poster.prop_poster_C", L"/Game/objects/prop_nail.prop_nail_C"};
-constexpr int kToolCount = 4;
+    L"/Game/objects/prop_nail.prop_nail_C"};
+constexpr int kToolCount = 3;
 ue_wrap::CachedObjRef g_tools[kToolCount];
 
 void StageH8() {

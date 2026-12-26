@@ -1,6 +1,6 @@
 // coop/dev/building_state_drill_h8.cpp -- the building state drill's h8, on the first client: a client's own building tools
-// are cancelled and ask for the hint (building_inert's six rows). Every row cancels at its PRE, before the body, so the tools
-// need no hand: once the mirrors of the four tools the host stood are bound here, the drill calls the six functions by
+// are cancelled and ask for the hint (building_inert's five rows). Every row cancels at its PRE, before the body, so the tools
+// need no hand: once the mirrors of the three tools the host stood are bound here, the drill calls the five functions by
 // reflection in ONE frame, and decides at once from the rows' own counters, the pieces standing, the wallbuilder's `editing`
 // and tryGetNail's `success` -- never from a hint on the screen. See coop/dev/building_state_drill.h.
 
@@ -31,17 +31,17 @@ namespace BI = coop::building_inert;
 using coop::rig_verdict::Outcome;
 using BI::dev::Act;
 
-constexpr int      kTools = 4;
-constexpr uint64_t kBoundMs = 90000;   // the stage line and the four mirrors come within this: a bound says INVALID
-constexpr const char* kStageSig = "bsd-h8-stage";   // host to first client: the four tools' keys, in the order below
+constexpr int      kTools = 3;
+constexpr uint64_t kBoundMs = 90000;   // the stage line and the three mirrors come within this: a bound says INVALID
+constexpr const char* kStageSig = "bsd-h8-stage";   // host to first client: the three tools' keys, in the order below
 
 // The tools in the order the host stands them.
-enum Tool : int { Fixer, Builder, Poster, Nail };
+enum Tool : int { Fixer, Builder, Nail };
 
-constexpr const char* kToolName[kTools] = {"cheat wallfixer", "wallbuilder", "poster", "nail"};
+constexpr const char* kToolName[kTools] = {"cheat wallfixer", "wallbuilder", "nail"};
 
 constexpr const char* kActName[static_cast<size_t>(Act::Count)] = {
-    "wallbuilder press", "wallbuilder addWall", "poster put", "held nail press", "tryGetNail", "cheat wallfixer loop"};
+    "wallbuilder press", "wallbuilder addWall", "held nail press", "tryGetNail", "cheat wallfixer loop"};
 
 enum class St : uint8_t { Idle, WaitStage, Bind, Over };
 
@@ -123,9 +123,6 @@ void ActOn(Tool t, void* mirror, void* player) {
         if (ran && editing) Fail(kActName[static_cast<size_t>(Act::BuilderAdd)], "the tool's editing was left set");
         break;
     }
-    case Poster:
-        ran = ran && CallNamed(mirror, L"put", nullptr);
-        break;
     case Nail: {  // the held nail's press, then tryGetNail on this player with `success` set true beforehand
         void* const fn = R::FindDispatchFunctionCached(R::ClassOf(player), L"tryGetNail");
         ue_wrap::ParamFrame f(fn);
@@ -162,7 +159,7 @@ void Judge() {
         End(Outcome::Invalid, "h8: %s", g.couldNot.c_str());
         return;
     }
-    UE_LOGI("building-state: h8 ok -- all six rows cancelled and asked for the hint");
+    UE_LOGI("building-state: h8 ok -- all five rows cancelled and asked for the hint");
     PS::Mark(Named("bsd-ok8").c_str());
 }
 
@@ -198,7 +195,7 @@ void H8Tick() {
         To(St::Bind);
         return;
     }
-    case St::Bind: {   // the four mirrors are bound: an event of the prop lane; the bound alone says INVALID
+    case St::Bind: {   // the three mirrors are bound: an event of the prop lane; the bound alone says INVALID
         void* mirror[kTools];
         for (int i = 0; i < kTools; ++i) {
             mirror[i] = PK::Find(g.keys[i]);
