@@ -159,6 +159,7 @@ void EachAtv(void* ctx, void* atv, int32_t) {
 bool Pushable(void* actor, const FVector& at) {
     if (!ue_wrap::prop::IsDescendantOfProp(actor) || !coop::prop_hold_claim::IsArbitrated(actor)) return false;
     if (ue_wrap::atv::IsAtv(actor) || coop::prop_drive_host::InAHand(actor)) return false;
+    ue_wrap::ScopedWalkTimer walk{"body_push:atvs"};
     AtvCtx atvs{at};
     ue_wrap::atv::ForEachAtv(&EachAtv, &atvs);
     return !atvs.carried;
