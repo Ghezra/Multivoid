@@ -5166,7 +5166,7 @@ msgstr "%s 现在沿用你对玩家的作弊设置。"
 #: src/coop/player/local_body.cpp
 #, c-format
 msgid "Your skin '%s' could not be loaded. You wear your backup skin."
-msgstr "无法加载你的皮肤“%s”。你现在穿的是备用皮肤。"
+msgstr "无法加载你的皮肤“%s”。当前使用的是你的备用皮肤。"
 
 #: src/ui/mod_settings/mod_settings_profile.cpp
 msgid "Your skins"

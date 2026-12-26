@@ -5192,7 +5192,7 @@ msgstr "Для игрока %s снова действует ваша общая
 #: src/coop/player/local_body.cpp
 #, c-format
 msgid "Your skin '%s' could not be loaded. You wear your backup skin."
-msgstr "Не удалось загрузить ваш скин «%s». На вас запасной скин."
+msgstr "Не удалось загрузить ваш скин «%s». Вместо него включён ваш запасной скин."
 
 #: src/ui/mod_settings/mod_settings_profile.cpp
 msgid "Your skins"
@@ -6119,7 +6119,7 @@ msgstr "Омега (красный)"
 #: src/coop/player/skin_label.cpp
 msgctxt "skin"
 msgid "Own skin"
-msgstr "Свой скин"
+msgstr "Ваш скин"
 
 #: src/coop/player/skin_label.cpp
 msgctxt "skin"
