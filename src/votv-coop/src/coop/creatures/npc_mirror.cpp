@@ -24,7 +24,8 @@
 #include "coop/dev/show_red.h"                  // [dev] the drill's red arm
 #include "coop/creatures/npc_adoption.h"
 #include "coop/creatures/kerfur_dress_sync.h"  // OnMirrorBound / OnMirrorEnded: an Omega's outfit the host said before the bind
-#include "coop/creatures/npc_ride.h"  // a stored ride is applied to the new mirror
+#include "coop/creatures/npc_ride.h"
+#include "coop/interactables/camera_arrival.h"  // a stored ride is applied to the new mirror
 #include "coop/creatures/kerfur_prop_adoption.h"  // the deferred prop-form kerfur adoption
 #include "coop/creatures/kerfur_reconcile.h"  // ArmPendingRetireByEid
 #include "coop/creatures/npc_mirror_brain.h"  // PrepareBirth / SetUpPresentation: a parked family's mirror has its brain off
@@ -391,6 +392,7 @@ bool SpawnFreshNpcMirror(const std::wstring& classW, void* actorClass, uint32_t 
     coop::npc_ride::OnMirrorBound(elementId);
     coop::kerfur_dress_sync::OnMirrorBound(elementId);   // an Omega's outfit the host said before this bind
     coop::creature_show_copy::OnMirrorBound(elementId);  // what the host showed of it before this bind
+    coop::camera_arrival::OnCreatureBound(elementId);  // an Omega's camera has its name from here
 
     UE_LOGI("npc-sync[client OnSpawn]: materialized mirror eid=%u class='%ls' actor=%p loc=(%.0f, %.0f, %.0f)",
             elementId, classW.c_str(), spawned, locX, locY, locZ);

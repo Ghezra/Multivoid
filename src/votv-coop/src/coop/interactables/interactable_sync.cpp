@@ -6,6 +6,8 @@
 // kind-to-channel router and the Install, Tick and event facade.
 
 #include "coop/interactables/interactable_sync.h"
+
+#include "coop/interactables/camera_arrival.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/interactables/door_dent_sync.h"        // a received DoorState erases the door's held dent
@@ -434,6 +436,7 @@ std::wstring CameraKeyOf(void* cam) { return CameraKeyAcrossPeers(cam); }
 
 void* FindCamera(const std::wstring& key) {
     if (key.empty() || !ue_wrap::security_camera::EnsureResolved()) return nullptr;
+    if (void* const named = coop::camera_arrival::Find(key)) return named;
     static void* found[64];
     for (const wchar_t* cls : {L"prop_camera_bad_C", L"prop_camera_C", L"prop_camera_good_C", L"prop_camera_ultra_C",
                                L"prop_camera_s_C", L"prop_camera_cursed_C"}) {

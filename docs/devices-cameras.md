@@ -57,6 +57,11 @@ host now names, to every client, any camera whose name they were not told, its d
 the kerfur convert drill, three peers: before, slot 1's turned-on Omega's camera was `CAM_0006` on the host and
 `CAM_0007` on both clients; after, it was the host's `CAM_0006` on all three, and slot 2's next one `CAM_0007`).
 
+The host's word on a camera (its aim, its name, that someone watches it) can reach a joiner before that camera is there
+or has its key. The word is kept, and lands as the camera comes to be named (`coop/interactables/camera_arrival`): at its
+prop copy's bind, at its Omega's bind, or after its own `saveInit`, whichever is last. Nothing is tried again on a timer.
+`[V]` (`coop/dev/camera_lane_drill`, `join`; `coop/dev/entity_probe`, `camname`; three peers).
+
 ## Who owns what
 
 | State | Owner | How it crosses |

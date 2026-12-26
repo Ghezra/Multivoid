@@ -4,6 +4,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/interactables/camera_arrival.h"
 #include "coop/net/session.h"
 
 #include "ue_wrap/actors/kerfur.h"
@@ -59,6 +60,7 @@ bool Listed(const Arr* cams, void* cam) {
 
 void OnCamsWrittenPost(const sg::Call& c) {
     if (c.tag == kTag && !g_ownPutBack) g_dirty = true;
+    if (c.function && R::NameEquals(R::NameOf(c.function), L"saveInit")) coop::camera_arrival::OnSaveInit(c.object);
 }
 
 }  // namespace

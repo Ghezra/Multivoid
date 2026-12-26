@@ -43,7 +43,6 @@ UE_FACT_FN(kRowSetCam, "camera_watch_sync", L"ui_laptop_C", L"setCam", Declared)
 UE_FACT_FN(kRowSwitched, "camera_watch_sync", L"ui_laptop_C", L"switcherSwitched", Declared);
 constexpr int kTag = 0x43575301;          // 'CWS'
 constexpr int kTagSwitched = 0x43575302;
-constexpr uint64_t kRepaintMs = 1000;     // CLIENT: a watched camera it could not name yet, tried again
 constexpr float kReachUU = 400.f;                // the screen device the cameras panel is on
 constexpr N::IntentBudget kBudget{4.0f, 4.0f};   // a pick is a press; a look sends only a change
 constexpr size_t kMaxPending = 8;
@@ -52,7 +51,6 @@ constexpr uint64_t kSayMs = 10000;
 N::Session* g_session = nullptr;
 bool g_watched = false;
 int g_looksDue = 0;             // looks owed on the next ticks: an interface opened and its widget is shown a frame on
-uint64_t g_nextRepaint = 0;
 std::set<std::wstring> g_unpainted;   // CLIENT: the host's watched cameras this client could not name yet
 std::wstring g_mine;            // the camera this peer's player watches ("" none), as last sent or kept
 bool g_mineKnown = false;
@@ -235,14 +233,10 @@ void Tick() {
         --g_looksDue;
         Look();
     }
-    // A watched camera this client could not name when the host's bit came (a joiner's Kerfur camera before its Omega's
-    // element id) is tried again each second until it paints; with none owed nothing runs.
-    if (!IsClient() || g_unpainted.empty()) return;
-    const uint64_t now = ::GetTickCount64();
-    if (now < g_nextRepaint) return;
-    g_nextRepaint = now + kRepaintMs;
-    for (auto it = g_unpainted.begin(); it != g_unpainted.end();)
-        it = (!g_hostWatched.count(*it) || Paint(*it, true)) ? g_unpainted.erase(it) : std::next(it);
+}
+
+void OnCameraNamed(const std::wstring& key) {
+    if (g_unpainted.count(key) && (!g_hostWatched.count(key) || Paint(key, true))) g_unpainted.erase(key);
 }
 
 void OnAsk(int senderSlot, const N::CameraWatchAskPayload& p) {
@@ -295,7 +289,6 @@ void OnDisconnect() {
     g_mineKnown = false;
     g_looksDue = 0;
     g_unpainted.clear();
-    g_nextRepaint = 0;
     g_asks = g_states = g_applied = 0;
 }
 

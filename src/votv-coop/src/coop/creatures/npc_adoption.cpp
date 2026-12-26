@@ -15,7 +15,8 @@
 #include "coop/creatures/kerfur_dress_sync.h"  // OnMirrorBound: an Omega's outfit the host said before the bind
 #include "coop/creatures/npc_mirror.h"
 #include "coop/creatures/npc_mirror_brain.h"  // PrepareBirth / SetUpPresentation: a parked family's twin has its brain off
-#include "coop/creatures/npc_ride.h"  // a stored ride is applied to the adopted twin
+#include "coop/creatures/npc_ride.h"
+#include "coop/interactables/camera_arrival.h"  // a stored ride is applied to the adopted twin
 #include "coop/creatures/npc_sync.h"
 #include "coop/world/creature_event_relay.h"  // OnMirrorBound: the host's event count for a new mirror
 #include "coop/props/remote_prop_spawn.h"  // HasLoadTailQuiesced -- shared save-load-tail quiescence signal
@@ -107,6 +108,7 @@ bool BindAsMirror(uint32_t eid, void* obj, const std::wstring& classW, bool host
     coop::npc_ride::OnMirrorBound(static_cast<coop::element::ElementId>(eid));
     coop::kerfur_dress_sync::OnMirrorBound(static_cast<uint32_t>(eid));   // an Omega's outfit the host said before this bind
     coop::creature_show_copy::OnMirrorBound(static_cast<uint32_t>(eid));  // what the host showed of it before this bind
+    coop::camera_arrival::OnCreatureBound(static_cast<uint32_t>(eid));  // an Omega's camera has its name from here
     g_boundTwins.insert(eid);
     return true;
 }

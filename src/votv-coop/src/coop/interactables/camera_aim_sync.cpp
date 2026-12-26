@@ -52,7 +52,6 @@ constexpr float kReachUU = 400.f;                 // the screen device the contr
 constexpr N::IntentBudget kBudget{12.0f, 12.0f};  // a held turn's ten asks a second, and a little over
 constexpr size_t kMaxPending = 8;
 constexpr uint64_t kSayMs = 10000;
-constexpr uint64_t kPendingMs = 60000;
 constexpr float kMaxTarget = 1e5f;
 
 N::Session* g_session = nullptr;
@@ -182,13 +181,8 @@ void ClientFlush(N::Session& s, uint64_t now) {
 }
 
 // CLIENT: a host's aim for a camera this client cannot name yet (a joiner's Kerfur camera before its Omega's element
-// id), tried again each half second until it can, for up to kPendingMs.
-struct PendingAim {
-    N::CameraAimPayload p;
-    uint64_t until;
-};
-std::unordered_map<std::wstring, PendingAim> g_pending;
-uint64_t g_nextRetry = 0;
+// id), kept until it is named (coop/interactables/camera_arrival).
+std::unordered_map<std::wstring, N::CameraAimPayload> g_pending;
 
 // ---- HOST ---------------------------------------------------------------------------------------------------------
 
@@ -314,23 +308,6 @@ void Tick() {
         if (!g_dirty.empty()) HostFlush(s, now);
         return;
     }
-    if (!g_pending.empty() && now >= g_nextRetry) {
-        g_nextRetry = now + 500;
-        for (auto it = g_pending.begin(); it != g_pending.end();) {
-            void* const cam = coop::interactable_sync::FindCamera(it->first);
-            if (cam && Apply(cam, {it->second.p.rotX, it->second.p.rotY, it->second.p.zoom})) {
-                UE_LOGI("camera_aim_sync: CLIENT camera '%ls' turned to the host's once it could be named", it->first.c_str());
-                ++g_applied;
-                it = g_pending.erase(it);
-            } else if (now > it->second.until) {
-                UE_LOGW("camera_aim_sync: CLIENT camera '%ls' never came to be named -- the host's aim dropped",
-                        it->first.c_str());
-                it = g_pending.erase(it);
-            } else {
-                ++it;
-            }
-        }
-    }
     if (!g_want.empty()) ClientFlush(s, now);
 }
 
@@ -362,7 +339,7 @@ void OnState(const N::CameraAimPayload& p) {
     if (!cam) {
         if (!g_pending.count(key))
             UE_LOGI("camera_aim_sync: CLIENT camera '%ls' is not here yet -- the host's aim waits for it", key.c_str());
-        g_pending[key] = PendingAim{p, NowMs() + kPendingMs};
+        g_pending[key] = p;
         return;
     }
     g_pending.erase(key);
@@ -371,6 +348,14 @@ void OnState(const N::CameraAimPayload& p) {
         UE_LOGI("camera_aim_sync: CLIENT camera '%ls' turned to the host's (%.1f, %.1f) zoom %.1f", key.c_str(), p.rotX,
                 p.rotY, p.zoom);
     ++g_applied;
+}
+
+void OnCameraNamed(const std::wstring& key, void* camera) {
+    const auto it = g_pending.find(key);
+    if (it == g_pending.end() || !Apply(camera, {it->second.rotX, it->second.rotY, it->second.zoom})) return;
+    UE_LOGI("camera_aim_sync: CLIENT camera '%ls' turned to the host's as it came to be named", key.c_str());
+    ++g_applied;
+    g_pending.erase(it);
 }
 
 void SendJoinSnapshotForSlot(int slot) {

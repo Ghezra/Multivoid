@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <string>
+
 namespace coop::net {
 class Session;
 struct CameraWatchAskPayload;
@@ -35,6 +37,9 @@ void SendJoinSnapshotForSlot(int slot);
 
 // HOST: a slot that left watches nothing.
 void OnPeerLeftSlot(int slot);
+
+// CLIENT: a camera came to be named here (coop/interactables/camera_arrival): the host's word kept for it lands.
+void OnCameraNamed(const std::wstring& key);
 
 void OnDisconnect();
 

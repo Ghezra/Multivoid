@@ -255,6 +255,7 @@
 #include "coop/player/chair_seat.h"      // a player sitting on a chair
 #include "coop/interactables/camera_watch_sync.h"
 #include "coop/interactables/camera_aim_sync.h"
+#include "coop/interactables/camera_arrival.h"
 #include "coop/interactables/camera_screen_sync.h"
 #include "coop/props/coast_grab.h"
 #include "coop/props/prop_rest_park.h"
@@ -544,6 +545,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::battery_charger_sync::OnDisconnect();  // what it told of the chargers, and its counters
     coop::agrav_sync::OnDisconnect();  // the props told lifted
     coop::car_charger_sync::OnDisconnect();  // what it told of the car chargers and batteries
+    coop::camera_arrival::OnDisconnect();
     coop::camera_watch_sync::OnDisconnect();
     coop::camera_aim_sync::OnDisconnect();
     coop::camera_screen_sync::OnDisconnect();

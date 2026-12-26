@@ -13,6 +13,8 @@
 
 #pragma once
 
+#include <string>
+
 namespace coop::net {
 class Session;
 struct CameraAimPayload;
@@ -28,6 +30,9 @@ void OnState(const coop::net::CameraAimPayload& p);                // CLIENT
 
 // HOST: slot `slot`'s connect replay: every camera turned this session, to it alone.
 void SendJoinSnapshotForSlot(int slot);
+
+// CLIENT: a camera came to be named here (coop/interactables/camera_arrival): the host's word kept for it lands.
+void OnCameraNamed(const std::wstring& key, void* camera);
 
 void OnDisconnect();
 

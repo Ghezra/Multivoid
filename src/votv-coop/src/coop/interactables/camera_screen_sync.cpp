@@ -74,12 +74,7 @@ std::unordered_map<std::wstring, std::wstring> g_told;
 std::vector<ue_wrap::CachedObjRef> g_toName;   // HOST: the cameras that named themselves, not told yet
 // CLIENT: a host's name for a camera this client cannot name yet (a joiner's Kerfur camera before its Omega's element
 // id), tried again each half second for up to a minute.
-struct PendingName {
-    std::wstring name;
-    uint64_t until;
-};
-std::unordered_map<std::wstring, PendingName> g_pendingNames;
-uint64_t g_nextRetry = 0;
+std::unordered_map<std::wstring, std::wstring> g_pendingNames;
 uint32_t g_asks = 0, g_states = 0, g_applied = 0, g_defaultsTold = 0, g_denied = 0, g_full = 0;
 
 constexpr const wchar_t* kCameraClasses[] = {L"prop_camera_bad_C", L"prop_camera_C", L"prop_camera_good_C",
@@ -452,27 +447,19 @@ void Tick() {
             });
         }
     }
-    if (IsClient() && !g_pendingNames.empty() && now >= g_nextRetry) {
-        g_nextRetry = now + 500;
-        for (auto it = g_pendingNames.begin(); it != g_pendingNames.end();) {
-            void* const cam = coop::interactable_sync::FindCamera(it->first);
-            if (cam && WriteName(cam, it->second.name)) {
-                ++g_applied;
-                UE_LOGI("camera_screen_sync: CLIENT camera '%ls' named the host's '%ls' once it could be named",
-                        it->first.c_str(), it->second.name.c_str());
-                it = g_pendingNames.erase(it);
-            } else if (now > it->second.until) {
-                it = g_pendingNames.erase(it);
-            } else {
-                ++it;
-            }
-        }
-    }
 }
 
 void OnNameAsk(int senderSlot, const N::CameraNamePayload& p) {
     if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
     Queue(g_slots[static_cast<uint8_t>(senderSlot)].names, g_slots[static_cast<uint8_t>(senderSlot)], p, senderSlot);
+}
+
+void OnCameraNamed(const std::wstring& key, void* camera) {
+    const auto it = g_pendingNames.find(key);
+    if (it == g_pendingNames.end() || !WriteName(camera, it->second)) return;
+    ++g_applied;
+    UE_LOGI("camera_screen_sync: CLIENT camera '%ls' named the host's '%ls' as it arrived", key.c_str(), it->second.c_str());
+    g_pendingNames.erase(it);
 }
 
 void OnNameState(const N::CameraNamePayload& p) {
@@ -481,7 +468,7 @@ void OnNameState(const N::CameraNamePayload& p) {
     void* const cam = key.empty() ? nullptr : coop::interactable_sync::FindCamera(key);
     if (key.empty() || name.empty()) return;
     if (!cam || !WriteName(cam, name)) {
-        g_pendingNames[key] = PendingName{name, ::GetTickCount64() + 60000};
+        g_pendingNames[key] = name;
         return;
     }
     g_pendingNames.erase(key);
