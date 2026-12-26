@@ -231,10 +231,13 @@ std::vector<NS::PictureList::Row> FileNotes() {
     return notes;
 }
 
+void AskPictures();
+
 // The skins the row offers under their groups' headings, each with its picture or none yet, in the kit's list under its
 // button. A group with nothing in it has no heading.
 void OpenList(Picker& p) {
     coop::file_skins::Refresh();   // an opened list reads the skin folder again
+    AskPictures();                 // ... and a file's picture that failed is asked again
     std::vector<Option> offered;
     if (p.offer) p.offer(offered);
     p.names.clear();
