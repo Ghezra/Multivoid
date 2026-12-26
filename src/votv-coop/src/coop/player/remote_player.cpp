@@ -55,7 +55,7 @@ float OffsetDegrees(float fromDeg, float toDeg) {
     return d;
 }
 
-// The riders drill's red `ragdoll_restore_off`: the ragdoll stops (the end, a death under the display, a failed or timed-out
+// The riders drill's red `ragdoll_restore_off`: the ragdoll stops (the end, the display lost under it, a failed or timed-out
 // rise) tell the seat owner nothing.
 bool RagdollRestoreOff() {
     static const bool off = coop::dev::atv_riders_arm::Is("ragdoll_restore_off");

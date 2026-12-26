@@ -41,9 +41,10 @@ bool IsWitchBroom(void* obj);
 // Every live ATV in the lineage (ATV_C and each subclass with an instance, the witch car included), one call per
 // actor with its object-array slot. Skips the class default objects and the objects a load has not handed to the
 // game thread yet or the engine is destroying; the caller still asks its own world and key questions. Walks the
-// object index, never the object array. The callback must not create or destroy objects. Returns how many instances
-// it skipped as not yet handed to the game thread (an ATV still loading; one the engine is destroying is not
-// counted, it is leaving). Costs the ATVs, not the classes: the classes are listed again only when the class set moved.
+// object index, never the object array. The callback must not create or destroy objects, nor call ForEachAtv.
+// Returns how many instances it skipped as not yet handed to the game thread (an ATV still loading; one the engine is
+// destroying is not counted, it is leaving). Costs the ATVs, not the classes: the classes are listed again only when the
+// class set moved.
 // Game thread.
 size_t ForEachAtv(void (*fn)(void* ctx, void* actor, int32_t idx), void* ctx);
 

@@ -221,8 +221,8 @@ private:
     ue_wrap::CachedObjRef refusedBase_;
     // Judges the base `snap` names and rides it or leaves it (one attach attempt per change of base).
     void UpdateBase(const coop::net::PoseSnapshot& snap);
-    // Tells the seat owner this puppet's ragdoll display stopped (the end, a death under it, a failed rise): a stored seat is
-    // applied. The riders drill's red `ragdoll_restore_off` makes it say nothing.
+    // Tells the seat owner this puppet's ragdoll display stopped (the end, the display lost under it, a failed rise): a
+    // stored seat is applied. The riders drill's red `ragdoll_restore_off` makes it say nothing.
     void NoteRagdollStopped();
     // The base `snap` names that this puppet may ride now: none for a pose naming none or one this peer does not resolve, one
     // refused, and while the body is ragdolled or seated (those attachments own its transform).

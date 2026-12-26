@@ -2,8 +2,8 @@
 // and the body's steps. The body's per-packet follow is peer_ragdoll_follow.cpp.
 //
 // Divergence from Source, one line: its ragdolls are capped (ragdoll_shared.cpp:711 g_ragdoll_maxcount, FCVAR_REPLICATED);
-// a fallen peer is a live player who gets up, so every one is shown and the frame-cost bound is owed (the build sheet's
-// section 5).
+// a fallen peer is a player who gets up again, a dead one at its revive, so every one is shown and the
+// frame-cost bound is owed (the build sheet's section 5).
 //
 // Divergence from Source, second line: a server ragdoll streams its 24 element positions and angles and the client blends
 // back to the animation (physics_prop_ragdoll.cpp:59-65); this streams the pelvis alone and snaps to the standing pose at the

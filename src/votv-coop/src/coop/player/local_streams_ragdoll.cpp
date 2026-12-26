@@ -27,7 +27,7 @@ void ResetRagdollStream() {
 }
 
 void TickRagdollStream(coop::net::Session& session, void* local) {
-    // The ragdoll physics stream: while the native ragdoll exists (the C key, a faint, a KO) the
+    // The ragdoll physics stream: while the native ragdoll exists (the C key, a faint, a KO, a death) the
     // pelvis world transform and velocities are published so each peer's mirror slaves its pelvis
     // to the real ragdoll instead of simulating its own flop; the read returns false when not
     // ragdolling, so the active-to-idle transition is the recover edge.
