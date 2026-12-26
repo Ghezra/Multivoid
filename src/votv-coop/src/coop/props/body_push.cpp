@@ -283,6 +283,13 @@ bool SettleOff() {
     return off;
 }
 
+// The creep's anchor off (VOTVCOOP_SETTLE_CREEP_OFF=1): the host's anchor follows a prop no host body is near at every read
+// again, so one that slides under 3 cm a read is never streamed -- the red arm of the creep probe. Resolved once.
+bool CreepOff() {
+    static const bool off = coop::config::ReadEnv("VOTVCOOP_SETTLE_CREEP_OFF") == "1";
+    return off;
+}
+
 // The nearest kListCap of the props in reach, as the list: said when the cap cuts, at the first three and each doubling.
 void KeepNearest(std::vector<Watched>& fresh, size_t bodies) {
     const size_t cap = kListCap * bodies;
@@ -300,12 +307,17 @@ void KeepNearest(std::vector<Watched>& fresh, size_t bodies) {
 // up, a can a thrown box knocked, a stack that slid. Every peer's copy used to fall by its own physics and come to rest
 // where it would: the plate 55 cm and 110 degrees from the host's. The host's copy is the one truth, so the host streams it
 // until it rests (a Settle coast), and every other copy is parked and follows it, its End the resting pose. A move a
-// client's own body makes near its puppet is left to that client's claim (a push, not a fall).
+// client's own body makes near its puppet is left to that client's claim (a push, not a fall); with no claim (its own copy
+// never moved) the host's rest is sent once the prop is still, and a row the claim opens ends that watch.
 void Settle(void* actor, const FVector& at, const Body& body, bool fell) {
     // A puppet's touch is its client's claim, unless a robot stands nearer: the host's brain drove that one.
     const float others = OthersCm2(body, at);
-    if (!fell && others <= kTouchCm * kTouchCm && RobotsCm2(body, at) >= others) return;
+    const bool clients = !fell && others <= kTouchCm * kTouchCm && RobotsCm2(body, at) >= others;
     if (coop::prop_drive_host::IsDriven(actor)) return;   // a row streams it already: a let-go's, a verb's, a client's
+    if (clients) {
+        if (!SettleOff() && Pushable(actor, at)) coop::prop_rest_sync::NoteUncoasted(actor);
+        return;
+    }
     if (!Pushable(actor, at)) return;
     if (SettleOff()) return;
     if (coop::prop_drive_host::CoastCapReached(actor, "settle")) { NoteSkip(Skip::Capped, actor); return; }
@@ -376,10 +388,13 @@ void Tick(coop::net::Session& s, bool isHost) {
             continue;
         }
         // The move is from an anchor, not from the last read: a prop slid at under 3 cm per read (a heavy one a pawn shoves)
-        // would otherwise never be a push. The anchor follows a prop that no body is near and is re-set by each move read.
+        // would otherwise never be a push. It is re-set by each move read. With this peer's body away a client's anchor
+        // follows the prop; the host's only while a row streams it, so a heap's scrap that creeps after its End (0.4 cm a
+        // second, 7.7 cm in all) is a move the clients are told of.
         const bool moved = Dist2(loc, w.loc) > kMoveCm * kMoveCm || ue_wrap::engine::RotatorAngleDeg(rot, w.rot) > kTurnDeg;
         const bool fell = moved && Fell(w.loc, loc);
-        if (moved || BodyCm2(body, loc) > kTouchCm * kTouchCm) {
+        if (moved || (BodyCm2(body, loc) > kTouchCm * kTouchCm &&
+                      (!isHost || CreepOff() || coop::prop_drive_host::IsDriven(actor)))) {
             w.loc = loc;
             w.rot = rot;
         }

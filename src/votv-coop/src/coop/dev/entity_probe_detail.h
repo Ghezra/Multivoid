@@ -556,6 +556,8 @@ bool BreakerMode();
 void BreakerStep(coop::net::Session& session, bool host, uint64_t t);
 bool NailHammerMode();
 void NailHammerStep(coop::net::Session& session, bool host, uint64_t t);
+bool CreepMode();
+void CreepStep(coop::net::Session& session, bool host, uint64_t t);
 bool NailGroundMode();
 void NailGroundStep(coop::net::Session& session, bool host, uint64_t t);
 void CrateShakeStep(coop::net::Session& session, bool host, uint64_t t);

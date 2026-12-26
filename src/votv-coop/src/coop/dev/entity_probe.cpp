@@ -455,6 +455,10 @@ void Tick(coop::net::Session* session) {
         NailHammerStep(*session, host, t);
         return;
     }
+    if (CreepMode()) {
+        CreepStep(*session, host, t);
+        return;
+    }
     if (NailGroundMode()) {
         NailGroundStep(*session, host, t);
         return;

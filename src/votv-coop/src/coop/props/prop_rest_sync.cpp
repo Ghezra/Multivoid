@@ -97,7 +97,8 @@ struct Outbox {
 Outbox g_out[N::kMaxPeers];
 Clock::time_point g_lastHostTick{};
 
-// Props the coast cap refused a row: watched until they rest, then sent to every client.
+// Props that moved under no row (the coast cap refused one, a slide by a puppet that no client claimed): watched until
+// they rest, then sent to every client.
 struct Uncoasted {
     ue_wrap::CachedObjRef ref;
     FVector loc{};
@@ -196,8 +197,8 @@ void TickUncoasted(Clock::time_point now) {
             if (o.queued.insert(it->first).second) o.asked.push_back(it->first);
         }
         if (++g_uncoastedSent <= 3 || (g_uncoastedSent & (g_uncoastedSent - 1)) == 0)
-            UE_LOGI("prop_rest_sync: '%ls' eid=%u, refused a row by the coast cap, came to rest -- its pose sent to the "
-                    "clients (#%llu)", R::ClassNameOf(actor).c_str(), it->first, static_cast<unsigned long long>(g_uncoastedSent));
+            UE_LOGI("prop_rest_sync: '%ls' eid=%u, moved under no row, came to rest -- its pose sent to the clients "
+                    "(#%llu)", R::ClassNameOf(actor).c_str(), it->first, static_cast<unsigned long long>(g_uncoastedSent));
         it = g_uncoasted.erase(it);
     }
 }
@@ -469,7 +470,7 @@ void NoteUncoasted(void* actor) {
 
 void OnDisconnect() {
     if (g_uncoastedNoted)
-        UE_LOGI("prop_rest_sync: session end -- %llu props the coast cap refused were watched, %llu sent at their rest",
+        UE_LOGI("prop_rest_sync: session end -- %llu props that moved under no row were watched, %llu sent at their rest",
                 static_cast<unsigned long long>(g_uncoastedNoted), static_cast<unsigned long long>(g_uncoastedSent));
     g_uncoasted.clear();
     g_uncoastedNoted = g_uncoastedSent = 0;
