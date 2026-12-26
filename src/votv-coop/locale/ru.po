@@ -701,7 +701,7 @@ msgstr "10 минут"
 
 #: src/ui/content_offer_dialog.cpp
 msgid "3D printer models"
-msgstr "Модели 3D-принтера"
+msgstr "Модели для 3D-принтера"
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "3D voice through the game's audio"
@@ -2247,10 +2247,6 @@ msgstr "Модератор"
 msgid "Money"
 msgstr "Деньги"
 
-#: src/coop/content_policy/offer.cpp
-msgid "More custom content is offered: pause menu > Players > Custom content"
-msgstr "Есть ещё пользовательский контент: меню паузы > Игроки > Контент"
-
 #: src/coop/session/host_state.cpp
 msgid "Multiplayer cancelled: you left the world."
 msgstr "Мультиплеер отменён: вы покинули мир."
@@ -2377,6 +2373,10 @@ msgstr "Никогда"
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "New code"
 msgstr "Новый код"
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "New custom content"
+msgstr "Новый пользовательский контент"
 
 #: src/coop/dev/event_trigger.cpp
 msgid "Next time you wake, you and your bed are somewhere far away."
@@ -3756,11 +3756,25 @@ msgstr "Там нельзя копать."
 #: src/coop/content_policy/offer.cpp
 #, c-format
 msgid "The host added %d 3D printer models. Download them: pause menu > Players > Custom content"
-msgstr "Хост добавил модели 3D-принтера: %d. Скачать: меню паузы > Игроки > Контент"
+msgstr "Хост добавил модели для 3D-принтера: %d. Скачать: меню паузы > Игроки > Контент"
+
+#: src/coop/content_policy/offer.cpp
+#, c-format
+msgid "The host added %d custom files. Download them: pause menu > Players > Custom content"
+msgstr "Хост добавил свои файлы: %d. Скачать: меню паузы > Игроки > Контент"
+
+#: src/coop/content_policy/offer.cpp
+#, c-format
+msgid "The host added %d custom pictures. Download them: pause menu > Players > Custom content"
+msgstr "Хост добавил свои картинки: %d. Скачать: меню паузы > Игроки > Контент"
 
 #: src/coop/content_policy/offer.cpp
 msgid "The host added a 3D printer model. Download it: pause menu > Players > Custom content"
-msgstr "Хост добавил модель 3D-принтера. Скачать: меню паузы > Игроки > Контент"
+msgstr "Хост добавил модель для 3D-принтера. Скачать: меню паузы > Игроки > Контент"
+
+#: src/coop/content_policy/offer.cpp
+msgid "The host added a custom picture. Download it: pause menu > Players > Custom content"
+msgstr "Хост добавил свою картинку. Скачать: меню паузы > Игроки > Контент"
 
 #: src/ui/end_reason_dialog.cpp
 #, c-format
@@ -4757,6 +4771,10 @@ msgstr "Когда кто-то входит в игру или выходит и
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "When somebody deletes an email or catches a signal. The host can turn these off for everyone."
 msgstr "Когда кто-то удаляет письмо или ловит сигнал. Хост может отключить эти сообщения для всех."
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "When the host adds a picture or a 3D printer model that you have not downloaded."
+msgstr "Когда хост добавляет картинку или модель для 3D-принтера, которых у вас нет."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone."

@@ -2223,10 +2223,6 @@ msgstr "管理员"
 msgid "Money"
 msgstr "金钱"
 
-#: src/coop/content_policy/offer.cpp
-msgid "More custom content is offered: pause menu > Players > Custom content"
-msgstr "有更多自定义内容可供下载：暂停菜单 > 玩家 > 自定义内容"
-
 #: src/coop/session/host_state.cpp
 msgid "Multiplayer cancelled: you left the world."
 msgstr "多人游戏已取消：你离开了世界。"
@@ -2353,6 +2349,10 @@ msgstr "从不"
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "New code"
 msgstr "新的加入码"
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "New custom content"
+msgstr "新的自定义内容"
 
 #: src/coop/dev/event_trigger.cpp
 msgid "Next time you wake, you and your bed are somewhere far away."
@@ -3735,8 +3735,22 @@ msgid "The host added %d 3D printer models. Download them: pause menu > Players 
 msgstr "房主添加了 %d 个 3D 打印机模型。下载：暂停菜单 > 玩家 > 自定义内容"
 
 #: src/coop/content_policy/offer.cpp
+#, c-format
+msgid "The host added %d custom files. Download them: pause menu > Players > Custom content"
+msgstr "房主添加了 %d 个自定义文件。下载：暂停菜单 > 玩家 > 自定义内容"
+
+#: src/coop/content_policy/offer.cpp
+#, c-format
+msgid "The host added %d custom pictures. Download them: pause menu > Players > Custom content"
+msgstr "房主添加了 %d 张自定义图片。下载：暂停菜单 > 玩家 > 自定义内容"
+
+#: src/coop/content_policy/offer.cpp
 msgid "The host added a 3D printer model. Download it: pause menu > Players > Custom content"
 msgstr "房主添加了一个 3D 打印机模型。下载：暂停菜单 > 玩家 > 自定义内容"
+
+#: src/coop/content_policy/offer.cpp
+msgid "The host added a custom picture. Download it: pause menu > Players > Custom content"
+msgstr "房主添加了一张自定义图片。下载：暂停菜单 > 玩家 > 自定义内容"
 
 #: src/ui/end_reason_dialog.cpp
 #, c-format
@@ -4731,6 +4745,10 @@ msgstr "有人加入或离开游戏时的消息。房主可以为所有人关闭
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "When somebody deletes an email or catches a signal. The host can turn these off for everyone."
 msgstr "有人删除邮件或捕获信号时的消息。房主可以为所有人关闭这些消息。"
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "When the host adds a picture or a 3D printer model that you have not downloaded."
+msgstr "房主添加了你尚未下载的图片或 3D 打印机模型时的消息。"
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone."

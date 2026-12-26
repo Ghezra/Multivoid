@@ -27,6 +27,7 @@ enum class Kind : uint8_t {
     Skin,          // somebody changed their skin
     SharedWork,    // an email deleted, a signal caught
     HostRest,      // the host is asleep, or saved the game
+    Content,       // the host added custom content this player has not downloaded
     RuleChange,    // the host changed a rule of the game
     PlayerCheat,   // a guest's cheats, as the host and, by his rule, the other players are told them
     Refusal,       // why something the player did was refused
@@ -50,9 +51,10 @@ inline constexpr std::array kKindColours{
     KindColour{Kind::Join, kChatYellow},        KindColour{Kind::Leave, kChatYellow},
     KindColour{Kind::Connecting, kChatYellow},  KindColour{Kind::Skin, kChatGrey},
     KindColour{Kind::SharedWork, kChatGrey},    KindColour{Kind::HostRest, kChatGrey},
-    KindColour{Kind::RuleChange, kChatBlue},    KindColour{Kind::PlayerCheat, kChatPurple},
-    KindColour{Kind::Refusal, kChatOrange},     KindColour{Kind::HostNotice, kChatBlue},
-    KindColour{Kind::Confirm, kChatGreen},      KindColour{Kind::Notice, kChatBlue},
+    KindColour{Kind::Content, kChatGrey},       KindColour{Kind::RuleChange, kChatBlue},
+    KindColour{Kind::PlayerCheat, kChatPurple}, KindColour{Kind::Refusal, kChatOrange},
+    KindColour{Kind::HostNotice, kChatBlue},    KindColour{Kind::Confirm, kChatGreen},
+    KindColour{Kind::Notice, kChatBlue},
 };
 
 constexpr bool EveryKindHasAColour() {

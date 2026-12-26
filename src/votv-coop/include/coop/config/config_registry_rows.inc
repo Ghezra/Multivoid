@@ -381,6 +381,10 @@ CFG_ENUM(ui_messages_host_rest, "ui.messages.host_rest", "ui", "chat", "popup|ch
     "Where the lines of the host sleeping or saving go; a save that failed is not one.")
 CFG_SCOPE(ui_messages_host_rest, Machine)
 CFG_PLACE(ui_messages_host_rest, Settings)
+CFG_ENUM(ui_messages_content, "ui.messages.content", "ui", "chat", "popup|chat|off", nullptr,
+    "Where the line saying the host added custom content this player has not downloaded goes.")
+CFG_SCOPE(ui_messages_content, Machine)
+CFG_PLACE(ui_messages_content, Settings)
 CFG_ENUM(ui_messages_rules, "ui.messages.rules", "ui", "popup", "popup|chat|off", nullptr,
     "Where the lines of a changed co-op rule go.")
 CFG_SCOPE(ui_messages_rules, Machine)

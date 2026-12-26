@@ -66,7 +66,7 @@ private:
         uint32_t listed = 0;   // `order` as the kind's last list took it; 0: not in that list
         bool     named = false;
         bool     allowed = false;
-        bool     told = false;     // a row said that it is offered
+        bool     told = false;     // a line said that it is offered
     };
 
     static bool Untold_(const Record& r) { return r.named && !r.allowed && !r.told && r.listed == 0; }

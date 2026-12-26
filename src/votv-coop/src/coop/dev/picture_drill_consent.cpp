@@ -254,6 +254,7 @@ void OnLine() {
     if (lines == 0) return Late("no hint row was said for the later file");
     if (++g_ticks < 3) return;   // a second row for the one file would have been said by now
     if (lines != 1) return Fail("%u hint rows were said for one later file", lines);
+    if (OF::ReadCounts().gathered != 0) return Fail("a second hint row is about to be said for one later file");
     const uint32_t pending = OF::Button().pending;
     Fact("the hint row is said: %zu ask(s) out, %zu waiting, %u Want(s) sent, the Players page counts %u", CPD::Outstanding(),
          CPD::Waiting(), CPD::WantsSent(), pending);
@@ -376,7 +377,8 @@ void ConsentClientTick(coop::net::Session& s) {
     case S::Settle:
         // Two more ticks after the row: the fetch and the offer have both looked at it.
         if (++g_ticks < 3) return;
-        if (OF::ReadCounts().lines != 0) return Fail("a hint row was said for a kind answered Not now");
+        // A row waits for more names before it is said, so one on its way counts as said.
+        if (OF::ReadCounts().lines != 0 || OF::ReadCounts().gathered != 0) return Fail("a hint row was said for a kind answered Not now");
         if (CPD::HeldCount() != 0) return Fail("a picture is held after Not now");
         if (OP::IsOpen()) return Fail("a window opened after Not now");
         return Pass("Not now: nothing was asked, held or said about a later file");

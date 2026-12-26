@@ -367,7 +367,7 @@ void Tick() {
     if (s->role() == coop::net::Role::Host) g_serve.Tick(now);
     else if (s->connected()) g_table.Pump(now, GatesNow(), StoreNow(), &MayDownload, &SendWant);
     g_table.Land(GatesNow(), &LandProduct);
-    if (s->role() != coop::net::Role::Host) CP::offer::Tick();   // the window, the row and the button follow the book
+    if (s->role() != coop::net::Role::Host) CP::offer::Tick();   // the window, the line and the button follow the book
     TellJoin();
     Publish();
     g_tally.Flush(coop::net::RefusalTally::Clock::now());

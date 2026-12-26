@@ -74,6 +74,7 @@ constexpr const CR::EnumRow* kKinds[] = {
     &CR::rows::ui_messages_skins,             // Skin
     &CR::rows::ui_messages_shared_work,       // SharedWork
     &CR::rows::ui_messages_host_rest,         // HostRest
+    &CR::rows::ui_messages_content,           // Content
     &CR::rows::ui_messages_rules,             // RuleChange
     &CR::rows::ui_messages_cheats,            // PlayerCheat
     &CR::rows::ui_messages_answers,           // Refusal

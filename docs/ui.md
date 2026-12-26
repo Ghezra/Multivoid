@@ -180,7 +180,8 @@ flies, only a text field takes it. `[?]`
 Each system line is of a kind, and each player chooses in Settings > Multiplayer: Messages (`ui.messages.*`) where each kind shows:
 as the game's own popup, in the chat, or not at all; the answers and warnings cannot be hidden. By default a popup is about
 this player (an answer to what they did, a changed rule, a thing they must know), and the chat is about the others: who
-connects, joins and leaves, skins, emails and signals, the host sleeping or saving, cheats. In the chat each kind has a fixed
+connects, joins and leaves, skins, emails and signals, the host sleeping or saving, cheats, and new custom content of the host's
+that this player has not downloaded. In the chat each kind has a fixed
 colour (`kKindColours` in `coop/notice/hint_queue.h`): orange refuses, green confirms, light blue is what the player has to
 know, yellow is who comes and goes, purple is a cheat, grey is the rest; a player's own words stay as they are. `[?]` The lines
 of a deleted email and a caught signal name only the player, so nobody reads a subject or a signal they have not met. The host's server settings
@@ -303,8 +304,9 @@ Back and Escape close it `[?]`.
 
 After World rules, a guest of a host that offers pictures or models also has a **Custom content** button while Custom
 content from servers is "Ask me"; it opens the choice window again (`coop/content_policy/offer`) and its label counts
-the files waiting for a yes `[?]`. A yes without Remember covers the files the window listed; files the host adds later
-open no window: one row of the game's hint feed names that way back `[?]`.
+the host's files this PC does not have for want of a yes, those of a kind answered No included `[?]`. A yes without Remember
+covers the files the window listed; files the host adds later open no window: one line of the kind "new custom content" names
+that way back, one for those added close together, pictures and printer models alike `[?]`.
 
 The video camera's hint: a dropped camera keeps recording, and a recording counts as a running event, so the pause
 menu's Save stays off until it stops. A player stops it with the record button of the camera's own screen (right click

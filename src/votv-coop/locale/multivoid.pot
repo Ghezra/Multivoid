@@ -2217,10 +2217,6 @@ msgstr ""
 msgid "Money"
 msgstr ""
 
-#: src/coop/content_policy/offer.cpp
-msgid "More custom content is offered: pause menu > Players > Custom content"
-msgstr ""
-
 #: src/coop/session/host_state.cpp
 msgid "Multiplayer cancelled: you left the world."
 msgstr ""
@@ -2346,6 +2342,10 @@ msgstr ""
 
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "New code"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "New custom content"
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -3720,7 +3720,21 @@ msgid "The host added %d 3D printer models. Download them: pause menu > Players 
 msgstr ""
 
 #: src/coop/content_policy/offer.cpp
+#, c-format
+msgid "The host added %d custom files. Download them: pause menu > Players > Custom content"
+msgstr ""
+
+#: src/coop/content_policy/offer.cpp
+#, c-format
+msgid "The host added %d custom pictures. Download them: pause menu > Players > Custom content"
+msgstr ""
+
+#: src/coop/content_policy/offer.cpp
 msgid "The host added a 3D printer model. Download it: pause menu > Players > Custom content"
+msgstr ""
+
+#: src/coop/content_policy/offer.cpp
+msgid "The host added a custom picture. Download it: pause menu > Players > Custom content"
 msgstr ""
 
 #: src/ui/end_reason_dialog.cpp
@@ -4714,6 +4728,10 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "When somebody deletes an email or catches a signal. The host can turn these off for everyone."
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "When the host adds a picture or a 3D printer model that you have not downloaded."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc

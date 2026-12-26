@@ -54,13 +54,15 @@ constexpr uint8_t     kCollapsed = 1;   // ESlateVisibility
 
 constexpr size_t kKindCount = static_cast<size_t>(HF::Kind::kCount);
 // Each kind's name and its player's row as this drill expects the wiring to read them, in the Kind's order.
-constexpr const char* kKindNames[] = {"Join",       "Leave",       "Connecting", "Skin",       "SharedWork", "HostRest",
-                                      "RuleChange", "PlayerCheat", "Refusal",    "HostNotice", "Confirm",    "Notice"};
+constexpr const char* kKindNames[] = {"Join",    "Leave",      "Connecting",  "Skin",    "SharedWork", "HostRest",
+                                      "Content", "RuleChange", "PlayerCheat", "Refusal", "HostNotice", "Confirm",
+                                      "Notice"};
 constexpr const CR::EnumRow* kRowOfKind[] = {
     &CR::rows::ui_messages_joins,     &CR::rows::ui_messages_joins,       &CR::rows::ui_messages_connecting,
     &CR::rows::ui_messages_skins,     &CR::rows::ui_messages_shared_work, &CR::rows::ui_messages_host_rest,
-    &CR::rows::ui_messages_rules,     &CR::rows::ui_messages_cheats,      &CR::rows::ui_messages_answers,
-    &CR::rows::ui_messages_answers,   &CR::rows::ui_messages_answers,     &CR::rows::ui_messages_answers};
+    &CR::rows::ui_messages_content,   &CR::rows::ui_messages_rules,       &CR::rows::ui_messages_cheats,
+    &CR::rows::ui_messages_answers,   &CR::rows::ui_messages_answers,     &CR::rows::ui_messages_answers,
+    &CR::rows::ui_messages_answers};
 static_assert(std::size(kKindNames) == kKindCount && std::size(kRowOfKind) == kKindCount, "one of each per Kind");
 
 // The kinds arm's choices, the popup last: the two that need no row are judged first.

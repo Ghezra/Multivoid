@@ -73,8 +73,8 @@ static_assert(sizeof(kStepNames) / sizeof(kStepNames[0]) == static_cast<size_t>(
 
 const CR::EnumRow* const kRows[] = {
     &CR::rows::ui_messages_joins,     &CR::rows::ui_messages_connecting, &CR::rows::ui_messages_skins,
-    &CR::rows::ui_messages_shared_work, &CR::rows::ui_messages_host_rest, &CR::rows::ui_messages_rules,
-    &CR::rows::ui_messages_cheats,    &CR::rows::ui_messages_answers};
+    &CR::rows::ui_messages_shared_work, &CR::rows::ui_messages_host_rest, &CR::rows::ui_messages_content,
+    &CR::rows::ui_messages_rules,     &CR::rows::ui_messages_cheats,      &CR::rows::ui_messages_answers};
 
 Step          g_step = Step::Start;
 uint64_t      g_boundFromMs = 0;
@@ -276,7 +276,7 @@ void HostTick(coop::net::Session& s) {
 // The places a guest's kinds have by default, the host's skin rule off by default among them.
 bool DefaultsStand() {
     for (const HF::Kind k : {HF::Kind::Join, HF::Kind::Leave, HF::Kind::Connecting, HF::Kind::SharedWork, HF::Kind::HostRest,
-                             HF::Kind::PlayerCheat})
+                             HF::Kind::Content, HF::Kind::PlayerCheat})
         if (HF::PlaceNow(k) != HF::Place::Chat) return false;
     for (const HF::Kind k : {HF::Kind::RuleChange, HF::Kind::Refusal, HF::Kind::HostNotice, HF::Kind::Confirm, HF::Kind::Notice})
         if (HF::PlaceNow(k) != HF::Place::Popup) return false;
@@ -302,6 +302,7 @@ void SayAll() {
     HF::Say("Another program holds the game's port", HF::Kind::HostNotice);
     HF::Say("Anna changed skin to Kerfur", HF::Kind::Skin);
     act("Anna", " saved the game", 0xFFFFFFFFu, HF::Kind::HostRest);
+    HF::Say("The host added a custom picture", HF::Kind::Content);
     CF::PushAction("Anna: did you see the lights over the lake?", 0, 4, 0xFFFFFFFFu);
     act("Vera", " caught a signal", 0xFF66CCFFu, HF::Kind::SharedWork);
     HF::Say("Vera added 500 points", HF::Kind::PlayerCheat);

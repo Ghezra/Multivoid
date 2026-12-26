@@ -49,6 +49,7 @@ const char* KindName(Kind k) {
     case Kind::Skin:        return "skin";
     case Kind::SharedWork:  return "shared-work";
     case Kind::HostRest:    return "host-rest";
+    case Kind::Content:     return "content";
     case Kind::RuleChange:  return "rule-change";
     case Kind::PlayerCheat: return "player-cheat";
     case Kind::Refusal:     return "refusal";
