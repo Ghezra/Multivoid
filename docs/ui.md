@@ -306,7 +306,8 @@ After World rules, a guest of a host that offers pictures or models also has a *
 content from servers is "Ask me"; it opens the choice window again (`coop/content_policy/offer`) and its label counts
 the host's files this PC does not have for want of a yes, those of a kind answered No included `[?]`. A yes without Remember
 covers the files the window listed; files the host adds later open no window: one line of the kind "new custom content" names
-that way back, one for those added close together, pictures and printer models alike `[?]`.
+that way back, one for those added close together, pictures and printer models alike `[?]`. While the number is not 0 a
+line under the player count says it too: without those files, models are plain boxes and pictures are not shown `[?]`.
 
 The video camera's hint: a dropped camera keeps recording, and a recording counts as a running event, so the pause
 menu's Save stays off until it stops. A player stops it with the record button of the camera's own screen (right click

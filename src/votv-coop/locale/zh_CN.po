@@ -3867,6 +3867,12 @@ msgstr "房主结束了这局游戏。"
 msgid "The host ended your use of %s."
 msgstr "房主让你停止使用 %s。"
 
+#: src/ui/pause_players/pause_players_status.cpp
+#, c-format
+msgid "The host has %d file you have not downloaded. Without it, models are plain boxes and pictures are not shown."
+msgid_plural "The host has %d files you have not downloaded. Without them, models are plain boxes and pictures are not shown."
+msgstr[0] "房主有 %d 个文件你尚未下载。缺少文件时，模型显示为普通方块，图片不显示。"
+
 #: src/coop/net/end_reason.cpp
 msgid "The host has no randomness to challenge with."
 msgstr "房主没有可用于质询的随机数。"

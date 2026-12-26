@@ -1,6 +1,7 @@
 // ui/pause_players/pause_players_status.cpp -- the Players page's status lines under the band. See ui/pause_players/pause_players.h.
 //
-// Line 1: the player count and, for the host, the "Show in server browser" toggle. Line 2, host only: the join code, masked by
+// Line 1: the player count and, for the host, the "Show in server browser" toggle; under it, a guest only, how many of the
+// host's files this PC does not have, while any (ShowMissingFiles). Line 2, host only: the join code, masked by
 // default, with Show, Copy and New code. Line 3, host only, while the game runs: the password, masked, with Show and Copy
 // while there is one, and Change (ui/host_access_window). Line 4, a host whose game listens on a port: the port to open in the
 // router, with Copy. The code and the port are one stored value (SetJoinCode) applied at each build and open; the password is
@@ -62,6 +63,7 @@ bool         g_showPass = false;    // the password in plain text, for this sess
 
 struct Widgets {
     void* count = nullptr;
+    void* missing = nullptr;       // the files line, a guest's page only; collapsed while this PC lacks none
     void* listedBox = nullptr;
     void* listed      = nullptr;   // the check button (the kit's)
     void* listedImage = nullptr;   // what SetCheck paints
@@ -246,7 +248,7 @@ std::string Sentence(const JoinCodeView& v) {
 
 namespace detail {
 
-bool BuildStatus(void* column, void* donorBtn) {
+bool BuildStatus(void* column, void* donorBtn, bool host) {
     g_w = Widgets{};
     // Line 1: the count at the left, the listed toggle at the right.
     void* const line1 = NS::Spawn(L"HorizontalBox", column);
@@ -264,6 +266,16 @@ bool BuildStatus(void* column, void* donorBtn) {
     if (!g_w.listed || !WC::BindClicked(g_w.listed, &OnListedClicked)) {
         UE_LOGE("pause_players: the listed toggle did not build or bind");
         return false;
+    }
+
+    // A guest's line under the count: what this PC lacks of the host's custom content. Collapsed until ShowMissingFiles.
+    if (!host) {
+        g_w.missing = NS::AddText(column, L"", 12, NS::Text(), NS::kJustLeft, 0.f);
+        if (!g_w.missing) return false;
+        U::SetAutoWrapText(g_w.missing, true);
+        if (void* s = NS::SlotOf(g_w.missing))
+            NS::SetSlotPadding(s, P::off::UVerticalBoxSlot_Padding, sizes::kLineInsetPx, 6.f, sizes::kLineInsetPx, 0.f);
+        E::SetWidgetVisibility(g_w.missing, 1);   // ESlateVisibility Collapsed
     }
 
     // Line 2: the join code (host only).
@@ -389,6 +401,21 @@ void StatusRefresh() {
     } else {
         E::SetWidgetText(g_w.message, Wide(Sentence(g_view).c_str()).c_str());
     }
+}
+
+void ShowMissingFiles(uint32_t files) {
+    if (!g_w.missing) return;
+    E::SetWidgetVisibility(g_w.missing, files != 0 ? 0 : 1);
+    if (files == 0) return;
+    char line[256];
+    if (l10n::Fmt(line, sizeof(line),
+                  l10n::Tn("The host has %d file you have not downloaded. Without it, models are plain boxes and pictures "
+                           "are not shown.",
+                           "The host has %d files you have not downloaded. Without them, models are plain boxes and pictures "
+                           "are not shown.",
+                           files),
+                  static_cast<int>(files)) >= 0)
+        E::SetWidgetText(g_w.missing, Wide(line).c_str());
 }
 
 void* ListedButtonNow() { return g_w.listed; }

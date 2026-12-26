@@ -3852,6 +3852,13 @@ msgstr ""
 msgid "The host ended your use of %s."
 msgstr ""
 
+#: src/ui/pause_players/pause_players_status.cpp
+#, c-format
+msgid "The host has %d file you have not downloaded. Without it, models are plain boxes and pictures are not shown."
+msgid_plural "The host has %d files you have not downloaded. Without them, models are plain boxes and pictures are not shown."
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/coop/net/end_reason.cpp
 msgid "The host has no randomness to challenge with."
 msgstr ""

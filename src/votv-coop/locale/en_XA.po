@@ -2968,6 +2968,12 @@ msgstr "[[The host ended the session.]]"
 msgid "The host ended your use of %s."
 msgstr "[[The host ended your use of %s.]]"
 
+#, c-format
+msgid "The host has %d file you have not downloaded. Without it, models are plain boxes and pictures are not shown."
+msgid_plural "The host has %d files you have not downloaded. Without them, models are plain boxes and pictures are not shown."
+msgstr[0] "[[The host has %d file you have not downloaded. Without it, models are plain boxes and pictures are not shown.]]"
+msgstr[1] "[[The host has %d files you have not downloaded. Without them, models are plain boxes and pictures are not shown.]]"
+
 msgid "The host has no randomness to challenge with."
 msgstr "[[The host has no randomness to challenge with.]]"
 

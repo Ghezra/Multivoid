@@ -85,9 +85,10 @@ std::wstring BandLabelNow(int which);  // [dev] a band button's label as the wid
 void ReplyOpen();             // registers the reply observer (per open)
 void ReplyClose();
 
-// ui/pause_players/pause_players_status.cpp: the count line, the listed toggle, the join code line, the password line, the
-// port line.
-bool BuildStatus(void* column, void* donorBtn);
+// ui/pause_players/pause_players_status.cpp: the count line, the listed toggle, a guest's files line, the join code line, the
+// password line, the port line.
+bool BuildStatus(void* column, void* donorBtn, bool host);
+void ShowMissingFiles(uint32_t files);   // the files line says `files`; collapsed at 0 and on a host's page
 void StatusRefresh();
 void StatusClose();           // the close work: the Copy label is restored
 void StatusSessionEnd();      // the stored code clears and the mask returns

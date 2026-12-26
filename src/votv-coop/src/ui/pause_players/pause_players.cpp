@@ -113,10 +113,11 @@ bool WatchesLive() {
 
 void Validate();   // identity, below: every entry starts with it
 
-// The Custom content button is on screen only while there is a window to reopen (coop/content_policy/offer.h), and says how
-// many of the host's files wait for a yes.
+// The Custom content button is on screen only while there is a window to reopen (coop/content_policy/offer.h). It and the
+// files line say the one number: how many of the host's files this PC does not have for want of a yes.
 void ShowContentButton(coop::content_policy::offer::Reopenable can) {
     if (!g_pageBuilt) return;
+    detail::ShowMissingFiles(can.pending);
     // The content_button_drill's red arm shows it whether or not there is a window to reopen.
     NS::SetFooterButtonShown(g_page.contentButton, can.shown || coop::dev::content_button_drill::IgnoresCanReopen());
     void* const text = U::ChildAt(g_page.contentButton, 0);

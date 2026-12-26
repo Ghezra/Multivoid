@@ -3891,6 +3891,14 @@ msgstr "Хост завершил сессию."
 msgid "The host ended your use of %s."
 msgstr "Хост прервал ваш сеанс: %s."
 
+#: src/ui/pause_players/pause_players_status.cpp
+#, c-format
+msgid "The host has %d file you have not downloaded. Without it, models are plain boxes and pictures are not shown."
+msgid_plural "The host has %d files you have not downloaded. Without them, models are plain boxes and pictures are not shown."
+msgstr[0] "У хоста %d файл, которого у вас нет. Без него вместо моделей серые ящики, а картинок не видно."
+msgstr[1] "У хоста %d файла, которых у вас нет. Без них вместо моделей серые ящики, а картинок не видно."
+msgstr[2] "У хоста %d файлов, которых у вас нет. Без них вместо моделей серые ящики, а картинок не видно."
+
 #: src/coop/net/end_reason.cpp
 msgid "The host has no randomness to challenge with."
 msgstr "У хоста нет случайных данных для проверочного запроса."
