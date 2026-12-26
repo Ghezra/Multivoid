@@ -1543,32 +1543,7 @@ enum class ReliableKind : uint16_t {
     // off by over 2 cm or 3 degrees there. To one client. Trust: from the host alone. PropRestPosePayload.
     PropRestQuery = 651,
     PropRestPose = 652,
-    // A custom-colour Kerfur Omega's or Kerfus's colour, its `hsv` (coop/creatures/kerfur_color_sync). HOST->ALL: an
-    // actor's colour when the host's picker applied one, when a kerfur changed form, and every one to a joiner; a client
-    // writes it and repaints. Not pre-world. KerfurColorPayload. CLIENT->HOST: this client's player picked a colour for
-    // one (the picker's colour, as the game's intComs_applyColor takes it); the host judges the reach and applies it on
-    // its own copy, and its KerfurColorState answers. Never relayed. Not pre-world. KerfurColorIntentPayload.
-    KerfurColorState = 653,
-    KerfurColorIntent = 654,
-    // The battery charger's four slots (coop/interactables/battery_charger_sync). HOST->ALL: each charger's slots,
-    // battery count and power when they change, every 2 s while one charges, and every one to a joiner; a client writes
-    // them and runs no charge of its own. Not pre-world. ChargerStatePayload. CLIENT->HOST: this client's player put the
-    // rechargeable battery in its hand into a slot (op 0, its charge, run on its own copy as the game does) or asked to
-    // take a slot's battery out (op 1, its own take cancelled); the host judges the reach and the slot and runs it on its
-    // own copy, and a refused put's battery is spawned beside the sender. Never relayed. Not pre-world.
-    // ChargerIntentPayload. HOST->ONE CLIENT: a take the host ran, with the battery's charge; the client puts that
-    // battery into its own inventory as the game's take does. ChargerGivePayload.
-    ChargerState = 655,
-    ChargerIntent = 656,
-    ChargerGive = 657,
-    // The car battery charger's clips and a loose ATV battery's charge (coop/interactables/car_charger_sync). HOST->ALL:
-    // a car charger's clips (the battery each is on and its polarity) and a loose battery's charge and pins, when they
-    // change, a charge every 2 s while it moves, and every one to a joiner; a client writes them and runs no charge of its
-    // own. Not pre-world. CarChargerStatePayload. CLIENT->HOST: this client's player moved a clip, as the charger's own
-    // used event and drag left it here; the host judges the reach and the batteries and sets it on its own copy, and its
-    // row answers. Never relayed. Not pre-world. CarChargerIntentPayload.
-    CarChargerState = 658,
-    CarChargerIntent = 659,
+    // 653..659 are retired: the colours and both battery chargers are prop_act families (Color, BatteryCharger, CarCharger).
     // The Ariral's float (trigger_agrav_C, coop/world/agrav_sync). HOST->ALL: the bodies the host's event set rising, each
     // with the rise the host measured, and those whose gravity came back on, by host element id;
     // a client switches its own copy the same way and asks the host where a dropped one rests. Never relayed. Not
@@ -1695,12 +1670,7 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL: the camera a TV shows, or none, the setting client's skipped; to a joiner, every TV set. Never relayed;
     // not pre-world. TvCameraPayload.
     TvCameraState = 715,
-    // CLIENT->HOST: a soap bar this client's player used on its sponge, one taken on its copy (coop/props/soap_sync).
-    // Never relayed; not pre-world. SoapCountPayload, the count its copy has left.
-    SoapUseAsk = 716,
-    // HOST->ALL: a soap bar's count after a use, the host's or a client's it judged, or the host's count back to a refused
-    // asker. Never relayed; not pre-world; a joiner reads it in the bar's record. SoapCountPayload.
-    SoapCount = 717,
+    // 716, 717 are retired: a soap bar's uses are a prop_act family (Soap).
     // crafting book shows it; to a joiner, every learned recipe at its world-ready, on top of the save it was admitted with
     // (coop/props/craft_sync). Never relayed; not pre-world. CraftRecipePayload.
     CraftRecipe = 320,
@@ -3268,13 +3238,6 @@ struct TvCameraPayload {
 };
 static_assert(sizeof(TvCameraPayload) == 36, "TvCameraPayload must be 36 bytes");
 
-// A soap bar's count (SoapUseAsk, SoapCount): the bar by host element id, and its soapamount.
-struct SoapCountPayload {
-    uint32_t eid;
-    int32_t amount;
-};
-static_assert(sizeof(SoapCountPayload) == 8, "SoapCountPayload must be 8 bytes");
-
 // A craft a client's player picked (CraftAsk): the workbench by host element id, and the crafting menu's pick, a
 // list_craftrecipes row name and a 0 or 1, in ASCII, zero-terminated.
 struct CraftAskPayload {
@@ -3649,87 +3612,6 @@ struct PropRestPosePayload {
     PropRestRow rows[kPropRestPoseMax];   // 216
 };
 static_assert(sizeof(PropRestPosePayload) == 220, "PropRestPosePayload must be 220 bytes");
-
-// KerfurColorState. An actor by host element id and its `hsv` (H in degrees, S, V), as the game's RGBToHSV left it.
-struct KerfurColorPayload {
-    uint32_t eid;     // 4
-    float    hsv[3];  // 12
-};
-static_assert(sizeof(KerfurColorPayload) == 16, "KerfurColorPayload must be 16 bytes");
-// KerfurColorIntent. A prop by host element id and the picker's linear colour (R, G, B, A).
-struct KerfurColorIntentPayload {
-    uint32_t eid;       // 4
-    float    color[4];  // 16
-};
-static_assert(sizeof(KerfurColorIntentPayload) == 20, "KerfurColorIntentPayload must be 20 bytes");
-
-// ChargerState, ChargerIntent, ChargerGive. A battery charger (prop_batteryCharger_C) by host element id. A slot's charge
-// is its b1..b4: -1 empty, else 0..100.
-inline constexpr int kChargerSlots = 4;
-inline constexpr int kChargerRowsMax = 8;
-struct ChargerRow {
-    uint32_t eid;                   // 4
-    float    slot[kChargerSlots];   // 16
-    int8_t   plugged;               // 1 -- its plugged, the batteries in it
-    uint8_t  powered;               // 1
-    uint8_t  _pad[2];               // 2 -- zero
-};
-static_assert(sizeof(ChargerRow) == 24, "ChargerRow must be 24 bytes");
-struct ChargerStatePayload {
-    uint8_t    count;                     // 1 -- 1..kChargerRowsMax
-    uint8_t    _pad[3];                   // 3 -- zero
-    ChargerRow rows[kChargerRowsMax];     // 192
-};
-static_assert(sizeof(ChargerStatePayload) == 196, "ChargerStatePayload must be 196 bytes");
-inline constexpr uint8_t kChargerPut = 0, kChargerTake = 1;
-struct ChargerIntentPayload {
-    uint32_t eid;      // 4
-    uint8_t  op;       // 1 -- kChargerPut, kChargerTake
-    uint8_t  slot;     // 1 -- 0..kChargerSlots-1
-    uint8_t  _pad[2];  // 2 -- zero
-    float    charge;   // 4 -- a put's battery charge, 0..100; 0 for a take
-};
-static_assert(sizeof(ChargerIntentPayload) == 12, "ChargerIntentPayload must be 12 bytes");
-struct ChargerGivePayload {
-    uint32_t eid;      // 4
-    uint8_t  slot;     // 1
-    uint8_t  _pad[3];  // 3 -- zero
-    float    charge;   // 4 -- the battery's charge as the host's slot held it
-};
-static_assert(sizeof(ChargerGivePayload) == 12, "ChargerGivePayload must be 12 bytes");
-
-// CarChargerState and CarChargerIntent. A car battery charger (prop_carBatteryCharger_C) and an ATV battery
-// (prop_atvcarbattery_C) by host element id; 0 names no battery (a clip on none).
-inline constexpr uint8_t kCarClipRedToRed = 1, kCarClipBlueToRed = 2, kCarChargeDone = 4, kCarChargerPlugged = 8;
-struct CarChargerRow {
-    uint32_t eid;     // 4
-    uint32_t red;     // 4 -- the battery the red clip is on
-    uint32_t blue;    // 4 -- the battery the blue clip is on
-    uint8_t  flags;   // 1 -- kCarClipRedToRed | kCarClipBlueToRed | kCarChargeDone | kCarChargerPlugged (its cord in)
-    uint8_t  _pad[3]; // 3 -- zero
-};
-static_assert(sizeof(CarChargerRow) == 16, "CarChargerRow must be 16 bytes");
-inline constexpr uint8_t kCarPinRed = 1, kCarPinBlue = 2;
-struct CarBatteryRow {
-    uint32_t eid;     // 4
-    float    charge;  // 4 -- its battery, 0..100
-    uint8_t  pins;    // 1 -- kCarPinRed | kCarPinBlue: a clip on that pin
-    uint8_t  _pad[3]; // 3 -- zero
-};
-static_assert(sizeof(CarBatteryRow) == 12, "CarBatteryRow must be 12 bytes");
-inline constexpr int kCarChargerRowsMax = 4, kCarBatteryRowsMax = 12;
-struct CarChargerStatePayload {
-    uint8_t       chargers;                        // 1 -- 0..kCarChargerRowsMax
-    uint8_t       batteries;                       // 1 -- 0..kCarBatteryRowsMax, one at least of the two
-    uint8_t       _pad[2];                         // 2 -- zero
-    CarChargerRow charger[kCarChargerRowsMax];     // 64
-    CarBatteryRow battery[kCarBatteryRowsMax];     // 144
-};
-static_assert(sizeof(CarChargerStatePayload) == 212, "CarChargerStatePayload must be 212 bytes");
-struct CarChargerIntentPayload {
-    CarChargerRow row;  // 16 -- the charger's clips as this client's copy holds them now
-};
-static_assert(sizeof(CarChargerIntentPayload) == 16, "CarChargerIntentPayload must be 16 bytes");
 
 // AgravState. `lifted` 1: these bodies were seen rising on the host (lift them at `vz`, spinning at `w`); 0: their
 // gravity came back on (drop them; `vz` and `w` are zero).
@@ -5025,7 +4907,16 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      BuildFix = 204,
                                      // ErieLand (coop/creatures/erie_carry_sync): the Erie a guest carried landed. It names the
                                      // guest's own player: op 1, then x, y, z, yaw (floats) and a belly byte. No state kind.
-                                     ErieLand = 205 };
+                                     ErieLand = 205,
+                                     // Soap (coop/props/prop_act_soap): a sponge on a soap bar, op 1; state, the count (int32).
+                                     // BatteryCharger (coop/props/prop_act_charger): op 1 a put, op 2 a take, verb[1] the slot
+                                     // 0..3, verb[2..5] a put's charge; state, four charges, the count, the power.
+                                     // CarCharger (coop/props/prop_act_car_charger): op 1, the clips as its nine-byte state:
+                                     // the battery eid under each, the flags. CarBattery is an ATV battery's charge and pins.
+                                     // Color (coop/props/prop_act_color): op 1, a picked colour (four floats). ColorLook is
+                                     // the colour, three floats. Each state kind is its family's own byte.
+                                     Soap = 206, BatteryCharger = 207, CarCharger = 208, CarBattery = 209, Color = 210,
+                                     ColorLook = 211 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5, Dead = 6 };
 inline constexpr uint8_t kPropActReasons = 7;   // Granted..Dead: the per-reason counter width
 

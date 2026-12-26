@@ -21,19 +21,16 @@
 #include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
 #include "coop/creatures/hunt_target.h"
 #include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
-#include "coop/creatures/kerfur_color_sync.h"   // a custom-colour kerfur's colour
 #include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/creatures/kerfur_reports_guard.h"  // an Omega's get-reports walks the dishes once, on the host
 #include "coop/creatures/nisse_sync.h"    // the Nisse are the host's
 #include "coop/creatures/scout_target.h"   // the Rozital scouts hunt and pin any player
 #include "coop/creatures/wolfgang_sync.h" // Wolfgang is the host's
 #include "coop/interactables/atv_passenger.h"
-#include "coop/interactables/battery_charger_sync.h"
 #include "coop/interactables/camera_aim_sync.h"
 #include "coop/interactables/camera_arrival.h"
 #include "coop/interactables/camera_screen_sync.h"
 #include "coop/interactables/camera_watch_sync.h"
-#include "coop/interactables/car_charger_sync.h"
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
 #include "coop/player/chair_seat.h"      // a player sitting on a chair
 #include "coop/props/vacuum_pull.h"
@@ -53,7 +50,6 @@
 #include "coop/props/prop_save_data.h"
 #include "coop/props/rdrone_sync.h"  // the remote drone is the host's; a ridden sled its rider's to sync
 #include "coop/props/shrimp_eater_authority.h"   // the Arirals eat a shrimp no player is near or watching
-#include "coop/props/soap_sync.h"
 #include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
@@ -115,7 +111,6 @@ void Install(coop::net::Session& session) {
     coop::photo_sync::Install(&session);  // a printed photo's picture is the host's save's on every peer
     coop::bucket_pour::Install(&session);  // a client's tipped bucket pours on the host
     coop::rdrone_sync::Install(&session);  // the remote drone is the host's; a ridden sled its rider's to sync
-    coop::kerfur_color_sync::Install(&session);  // a custom-colour kerfur's colour: the host's
     coop::arir_ship_sync::Install(&session);  // the Ariral ship in the sky
     coop::arir_rep_sync::Install(&session);  // the Arirals' reputation is the host's
     coop::scout_target::Install(&session);  // the Rozital scouts hunt and pin any player
@@ -153,9 +148,7 @@ void Install(coop::net::Session& session) {
     coop::shrimp_eater_authority::Install(&session);  // the Arirals' shrimp eating
     coop::cave_rock_sync::Install(&session);  // the Antibreather cave's entrance
     coop::chair_seat::Install(&session);  // a player sitting on a chair
-    coop::battery_charger_sync::Install(&session);  // the battery charger's slots: the host's rows, a client's put and take
     coop::agrav_sync::Install(&session);  // the Ariral's float, the props it lifts on every peer
-    coop::car_charger_sync::Install(&session);  // the car charger's clips and a loose ATV battery's charge
     coop::fishing_sync::Install(&session);  // a fishing rod: every player's line, its bait and its catch, the rolls the host's
     coop::wall_preview_sync::Install(&session);  // a wall builder's preview: its holder sends it, each mirror shows it
     coop::atv_passenger::Install(&session);  // this player in an ATV's passenger spot
@@ -164,7 +157,6 @@ void Install(coop::net::Session& session) {
     coop::camera_arrival::Install(&session);  // a camera named here takes what the host said of it before
     coop::camera_watch_sync::Install(&session);  // a camera's green light: any player watches it
     coop::camera_aim_sync::Install(&session);  // a camera points where its turner pointed it
-    coop::soap_sync::Install(&session);  // a soap bar's uses are the host's
     coop::flame_sync::Install(&session);  // a flamethrower's flame is every player's, its fires the host's
     coop::arir_gun_sync::Install(&session);  // an arir gun's beam is every player's, its hits the host's
     coop::camera_screen_sync::Install(&session);  // a camera's name and a TV's camera are the host's
@@ -209,10 +201,7 @@ void Tick(coop::net::Session& session) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:joint_sync"}; coop::joint_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wire_sync"}; coop::wire_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:photo_sync"}; coop::photo_sync::Tick(); }
-    coop::kerfur_color_sync::Tick();  // the picker's watches, a client's asks and the colours it parked
     coop::kerfur_convert::PaintGamerCopies();  // a client's gamer Omega copy gets the rainbow its own tick paints
-    coop::battery_charger_sync::Tick();  // the host's rows of the chargers that changed, a client's parked rows
-    coop::car_charger_sync::Tick();  // the host's clip and charge rows, a client's clip moves
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:fishing"}; coop::fishing_sync::Tick(); }  // the holder's rod told; HOST: the mirrors' bait and catches
     coop::atv_passenger::Tick();  // this player's passenger ask, its seat and the seat's end
     coop::building_ask::Tick();  // the host's queues of clients' building acts
@@ -223,7 +212,6 @@ void Tick(coop::net::Session& session) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:camera_screen_sync"}; coop::camera_screen_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:coast_grab"}; coop::coast_grab::Tick(session); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:rest_park"}; coop::prop_rest_park::Tick(session); }
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:soap_sync"}; coop::soap_sync::Tick(); }
     coop::prop_act_curio::Tick();  // the few arir crate alarms the host raised end at their ten seconds; a furfur altar's flash
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:flame_sync"}; coop::flame_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:arir_gun_sync"}; coop::arir_gun_sync::Tick(); }

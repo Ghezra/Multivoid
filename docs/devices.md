@@ -525,8 +525,6 @@ above and the drone's host-only sale.
 | `SpillPour`, `SpillPourIntent` | the host to all; a client to the host | where a bottle poured and who poured it; a pour of a bottle in a client's hand |
 | `DroneState` | the host to all | the drone's transform and flags, among them its leave timer |
 | `DroneFlyIntent` | a client to the host | the face pressed, the keyboard or the leave timer; the host finds the console by the sender's reach |
-| `CarChargerState`, `CarChargerIntent` | the host to all; a client to the host | a car charger's clips (the battery each is on, its polarity) and a loose battery's charge and pins; a client's clips |
-| `ChargerState`, `ChargerIntent`, `ChargerGive` | the host to all; a client to the host; the host to one client | a charger's slots, battery count and power; a put with its charge or a take; a taken battery's charge |
 | `WoodchipperState`, `WoodchipperIntent` | the host to all; a client to the host | a chipper's key, its fuel and on/off, or to a joiner which are on; a client's pour (the fuel its copy gained) or press (the state it wanted) |
 
 ## Late join

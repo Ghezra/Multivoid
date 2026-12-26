@@ -17,6 +17,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
+#include "coop/props/prop_act_state.h"
 #include "coop/creatures/creature_class.h"
 #include "coop/creatures/creature_show_copy.h"  // OnMirrorBound / OnMirrorEnded
 #include "coop/creatures/creature_show_wire.h"  // SpawnHiddenByteOk
@@ -392,6 +393,7 @@ bool SpawnFreshNpcMirror(const std::wstring& classW, void* actorClass, uint32_t 
     coop::npc_ride::OnMirrorBound(elementId);
     coop::kerfur_dress_sync::OnMirrorBound(elementId);   // an Omega's outfit the host said before this bind
     coop::creature_show_copy::OnMirrorBound(elementId);  // what the host showed of it before this bind
+    coop::prop_act_state::Retry(spawned, elementId);  // a Kerfur's colour told before this bind
     coop::camera_arrival::OnCreatureBound(elementId);  // an Omega's camera has its name from here
 
     UE_LOGI("npc-sync[client OnSpawn]: materialized mirror eid=%u class='%ls' actor=%p loc=(%.0f, %.0f, %.0f)",

@@ -58,7 +58,6 @@
 #include "coop/interactables/turbine_sync.h"
 #include "coop/interactables/generator_sync.h"
 #include "coop/world/flood_sync.h"
-#include "coop/creatures/kerfur_color_sync.h"
 #include "coop/props/printer_sync.h"
 #include "coop/creatures/kerfur_dress_sync.h"
 #include "coop/world/arir_rep_sync.h"
@@ -126,8 +125,6 @@
 #include "coop/world/event_active_sync.h"  // the native activeEvents registry probe
 #include "coop/world/creature_event_relay.h"  // the host's creature events, carried to every client's count
 #include "coop/world/ufo_sync.h"  // the paths of the UFOs still flying, and the Midas run
-#include "coop/interactables/battery_charger_sync.h"
-#include "coop/interactables/car_charger_sync.h"
 #include "coop/props/bucket_sync.h"
 #include "coop/props/prop_rest_sync.h"  // the joiner's rest rest pass
 #include "coop/world/agrav_sync.h"  // the float's show, while it floats
@@ -187,8 +184,6 @@ void ConnectReplayForSlot(int slot) {
     coop::prop_snapshot::TriggerForSlot(slot);
     coop::child_prop_break::OnPeerWorldReady(static_cast<uint8_t>(slot));  // every bunkhouse door broken in this world
     coop::bucket_sync::OnPeerWorldReady(slot);  // every bucket's water and concrete
-    coop::battery_charger_sync::OnPeerWorldReady(slot);  // every battery charger's slots
-    coop::car_charger_sync::OnPeerWorldReady(slot);  // the car chargers' clips, the loose ATV batteries
     coop::prop_rest_sync::OnPeerWorldReady(slot);  // and in 30 s, once its world settled, every keyed prop's rest pose
     coop::prop_drive_host::OnPeerWorldReady();  // every driven prop's pose again, so the joiner parks the resting ones the delta gate would never send it
     coop::kerfus_lanes::OnPeerWorldReady(slot);  // and every Kerfus's on, charging and energy
@@ -217,7 +212,6 @@ void ConnectReplayForSlot(int slot) {
     coop::flood_sync::SendJoin(slot);                            // and the basement's pipes and flood
     coop::generator_sync::SendJoin(slot);                        // and every portable generator
     coop::soltomia_sync::SendJoin(slot);                         // and the garage Soltomia, read as it stands
-    coop::kerfur_color_sync::SendJoin(slot);                     // and every custom-colour kerfur's colour
     coop::open_container_sync::SendJoin(slot);                   // and every open container's glued props
     coop::doll_sync::SendJoin(slot);                             // and every ragdoll's place
     coop::printer_sync::SendJoin(slot);                          // and every printed object

@@ -126,11 +126,10 @@ row; a refusal sends the host's row to the sender, which puts its copy back.
 
 A soap bar (`prop_food_soap_C`) used on a held dry sponge takes one of its `soapamount`, which its record keeps, and soaps
 the sponge; at none it goes. A client's use took one from its own copy alone, so the host's bar and the other copies kept
-the full count. Now (`coop/props/soap_sync`) a client's use that took one asks the host (`SoapUseAsk`, the bar's element
-id); the host judges it (a sponge in the sender's hand, its body within 6 m of the bar, four a second), takes one from its
-own bar while more than one is left, and sends the count to every client (`SoapCount`), as it does after its own use; a
-refused ask sends the host's count, which puts the asker's copy back. The last use, which destroys the bar, stays the prop
-lane's ask. A sponge's own soap is not shared, as the game keeps it in the hand: a held item is a view actor the hand
+the full count. Now (`coop/props/prop_act_soap`, on the prop-verb lane) a client's use is cancelled and asked; the host
+judges it (a sponge in the sender's hand, its reach, more than one left), the use runs on the asker's copy at the grant
+and takes one from the host's bar at the commit, and the count is the bar's state, told after the host's own use too and
+to a joiner. The last use, which destroys the bar, is the lane's own soap row. A sponge's own soap is not shared, as the game keeps it in the hand: a held item is a view actor the hand
 respawns at every switch and its record has no soap, so the soap lasts while one player holds the sponge and every effect
 of it is that player's `[V]` (`coop/dev/entity_probe`, `soap`, three peers: slot 1's copy read 10 against the host's 5 and
 took the host's count at its first use, slot 1's two uses took the host's bar from 5 to 3, and the host's own use reached

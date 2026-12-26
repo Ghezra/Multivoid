@@ -198,12 +198,9 @@
 #include "coop/props/craft_sync.h"  // a workbench's crafting is the host's
 #include "coop/props/container_view_close.h"  // a view into a container ends where the player's reach does
 #include "coop/creatures/kerfur_reports_guard.h"  // an Omega's get-reports walks the dishes once, on the host
-#include "coop/interactables/battery_charger_sync.h"
-#include "coop/interactables/car_charger_sync.h"
 #include "coop/world/agrav_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
-#include "coop/creatures/kerfur_color_sync.h"   // a custom-colour kerfur's colour
 #include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/creatures/erie_carry_sync.h"
 #include "coop/world/halloween_sync.h"
@@ -259,7 +256,6 @@
 #include "coop/interactables/camera_screen_sync.h"
 #include "coop/props/coast_grab.h"
 #include "coop/props/prop_rest_park.h"
-#include "coop/props/soap_sync.h"
 #include "coop/props/detector_sync.h"  // a metal detector's beep and pulse, every player's
 #include "coop/props/flame_sync.h"  // a flamethrower's flame is every player's, its fires the host's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
@@ -512,7 +508,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::wall_preview_sync::OnDisconnect();  // the previews shown
     coop::rdrone_sync::OnDisconnect();  // the drone states held and known, the sled ridden
     coop::bucket_pour::OnDisconnect();  // the blobs held, the budgets
-    coop::kerfur_color_sync::OnDisconnect();
     coop::cave_rock_sync::OnDisconnect();
     coop::shrimp_eater_authority::OnDisconnect();
     coop::arir_rep_sync::OnDisconnect();
@@ -542,16 +537,13 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::wolfgang_sync::OnDisconnect();
     coop::birch_sync::OnDisconnect();
     coop::chair_seat::OnDisconnect();
-    coop::battery_charger_sync::OnDisconnect();  // what it told of the chargers, and its counters
     coop::agrav_sync::OnDisconnect();  // the props told lifted
-    coop::car_charger_sync::OnDisconnect();  // what it told of the car chargers and batteries
     coop::camera_arrival::OnDisconnect();
     coop::camera_watch_sync::OnDisconnect();
     coop::camera_aim_sync::OnDisconnect();
     coop::camera_screen_sync::OnDisconnect();
     coop::coast_grab::OnDisconnect();
     coop::prop_rest_park::OnDisconnect();
-    coop::soap_sync::OnDisconnect();
     coop::flame_sync::OnDisconnect();
     coop::arir_gun_sync::OnDisconnect();
     coop::voice::repeater_voice::OnDisconnect();

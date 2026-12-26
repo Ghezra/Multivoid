@@ -26,8 +26,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/building/building_laid_ask.cpp
     src/coop/building/building_laid_judge.cpp
     src/coop/session/fork_subsystems.cpp
-    src/coop/interactables/battery_charger_sync.cpp
-    src/coop/interactables/car_charger_sync.cpp
     src/coop/interactables/camera_watch_sync.cpp
     src/coop/interactables/camera_aim_sync.cpp
     src/coop/interactables/camera_screen_sync.cpp
@@ -58,7 +56,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/harness/autotest/autotest_vidcam_drop.cpp
     src/harness/autotest/autotest_backrooms_probe.cpp
     src/coop/creatures/kerfur_camera.cpp
-    src/coop/creatures/kerfur_color_sync.cpp
     src/coop/items/wall_preview_sync.cpp
     src/coop/player/chair_seat.cpp
     src/coop/props/shrimp_eater_authority.cpp

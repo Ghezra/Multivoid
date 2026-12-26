@@ -24,6 +24,7 @@
 #include "coop/dev/atv_riders_join_hold.h"  // the ATV riders drill holds a rejoined watcher's binds
 #include "coop/dev/kerfur_census.h"  // DIAGNOSTIC: re-arm the kerfur census on world-ready / session-end
 #include "coop/dev/show_red.h"       // [dev] the creature shows' drill's red arm
+#include "coop/props/prop_act_state.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/core/hot_path_guard.h"  // UE_ASSERT_GAME_THREAD -- the no-mutex contract tripwire
 #include "npc_mirror_families.h"  // src-local: ParkMirror, the install's park by the class's row
@@ -108,6 +109,7 @@ bool BindAsMirror(uint32_t eid, void* obj, const std::wstring& classW, bool host
     coop::npc_ride::OnMirrorBound(static_cast<coop::element::ElementId>(eid));
     coop::kerfur_dress_sync::OnMirrorBound(static_cast<uint32_t>(eid));   // an Omega's outfit the host said before this bind
     coop::creature_show_copy::OnMirrorBound(static_cast<uint32_t>(eid));  // what the host showed of it before this bind
+    coop::prop_act_state::Retry(obj, static_cast<uint32_t>(eid));  // a Kerfur's colour told before this bind
     coop::camera_arrival::OnCreatureBound(static_cast<uint32_t>(eid));  // an Omega's camera has its name from here
     g_boundTwins.insert(eid);
     return true;

@@ -16,7 +16,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/saw_cut_host.cpp
     src/coop/props/prop_act_judge.cpp
     src/coop/props/photo_flash_sync.cpp
-    src/coop/props/soap_sync.cpp
 
     src/coop/props/craft_sync.cpp
     src/coop/props/flame_sync.cpp
@@ -52,6 +51,10 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_torch.cpp
     src/coop/props/prop_act_goose.cpp
     src/coop/props/prop_act_snowman.cpp
+    src/coop/props/prop_act_soap.cpp
+    src/coop/props/prop_act_charger.cpp
+    src/coop/props/prop_act_car_charger.cpp
+    src/coop/props/prop_act_color.cpp
     src/coop/requester_feedback/refusal_line.cpp
     src/coop/props/prop_act_usedon.cpp
     src/coop/props/prop_act_hostact.cpp

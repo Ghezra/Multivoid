@@ -417,10 +417,11 @@ player reported was not reproduced on the rig.
 A custom-colour Omega or Kerfus (`prop_kerfurOmega_col_C`, `kerfurOmega_col_C`, `p_kerfus_col_C`) holds its colour in
 `hsv`. The game's colour picker calls the prop's `intComs_applyColor`, which stores `RGBToHSV` of the colour and repaints
 that copy alone, so a colour one player picked was seen by nobody else. The colour is the host's
-(`coop/creatures/kerfur_color_sync`): a client's pick is refused on its copy and asked of the host
-(`KerfurColorIntent`), which applies it on its own copy for a sender within 800 cm; the host sends an actor's colour
-after its own apply, after a kerfur changes form (the new form took its colour from the old on the host alone), and to
-a joiner (`KerfurColorState`). A client writes `hsv` and runs the class's own paint (`setColor`, `SetStyle`, `upd`).
+(`coop/props/prop_act_color`), on the prop-verb lane: a client's pick is refused on its copy and asked of the host, one
+ask at a time with the newest pick following at its answer, and the host applies it on its own copy for a sender within
+800 cm. The colour is a state of the element, told after the host's own apply, after a kerfur changes form (the new form
+took its colour from the old on the host alone) and to a joiner, and held for a copy not bound yet, a walking Omega's
+too. A client writes `hsv` and runs the class's own paint (`setColor`, `SetStyle`, `upd`).
 `[V]` (`coop/dev/kgamer_probe`, `VOTVCOOP_KGAMER_COLOR=1`, three peers: a client's green on the Omega's prop held on
 every peer through a turn-on, a turn-off and a turn-on again, its material green on each; on the Kerfus every peer held
 the green; a client joining after it all took the green Omega.)
@@ -503,7 +504,6 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 | `DingusReport` | a client to the host | the save key of a dingus the client's own `touch` found; the host judges the sender and the key |
 | `DingusFound` | the host to all and to a joiner | a dingus's save key: it is found, so each peer marks its copies under it |
 | `KerfurDressState`, `KerfurDressIntent` | the host to all; a client to the host | an Omega's whole outfit (up to eight rows), with a flag for a pat to show; a client's pat (the put-on and take-off ride `PropActRequest`) |
-| `KerfurColorState`, `KerfurColorIntent` | the host to all and to a joiner; a client to the host | a custom-colour kerfur's `hsv` by element id; a client's picked colour |
 | `KerfurCommandAnswer` | the host to the requester | the host's refusal of a command (busy, gone, murderous, out of reach, queue full, not an Omega, unavailable) or its wait for a body of the sender, as an enum the client words itself |
 | `CreatureShow` | the host to all and to a joiner | a parked creature's id and one show of it: a sound or an effect at a place, a montage, an audio component's play or stop, a particle burst, a look `[V]`; an effect on a component, a sound heard everywhere, a particle's stop `[?]` |
 
@@ -551,7 +551,7 @@ to `[V]` (`show_drill`).
 | the hunters | `coop/creatures/hunt_target`, `coop/creatures/served_player`, `coop/creatures/erie_hunt_sync` |
 | the murderfur | `coop/creatures/murderfur_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`gaps`) |
 | the Mushroom Duende and the Nisse | `coop/creatures/creature_show_looks`, `ue_wrap/actors/funguy`, `coop/creatures/nisse_sync` |
-| the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry` (the floppy rule and the Omega's gates of the hand carry, `coop/player/hand_carry`), `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/creatures/kerfur_color_sync` |
+| the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry` (the floppy rule and the Omega's gates of the hand carry, `coop/player/hand_carry`), `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/props/prop_act_color` |
 | the living Erie | `coop/creatures/npc_mirror_families` (its row), `coop/props/prop_act_erie`; its carry in `coop/creatures/erie_carry_sync`; its drags, chop and rises in `coop/creatures/erie_sync`; its refusal rows in `coop/world/spawn_authority`, its births in `coop/creatures/npc_world_enum`; `coop/dev/erie_drill` |
 | the dingus | `coop/props/dingus_sync` with `dingus_judge`; `ue_wrap/actors/dingus` |
 | the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |

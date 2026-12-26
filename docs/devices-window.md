@@ -17,19 +17,20 @@ reads and writes in `ue_wrap/actors/whiteboard`). Its mechanism and measures are
 ## The battery charger
 
 The battery charger holds four rechargeable batteries as charges (`b1`..`b4`, -1 empty) and raises them in its own
-tick while powered. Its slots are the host's (`coop/interactables/battery_charger_sync`): the host sends a charger's
-row when a slot fills or empties, its battery count or power changes, every 2 s while a charge moves, and to a joiner,
-and a client writes it and refuses its own tick. A client's put runs on its copy, as the game's does, and is told with
-the battery's charge; one the host refuses comes back as a battery beside the sender. A client's take is cancelled and
-asked, and the host's answer puts the battery into its inventory at the host's charge. `[V]` (`coop/dev/entity_probe`,
+tick while powered. Its slots are the host's, on the prop-verb lane (`coop/props/prop_act_charger`): the slots, the
+battery count and the power are the charger's state, told when a slot fills or empties, at each whole point of a charge,
+when the count or the power changes, and to a joiner; a client writes it and refuses its own tick. A client's press is
+cancelled and asked, and at the grant it runs on that client's own copy, as the game's does, and on the host's at the
+commit: a put leaves the hand only once the host agreed, and a take reaches the inventory at the charge the copy shows. `[V]` (`coop/dev/entity_probe`,
 `VOTVCOOP_ENTITY_PROBE=charge`, three peers): slot 1's take of a slot at 20 ran on the host and the battery reached
 slot 1 at 20, the slot empty on all three.
 
 The car battery charger charges an ATV battery while its cord is in and both clips sit on it the right way round. Its
-clips and every loose ATV battery's charge are the host's (`coop/interactables/car_charger_sync`): the host sends a
-charger's clips when they change and a battery's charge when it moves (every 2 s, or at once past 5 points), and a
-client writes them and refuses its charger's tick, so the charge and the spark are the host's. A client's clip move is
-seen against the host's last row and asked; the host sets it and each battery's pins from its clips. `[V]` (the same
+clips and every loose ATV battery's charge are the host's (`coop/props/prop_act_car_charger`): a charger's clips, cord and
+done flag are its state, told as they change, and a battery's charge and pins the battery's, told at each half point. A
+client writes them and refuses its charger's tick, so the charge and the spark are the host's; a charger's state waits
+for the batteries it names. A client's clip move is seen against the host's last word and asked; the host sets it and
+each battery's pins from its clips, and a refusal puts the clip back. `[V]` (the same
 probe): slot 1's clips, red on red and blue on blue, reached the host and both clients, and the battery charged on the
 host at a sixtieth of a point a second, from 10 to 11, with both clients following.
 

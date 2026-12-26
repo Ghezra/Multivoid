@@ -169,7 +169,7 @@ void Clip(void* me) {
     SetBool(ch, L"pluggedBlueToRed", false);
     SetBool(bat, L"plugged_red", true);
     SetBool(bat, L"plugged_blue", true);
-    // The release's own end: used runs Setup (the clips laid on their pins, setBulb), which car_charger_sync watches.
+    // The release's own end: used runs Setup (the clips laid on their pins, setBulb), which prop_act_car_charger watches.
     void* const f = R::FindDispatchFunctionCached(R::ClassOf(ch), L"Setup");
     ue_wrap::ParamFrame frame(f);
     const bool setup = f && frame.valid() && ue_wrap::Call(ch, frame);

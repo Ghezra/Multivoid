@@ -126,6 +126,18 @@ it), the reply's count for the drill, and the six-byte state.
   `filename` (0 to 60 printable ASCII bytes); a joiner takes it in the snapshot, a born copy at the birth drain, an unbound copy holds it. The record field is claimed
   on every peer, and the record the host awaits from a client is judged by the family. [?]
 
+- **Soap** (`prop_act_soap`, family 206, AtCommit): a held sponge rubbed on a soap bar takes one use off the host's bar; the
+  count is its state.
+- **BatteryCharger** (`prop_act_charger`, family 207, AtCommit): a battery put in or taken out of one of the four slots. The asker's
+  copy replays the press at the grant, so a refused put leaves the battery in its hand. The four charges, the count and
+  the power are its state, told on a change and at each whole point; a client's own tick is refused.
+- **CarCharger** and **CarBattery** (`prop_act_car_charger`, families 208 and 209): a clip move is asked as the clips it left
+  (HostRun); an ATV battery's charge and pins are its own state, told at each half point. A charger's state waits for the
+  batteries it names.
+- **Color** and **ColorLook** (`prop_act_color`, families 210 and 211): a pick on a coloured Kerfur, its prop, a coloured
+  Kerfus, a glowstick or a wind machine is asked of the host, one ask at a time with the newest pick sent at the reply. The
+  colour is an aspect, so it sits on an NPC as well as on a prop and waits for the copy it names.
+
 ## A level building's own props
 
 A bunkhouse door is a child actor: its parent builds it on every machine, so it has no element and no shared key. Its break is

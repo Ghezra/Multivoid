@@ -6,7 +6,6 @@
 #include "coop/creatures/kerfur_convert.h"
 #include "coop/player/gamer_glow.h"
 
-#include "coop/creatures/kerfur_color_sync.h"      // a new form's colour
 #include "coop/creatures/kerfur_convert_client.h"  // the wire apply
 #include "coop/creatures/kerfur_convert_host.h"    // the converge and the request execution
 #include "coop/creatures/kerfur_entity.h"          // the resolved classes, ReleaseKerfurForEid
@@ -16,6 +15,7 @@
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/props/prop_act_color.h"  // a new form's colour
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/game_thread.h"
@@ -256,7 +256,7 @@ void OnVerbPost(const sg::Call& c) {
         }
         if (carried) g_carry = InlineCarry{};
         // A custom-colour kerfur's new form took its colour from the old on the host alone: it goes out behind the convert.
-        if (fresh) coop::kerfur_color_sync::HostAnnounce(fresh);
+        if (fresh) coop::prop_act_color::HostAnnounce(fresh);
         return;
     }
 }

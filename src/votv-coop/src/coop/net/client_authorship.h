@@ -55,7 +55,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::TvCameraAsk:
     case ReliableKind::BuildPieceAsk:
     case ReliableKind::PhotoFlashAsk:
-    case ReliableKind::SoapUseAsk:
 
     case ReliableKind::CraftAsk:
     case ReliableKind::FlameState:  // a client's own flame; the host's passes them on
@@ -87,9 +86,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::FireExtIntent:
     case ReliableKind::ChairSeatIntent:
     case ReliableKind::PropRestQuery:
-    case ReliableKind::ChargerIntent:
-    case ReliableKind::CarChargerIntent:
-    case ReliableKind::KerfurColorIntent:
     case ReliableKind::PrintAsk:
     case ReliableKind::PrintedIntent:
     case ReliableKind::WallPreview:
@@ -292,11 +288,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CaveRockState:
     case ReliableKind::ChairSeatState:
     case ReliableKind::PropRestPose:
-    case ReliableKind::ChargerState:
-    case ReliableKind::ChargerGive:
-    case ReliableKind::CarChargerState:
     case ReliableKind::AgravState:
-    case ReliableKind::KerfurColorState:
     case ReliableKind::OpenContainerState:
     case ReliableKind::PrintedState:
 
@@ -388,7 +380,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraAimState:
     case ReliableKind::CameraNameState:
     case ReliableKind::TvCameraState:
-    case ReliableKind::SoapCount:
     case ReliableKind::BuildPieceAnswer:
     case ReliableKind::PictureId:     // the host's picture table: no client authors a row
     case ReliableKind::FileDeny:      // the host's refusal of a Want: no client authors one

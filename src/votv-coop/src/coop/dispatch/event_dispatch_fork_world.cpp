@@ -18,11 +18,8 @@
 #include "coop/interactables/camera_watch_sync.h"  // a camera watched by any player, the host's  // the bay window's grime picture, the host's  // a frame's or poster's custom picture name, the host's
 #include "coop/props/rdrone_sync.h"  // a remote drone's flight, switch and energy, the host's
 #include "coop/items/wall_preview_sync.h"  // a wall builder's aiming preview
-#include "coop/creatures/kerfur_color_sync.h"
 #include "coop/world/cave_rock_sync.h"
 #include "coop/player/chair_seat.h"
-#include "coop/interactables/battery_charger_sync.h"
-#include "coop/interactables/car_charger_sync.h"
 #include "coop/world/agrav_sync.h"
 #include "coop/world/anomaly_ask.h"
 #include "coop/player/level_visit_cave.h"
@@ -259,47 +256,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
         else ::coop::chair_seat::OnState(p);
         break;
     }
-    case net::ReliableKind::ChargerState:
-    case net::ReliableKind::ChargerIntent:
-    case net::ReliableKind::ChargerGive: {
-        // ChargerState HOST->ALL, ChargerIntent CLIENT->HOST, ChargerGive HOST->ONE (coop/interactables/
-        // battery_charger_sync). Exact length, counts, ops and slots bounded, every charge finite and within -1..100.
-        const net::ReliableKind k = msg.kind;
-        const bool intent = k == net::ReliableKind::ChargerIntent;
-        const size_t want = intent ? sizeof(net::ChargerIntentPayload)
-                          : k == net::ReliableKind::ChargerGive ? sizeof(net::ChargerGivePayload)
-                                                                 : sizeof(net::ChargerStatePayload);
-        if (intent != (session.role() == net::Role::Host) || msg.payloadLen != want) {
-            UE_LOGW("event_feed: a battery charger message the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        auto chargeOk = [](float v) { return std::isfinite(v) && v >= -1.f && v <= 100.f; };
-        if (intent) {
-            net::ChargerIntentPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.op > net::kChargerTake || p.slot >= net::kChargerSlots || !chargeOk(p.charge)) break;
-            ::coop::battery_charger_sync::OnIntent(msg.senderPeerSlot, p);
-        } else if (k == net::ReliableKind::ChargerGive) {
-            net::ChargerGivePayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.slot >= net::kChargerSlots || !chargeOk(p.charge)) break;
-            ::coop::battery_charger_sync::OnGive(p);
-        } else {
-            net::ChargerStatePayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (p.count == 0 || p.count > net::kChargerRowsMax) break;
-            bool ok = true;
-            for (int i = 0; i < p.count; ++i)
-                for (const float v : p.rows[i].slot) ok = ok && chargeOk(v);
-            if (!ok) {
-                UE_LOGW("event_feed: ChargerState with a charge non-finite or out of range -- dropping");
-                break;
-            }
-            ::coop::battery_charger_sync::OnState(p);
-        }
-        break;
-    }
     case net::ReliableKind::AgravState: {
         // HOST->ALL (coop/world/agrav_sync). Exact length, a count within the rows.
         net::AgravStatePayload p{};
@@ -311,65 +267,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
         std::memcpy(&p, msg.payload, sizeof(p));
         if (p.count == 0 || p.count > net::kAgravRowsMax || p.lifted > 1) break;
         ::coop::agrav_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::CarChargerState:
-    case net::ReliableKind::CarChargerIntent: {
-        // CarChargerState HOST->ALL, CarChargerIntent CLIENT->HOST (coop/interactables/car_charger_sync). Exact length,
-        // counts bounded, every charge finite and within 0..100.
-        const bool intent = msg.kind == net::ReliableKind::CarChargerIntent;
-        const size_t want = intent ? sizeof(net::CarChargerIntentPayload) : sizeof(net::CarChargerStatePayload);
-        if (intent != (session.role() == net::Role::Host) || msg.payloadLen != want) {
-            UE_LOGW("event_feed: a car charger message the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        if (intent) {
-            net::CarChargerIntentPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            ::coop::car_charger_sync::OnIntent(msg.senderPeerSlot, p);
-            break;
-        }
-        net::CarChargerStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.chargers > net::kCarChargerRowsMax || p.batteries > net::kCarBatteryRowsMax ||
-            (p.chargers == 0 && p.batteries == 0))
-            break;
-        bool ok = true;
-        for (int i = 0; i < p.batteries; ++i)
-            ok = ok && std::isfinite(p.battery[i].charge) && p.battery[i].charge >= 0.f && p.battery[i].charge <= 100.f;
-        if (!ok) {
-            UE_LOGW("event_feed: CarChargerState with a charge non-finite or out of range -- dropping");
-            break;
-        }
-        ::coop::car_charger_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::KerfurColorState:
-    case net::ReliableKind::KerfurColorIntent: {
-        // KerfurColorState HOST->ALL, KerfurColorIntent CLIENT->HOST (coop/creatures/kerfur_color_sync). Exact length,
-        // every float finite and in the range the game's colours take.
-        const bool intent = msg.kind == net::ReliableKind::KerfurColorIntent;
-        const size_t want = intent ? sizeof(net::KerfurColorIntentPayload) : sizeof(net::KerfurColorPayload);
-        if (intent != (session.role() == net::Role::Host) || msg.payloadLen != want) {
-            UE_LOGW("event_feed: a kerfur colour message the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        auto inRange = [](float v, float hi) { return std::isfinite(v) && v >= 0.f && v <= hi; };
-        if (intent) {
-            net::KerfurColorIntentPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (!p.eid || !inRange(p.color[0], 64.f) || !inRange(p.color[1], 64.f) || !inRange(p.color[2], 64.f) ||
-                !inRange(p.color[3], 64.f))
-                break;
-            ::coop::kerfur_color_sync::OnIntent(msg.senderPeerSlot, p);
-        } else {
-            net::KerfurColorPayload p{};
-            std::memcpy(&p, msg.payload, sizeof(p));
-            if (!p.eid || !inRange(p.hsv[0], 360.f) || !inRange(p.hsv[1], 1.f) || !inRange(p.hsv[2], 64.f)) break;
-            ::coop::kerfur_color_sync::OnState(p);
-        }
         break;
     }
     case net::ReliableKind::ArirRepIntent: {

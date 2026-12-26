@@ -416,7 +416,7 @@ void ChargeStep(coop::net::Session& session, bool host, uint64_t t) {
             if (blue) *blue = bat;
             const bool ok = red && blue && ProbeSetBool(car, L"pluggedRedToRed", true) &&
                             ProbeSetBool(car, L"pluggedBlueToRed", false);
-            // The release's own end: used runs Setup (setBulb with it), which car_charger_sync watches.
+            // The release's own end: used runs Setup (setBulb with it), which prop_act_car_charger watches.
             UE_LOGI("[CHARGE] slot 1: both clips of the car charger on the battery, red on red (ok=%d, setup=%d)", ok ? 1 : 0,
                     BaskCall(car, L"Setup") ? 1 : 0);
         }
