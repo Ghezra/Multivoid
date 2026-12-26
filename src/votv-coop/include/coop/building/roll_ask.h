@@ -26,6 +26,8 @@ enum class Red : uint8_t { Off, AskOff, SurfaceOff, YawHost, ReachActor, OwnDrop
 bool RedIs(Red red);
 enum class Hold : uint8_t { Off, Drop, Ask };
 bool Holding(Hold hold);   // whether that hold is the armed one
+void Release();            // the armed hold is off until Arm: a drill holds single legs of one launch
+void Arm();                // the row's hold is on again
 
 struct Counts {
     // The guest's: its own calls cancelled, hints said at a picker, drops made, asks sent, presses swallowed while a lay was

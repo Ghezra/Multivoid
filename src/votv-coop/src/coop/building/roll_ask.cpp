@@ -71,6 +71,7 @@ struct Lay {
 };
 Lay g_lay;
 dev::Counts g_counts;
+bool g_holdReleased = false;   // [dev] a drill has let the row's hold go
 
 void End() {
     g_lay = Lay{};
@@ -256,8 +257,11 @@ bool Holding(Hold hold) {
         const std::string value = coop::config::ResolveEnum(::coop::config_registry::rows::roll_act_hold);
         return value == "drop" ? Hold::Drop : value == "ask" ? Hold::Ask : Hold::Off;
     }();
-    return armed == hold && hold != Hold::Off;
+    return !g_holdReleased && armed == hold && hold != Hold::Off;
 }
+
+void Release() { g_holdReleased = true; }
+void Arm() { g_holdReleased = false; }
 
 Counts Read() { return g_counts; }
 

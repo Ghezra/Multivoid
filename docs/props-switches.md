@@ -225,3 +225,5 @@ the roll's record has arrived, that a lay from the hand names the roll this gues
 something there to carry it, and that a lay from the floor has a floor under the roll. A refusal says so in the guest's
 hint feed and writes its reason to the host's log. What the host keeps per guest goes when the guest leaves; a guest's lay
 under way ends with its world or its session.
+
+The drill is `roll_drill` (`coop/dev/roll_drill.h`), arms `green`, `forged` and `record`; its reds are the values of `roll_act_red` (`ask_off`, `yaw_host`, `reach_actor`, `surface_off`, `own_drop_off`, `mark_kept`, `swallow_off`, `wait_off`) and `mv_name_record_off`.
