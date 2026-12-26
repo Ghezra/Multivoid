@@ -230,7 +230,7 @@ bool RetiresCachedCopy(coop::net::lobby::ThanksFetch got, bool parsed) {
 
 // A name line that is a header with something wrong in it: no closing bracket, or nothing after
 // the bracket but a colour or the old `apart` word. The parser reads such a line as a name, so the
-// column it was meant to open is lost. A clan tag in front of a name ("[BM] Bob") is a name, and
+// section it was meant to open is lost. A clan tag in front of a name ("[BM] Bob") is a name, and
 // is not this.
 bool LooksLikeRefusedHeader(const std::string& name) {
     if (name.empty() || name[0] != '[') return false;
@@ -248,9 +248,9 @@ size_t RefusedHeaders(const List& l) {
     return n;
 }
 
-// The roll draws one column per section, so what it needs of the embedded file is its shape, not
+// The roll draws every section under its heading, so what it needs of the embedded file is its shape, not
 // its content: it parses, its revision is readable, there is a section, and no header line the
-// parser refused sits in a column as a name (a lost column). The same checks are run on strings
+// parser refused sits in a section as a name (a lost section). The same checks are run on strings
 // that must go red: an unclosed header, a malformed colour and a malformed revision are caught, a
 // clan tag in front of a name is not, and the old `apart` word still parses.
 int SelftestEmbedded() {
@@ -266,17 +266,17 @@ int SelftestEmbedded() {
     } else {
         if (l.revision <= 0) fail("the embedded file has no revision");
         if (l.sections.empty()) fail("the embedded file has no section");
-        if (RefusedHeaders(l) != 0) fail("an embedded section header was read as a name: a lost column");
+        if (RefusedHeaders(l) != 0) fail("an embedded section header was read as a name: a lost section");
     }
     auto parses = [](const char* text, List& out) { return Parse(text, std::strlen(text), out); };
     List probe;
     if (!parses("revision = 1\n[Team] #FFD866\nPelmentor\n[Testers] #A0A0A\nBob\n", probe) ||
         RefusedHeaders(probe) != 1)
-        fail("a header with a malformed colour was not caught as a lost column");
+        fail("a header with a malformed colour was not caught as a lost section");
     probe = List{};
     if (!parses("revision = 1\n[Team] #FFD866\nPelmentor\n[Testers #A0A0A0\nBob\n", probe) ||
         RefusedHeaders(probe) != 1)
-        fail("an unclosed header was not caught as a lost column");
+        fail("an unclosed header was not caught as a lost section");
     probe = List{};
     if (parses("revision = 1x\n[Team] #FFD866\nPelmentor\n", probe)) fail("a malformed revision was accepted");
     probe = List{};

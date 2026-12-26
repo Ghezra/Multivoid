@@ -23,7 +23,7 @@
 namespace coop::thanks_list {
 
 struct Section {
-    std::string title;               // UTF-8, as written; the header of the section's column
+    std::string title;               // UTF-8, as written; the section's heading in the roll
     std::vector<std::string> names;  // UTF-8, one per line of the file
 };
 

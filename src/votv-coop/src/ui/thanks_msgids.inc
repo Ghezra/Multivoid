@@ -8,7 +8,7 @@
 // the line above the columns (the file's `title` key)
 L10N_MARK_C("thanks title", "The people behind Multivoid"),
 
-// the column headers (the file's section titles)
+// the section headings (the file's section titles)
 L10N_MARK_C("thanks section", "Supporters"),
 L10N_MARK_C("thanks section", "Contributors"),
 L10N_MARK_C("thanks section", "Testers"),
