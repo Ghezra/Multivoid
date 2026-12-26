@@ -262,6 +262,7 @@
 #include "coop/dev/nameplate_drill.h"  // [dev] the native nameplate stands at the peer's head, judged on the host
 #include "coop/dev/nameplate_probe.h"  // [dev] what a native nameplate costs a host once its client has joined
 #include "coop/dev/skin_thumb_probe.h"  // [dev] what a picture of a skin, drawn from the skin on the preview mannequin, costs
+#include "coop/dev/skin_load_drill.h"  // [dev] what custom skins cost: making, frame time, memory
 #include "coop/dev/ragdoll_body_drill.h"  // [dev] how a viewer shows a fallen peer: rises, ends, recovers, joins, the receive caps
 #include "coop/dev/connwords_drill.h"  // [dev] the connection words: the browser rows and pane, and the Players page's link words
 #include "coop/net/session.h"
@@ -487,6 +488,7 @@ void EndSession() {
     coop::dev::kdress_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::bucket_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::ragdoll_body_drill::OnDisconnect();  // [dev] back to the first step, the auto get-up given back
+    coop::dev::skin_load_drill::OnDisconnect();  // [dev] its bodies, pins, mounts and worker taken away, the frame rate given back
     coop::dev::miner_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::fieldmask_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::body_push_drill::OnDisconnect();  // [dev] a rejoin runs the drill again
@@ -770,6 +772,7 @@ void TickProbes(coop::net::Session& session, bool isConnected, bool isHost) {
     coop::dev::nameplate_probe::TickSession(session);  // [dev] the nameplate probe's cost arm (a latched enum read when off)
     coop::dev::nameplate_drill::Tick(session);  // [dev] the native nameplate drill (a latched enum read when off)
     coop::dev::skin_thumb_probe::Tick(session);  // [dev] the skin thumbnail probe (a latched enum read when off)
+    coop::dev::skin_load_drill::Tick(session);  // [dev] the custom skins' cost drill (a latched enum read when off)
     coop::dev::clump_probe::Tick();  // [dev] the probed clumps, their census and the mirrors' second reading (a latched read when off)
     coop::dev::clump_probe::TickRain(session);  // [dev] the host's flesh rain, the burst the probe measures (a latched read when off)
     coop::dev::clump_drill::Tick(session);  // [dev] the clump birth drill: the host's ready line, the client's marks (a latched read when off)
