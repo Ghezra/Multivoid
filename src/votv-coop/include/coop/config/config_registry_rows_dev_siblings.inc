@@ -272,3 +272,5 @@
 #include "coop/config/config_registry_rows_dev_own_skin.inc"
 // The dead player's body drill: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_dead_body.inc"
+// The vacuum drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_vacuum.inc"

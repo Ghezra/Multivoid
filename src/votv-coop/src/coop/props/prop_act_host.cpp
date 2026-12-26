@@ -3,6 +3,9 @@
 #include "coop/props/prop_act_host.h"
 #include "prop_act_host_detail.h"  // co-located private header: the slots, the tallies and the release the commit path shares
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+#include "coop/element/registry.h"
 #include "coop/net/intent_queue.h"
 #include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
@@ -17,6 +20,7 @@
 #include "coop/props/prop_act_lines.h"
 #include "coop/props/prop_act_request.h"
 #include "coop/props/prop_act_state.h"
+#include "coop/props/prop_drive_host.h"
 #include "coop/props/prop_hold.h"
 #include "coop/props/remote_prop.h"
 #include "coop/requester_feedback/requester_feedback.h"
@@ -268,10 +272,23 @@ std::optional<Tally> UseTraits(void* actor, internal::ActTraits& t) {
     return std::nullopt;
 }
 
-// Does the act the request names fit `actor`, by the game's own conditions for that verb? The trash lanes own the
-// trash actors, so no verb takes them. Nothing is tallied here: `why` gets the first term that refuses, when one is
-// named.
-bool FitCensus(void* actor, uint8_t family, std::optional<Tally>& why) {
+// Is `actor` under the asker's own client row? Its push, throw or vacuum pull parks the host's copy, physics off, and its
+// take must fit. Only the asker's: the hold check reads no rows, so any row would let a second peer take that pull.
+bool AskersRow(void* actor, uint8_t slot) {
+    // [dev] the vacuum drill's red arms
+    static const bool s_off = coop::config::ResolveFlag(::coop::config_registry::rows::prop_act_parked_off);
+    static const bool s_any = coop::config::ResolveFlag(::coop::config_registry::rows::prop_act_any_row);
+    if (slot == 0 || s_off || ue_wrap::prop::IsStatic(actor)) return false;  // nothing moves a static prop
+    const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(actor);
+    if (eid == coop::element::kInvalidId) return false;
+    const uint8_t syncer = coop::prop_drive_host::ClientSyncerOf(eid);
+    return s_any ? syncer != 0 : syncer == slot;
+}
+
+// Does the act the request names fit `actor`, by the game's own conditions for that verb, for the client `slot` that asks
+// (0 when none does)? The trash lanes own the trash actors, so no verb takes them. Nothing is tallied here: `why` gets the
+// first term that refuses, when one is named.
+bool FitCensus(void* actor, uint8_t family, uint8_t slot, std::optional<Tally>& why) {
     why.reset();
     if (!internal::IsPropFamily(family)) {   // a registered family judges itself (prop_act_families)
         why = Tally::FitBadFamily;
@@ -291,7 +308,7 @@ bool FitCensus(void* actor, uint8_t family, std::optional<Tally>& why) {
             why = Tally::FitNotProp;
             return false;
         }
-        t.driven = coop::remote_prop::IsActorDrivenByOtherThan(actor, -1);
+        t.driven = coop::remote_prop::IsActorDrivenByOtherThan(actor, -1) || AskersRow(actor, slot);
         if (family == static_cast<uint8_t>(PropActFamily::Pocket)) PocketTraits(actor, t);
         else HoldTraits(actor, t);
     }
@@ -306,9 +323,9 @@ bool FitCensus(void* actor, uint8_t family, std::optional<Tally>& why) {
 
 // The request's verdict on its act: the first term that refuses is tallied; the reply stays WrongFamily. A verb byte
 // that names no verb is refused here as a second defence and not tallied: OnRequest tallied it on arrival.
-bool FamilyFits(void* actor, uint8_t family) {
+bool FamilyFits(void* actor, uint8_t family, uint8_t slot) {
     std::optional<Tally> why;
-    if (FitCensus(actor, family, why)) return true;
+    if (FitCensus(actor, family, slot, why)) return true;
     if (why && *why != Tally::FitBadFamily) ++g_tally[static_cast<int>(*why)];
     return false;
 }
@@ -389,7 +406,7 @@ void ReadInputs(uint8_t slot, const Queued& q, internal::ActInputs& in, void*& a
     if (!coop::prop_act_judge::ReadTarget(*g_session, slot, q.req, in, actor, dist, allowed)) return;
     // The act's facts are the dear reads, so they come last; MTA's entry tests its cheap conditions first too
     // (trailer, action, occupant, then distance: CGame.cpp:3105-3113).
-    in.familyFits = fam ? RegisteredFits(*fam, slot, q, actor) : FamilyFits(actor, q.req.family);
+    in.familyFits = fam ? RegisteredFits(*fam, slot, q, actor) : FamilyFits(actor, q.req.family, slot);
 }
 
 // The slot's reservation and the verb it was granted for move together: prop_hold keeps at most one reservation per
@@ -649,7 +666,7 @@ void SetOnHostRun(void (*fn)(uint8_t slot, const coop::net::PropActRequestPayloa
 
 bool CensusFits(void* actor, uint8_t family, Tally* first) {
     std::optional<Tally> why;
-    const bool fits = FitCensus(actor, family, why);
+    const bool fits = FitCensus(actor, family, 0, why);
     if (first) *first = why.value_or(Tally::kCount);
     return fits;
 }
