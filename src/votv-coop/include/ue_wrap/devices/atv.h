@@ -43,7 +43,8 @@ bool IsWitchBroom(void* obj);
 // game thread yet or the engine is destroying; the caller still asks its own world and key questions. Walks the
 // object index, never the object array. The callback must not create or destroy objects. Returns how many instances
 // it skipped as not yet handed to the game thread (an ATV still loading; one the engine is destroying is not
-// counted, it is leaving). Game thread.
+// counted, it is leaving). Costs the ATVs, not the classes: the classes are listed again only when the class set moved.
+// Game thread.
 size_t ForEachAtv(void (*fn)(void* ctx, void* actor, int32_t idx), void* ctx);
 
 // The ATV's save-persistent Key as a wide string ("" on failure, L"None" if unkeyed).
