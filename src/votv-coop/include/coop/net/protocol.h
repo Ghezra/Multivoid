@@ -1960,8 +1960,8 @@ inline uint32_t NowStateTimeMs24() {
 //   headYawDelta -- controller yaw minus actor yaw, in (-180, 180]: the head's lead over the body.
 //   speed        -- horizontal velocity magnitude (cm/s), the locomotion blend input.
 //   stateBits    -- bit 0 in air (the source's movement mode is falling; clears the puppet's foot
-//                   IK), bit 1 ragdolled (every ragdoll cause, a death included; the receiver toggles
-//                   ragdollMode and forceGetUp on the edges), bit 2 burning (the source's burningTime
+//                   IK), bit 1 ragdolled (every ragdoll cause, a death included; the receiver shows
+//                   the fall between the edges, coop/player/peer_ragdoll), bit 2 burning (the source's burningTime
 //                   runs; the receiver shows the flame and nothing else), bit 3 crouched (ACharacter::bIsCrouched; the
 //                   puppet's stride doubles), bit 4 away (the source's pause menu is up or its game window is not
 //                   in front, for 3 s; the receiver draws a mark by the name), bits 5..7 reserved.
