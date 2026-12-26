@@ -175,13 +175,11 @@ namespace BL = coop::building_laid;
 namespace E  = ue_wrap::engine;
 
 // The seams: a put's entry on the held item, a take's on the laid piece (its action menu's number, or any).
-UE_FACT_FN(kRowRugPut, "building_laid_ask", L"prop_rug_C", L"placeFromHand", Declared);
 UE_FACT_FN(kRowCandlePut, "building_laid_ask", L"prop_candle_C", L"playerHandUse_LMB", Declared);
 UE_FACT_FN(kRowFaucetPut, "building_laid_ask", L"prop_faucet_C", L"playerHandUse_LMB", Declared);
 UE_FACT_FN(kRowStickerPut, "building_laid_ask", L"prop_stickers_C", L"playerHandUse_LMB", Declared);
 UE_FACT_FN(kRowLightsLay, "building_laid_ask", L"prop_xmaslights_C", L"playerHandUse_LMB", Declared);
 UE_FACT_FN(kRowLightsFinish, "building_laid_ask", L"prop_xmaslights_C", L"playerHandUse_RMB", Declared);
-UE_FACT_FN(kRowRugTake, "building_laid_ask", L"rug_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowCandleTake, "building_laid_ask", L"candle_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowFaucetTake, "building_laid_ask", L"faucet_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowStickerTake, "building_laid_ask", L"sticker_C", L"actionOptionIndex", Declared);
@@ -192,13 +190,14 @@ struct Seam {
     BL::Kind kind;
     int action;  // a take's action menu number, -1 for any
 };
-// In the watch rows' order below.
+// A watch row's tag is its seam's index here; the two rug seams are entered from building_inert_rug's rows (AskRug).
 const Seam kSeams[] = {
     {Act::Put, BL::Kind::Rug, -1},     {Act::Put, BL::Kind::Candle, -1},   {Act::Put, BL::Kind::Faucet, -1},
     {Act::Put, BL::Kind::Sticker, -1}, {Act::Take, BL::Kind::Rug, 7},     {Act::Take, BL::Kind::Candle, -1},
     {Act::Take, BL::Kind::Faucet, 7},  {Act::Take, BL::Kind::Sticker, 7}, {Act::Take, BL::Kind::Lights, -1},
     {Act::Lay, BL::Kind::Lights, -1},  {Act::Finish, BL::Kind::Lights, -1},
 };
+constexpr int kSeamRugPut = 0, kSeamRugTake = 4;
 constexpr int kTagBase = 0x424C4100;  // 'BLA' + the seam's index
 
 N::Session* g_session = nullptr;
@@ -235,8 +234,7 @@ uint32_t BuildingEid(void* actor) {
 }
 
 // The seam's entry on a client: refused and asked of the host, its call kept for the grant.
-SG::Verdict OnSeamPre(const SG::Call& c) {
-    const int i = c.tag - kTagBase;
+SG::Verdict AskSeam(int i, const SG::Call& c) {
     if (!IsClient() || !c.object || c.object == g_running || AskOff() || i < 0 || i >= static_cast<int>(std::size(kSeams)))
         return SG::Verdict::Run;
     const Seam& seam = kSeams[i];
@@ -277,6 +275,8 @@ SG::Verdict OnSeamPre(const SG::Call& c) {
             m.seq);
     return SG::Verdict::Cancel;
 }
+
+SG::Verdict OnSeamPre(const SG::Call& c) { return AskSeam(c.tag - kTagBase, c); }
 
 // The laid pieces of a kind standing here, for a put's run to find the one it laid: an object-array walk, once per granted put
 // (the object index lists a birth only at its next drain, after the run).
@@ -336,9 +336,9 @@ void RunGranted() {
 }
 
 coop::building_watch::Row g_rows[] = {
-    {&kRowRugPut, kTagBase + 0, &OnSeamPre, nullptr},     {&kRowCandlePut, kTagBase + 1, &OnSeamPre, nullptr},
+    {&kRowCandlePut, kTagBase + 1, &OnSeamPre, nullptr},
     {&kRowFaucetPut, kTagBase + 2, &OnSeamPre, nullptr},  {&kRowStickerPut, kTagBase + 3, &OnSeamPre, nullptr},
-    {&kRowRugTake, kTagBase + 4, &OnSeamPre, nullptr},    {&kRowCandleTake, kTagBase + 5, &OnSeamPre, nullptr},
+    {&kRowCandleTake, kTagBase + 5, &OnSeamPre, nullptr},
     {&kRowFaucetTake, kTagBase + 6, &OnSeamPre, nullptr}, {&kRowStickerTake, kTagBase + 7, &OnSeamPre, nullptr},
     {&kRowLightsTake, kTagBase + 8, &OnSeamPre, nullptr}, {&kRowLightsLay, kTagBase + 9, &OnSeamPre, nullptr},
     {&kRowLightsFinish, kTagBase + 10, &OnSeamPre, nullptr},
@@ -350,6 +350,11 @@ coop::building_watch::Set g_set{g_rows, sizeof(g_rows) / sizeof(g_rows[0]), "bui
 void Install(N::Session* session) {
     g_session = session;
     coop::building_watch::Register(g_set);  // once: a watch is settled when it registers
+}
+
+coop::building_inert::AskAnswer AskRug(bool put, const SG::Call& c) {
+    const SG::Verdict v = AskSeam(put ? kSeamRugPut : kSeamRugTake, c);
+    return v == SG::Verdict::Run ? coop::building_inert::AskAnswer::Run : coop::building_inert::AskAnswer::Cancel;
 }
 
 void Tick() {

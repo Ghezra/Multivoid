@@ -50,7 +50,7 @@ void AnnounceHeldNow(coop::net::Session& session, void* local, void* holdingProp
 // Receiver side, per tick (same site): lazily spawn/replace/destroy the display mirrors and take
 // the newest hand pose off the wire, so a state arriving before the puppet exists (join) or a puppet
 // respawn are absorbed without event ordering. A mirror has its spawn echo suppressed, is held
-// (HoldCopy), is placed at its birth and then by PlaceMirrors onto the puppet's head anchor and
+// (HoldCopy), is placed at its birth and then by PlaceMirrors onto the puppet's eye and
 // synced view basis with the owner-measured view-relative transform: the native arms chain (socket weapon_R, camera-anchored through the arms_lag spring
 // arm) is hidden and does not tick on a puppet, so the look has to be reproduced rather than
 // inherited from the attach. A mirror that destroyed itself is not built again until the item or
@@ -123,6 +123,9 @@ bool IsHandAxisActor(void* actor);
 // player's hand item that this peer performs on that player's behalf -- the host running a
 // client's broom stroke -- runs on it. Game thread only.
 void* MirrorActorForSlot(uint8_t slot);
+
+// The peer slot whose hand mirror `actor` is, or -1: none, and for this peer's own hand. Game thread only.
+int SlotOfHandActor(void* actor);
 
 // MirrorActorForSlot, with the mirror of what the hand holds now built in this call where the tick had not come to it yet, and
 // placed in it: a verb asked in the same moment as the hold. Null where none can be built. Game thread only.

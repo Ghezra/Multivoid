@@ -1,4 +1,4 @@
-// coop/building/building_birth.h -- the host tells its clients of the walls, posters and nails it builds, changes and loses.
+// coop/building/building_birth.h -- the host tells its clients of the walls, posters, rugs and nails it builds, changes and loses.
 //
 // A piece is born through the spawn's finish, which the spawn watcher hands this lane (host_spawn_watcher::
 // RegisterFamily) before its prop filter drops it. The finish only queues it: the piece's own body has not run yet, a wall

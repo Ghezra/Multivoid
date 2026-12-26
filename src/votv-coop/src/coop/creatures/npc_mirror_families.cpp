@@ -80,6 +80,8 @@ UE_FACT_FN(kRowShooter, "npc_mirror_brain", L"npc_ariral_shooter_C", L"ExecuteUb
 UE_FACT_FN(kRowKavotia, "npc_mirror_brain", L"kavotia_C", L"ExecuteUbergraph_kavotia", Declared);
 UE_FACT_FN(kRowTentacleBall, "npc_mirror_brain", L"tentacleBall_C", L"ExecuteUbergraph_tentacleBall", Declared);
 UE_FACT_FN(kRowDeer, "npc_mirror_brain", L"deer_C", L"ExecuteUbergraph_deer", Declared);
+UE_FACT_FN(kRowGunStealer, "npc_mirror_brain", L"npc_arirGunStealer_C", L"ExecuteUbergraph_npc_arirGunStealer",
+           Declared);
 
 // npc_zombie_C
 constexpr int32_t kZombie[] = {
@@ -292,6 +294,19 @@ constexpr int32_t kDeer[] = {
     1947, 1283, 1380,
 };
 
+// npc_arirGunStealer_C, the Ariral that steals the gun. Refused with the rest: BeginPlay (it takes this machine's gun
+// as its target, counts its event and arms its punching timer), the move results but the two that only copy a value,
+// the walks, the pull of the gun, the destroys, the fists and ReceiveDestroyed (it gives back a count a copy never
+// took).
+constexpr int32_t kArirGunStealer[] = {
+    // ReceiveTick: the footsteps, by the way walked.
+    5131,
+    // The wander's failed walk, which only copies its result.
+    1402,
+    // The montage proxies' delegates, which only copy the notify's name into a temporary and return.
+    1262, 1290, 1318, 1346, 1374,
+};
+
 // The entries a lane replays on a mirror with a ScopedEntryPass, each in the graph of its row. geomOcta_C
 // (coop/creatures/geom_octa_relay): `aggro` for a relayed aggro, "fire"'s finish notify for a relayed verdict.
 constexpr int32_t kGeomOctaReplayed[] = {3592, 1092};
@@ -432,6 +447,10 @@ bool SetUpPigBeater(void* actor, bool adopted) {
     return ue_wrap::engine::SetActorLifeSpan(actor, 0.f) && played;
 }
 
+// The gun stealer's class gives it 600 s of life; a copy's clock is taken off, an adopted twin's too, and the host
+// sends its end.
+bool SetUpGunStealer(void* actor, bool) { return ue_wrap::engine::SetActorLifeSpan(actor, 0.f); }
+
 // The wisps' landing replay: their landing gate reads a floor the parked movement never updates, so the pose drive
 // replays that edge (the landing drive on the grounded edge) once the mirror is marked. A local shy despawn makes
 // the host's later EntityDestroy a no-op.
@@ -490,7 +509,7 @@ void ArmGrayLook(coop::element::ElementId eid) {
 // its charge rings (its decisions are refused by its graph's list); it needs no landing replay, since the mirror spawns
 // at the host's current pose and the pose stream carries it down. The deer keeps it for its dissolve (the camera's
 // nearness, each viewer's own) and for the lean of its body on the floor; the floor the tick reads is the pose drive's
-// to refresh. The following Ariral and its two children keep it for the arms' sway.
+// to refresh. The following Ariral and its two children keep it for the arms' sway, the gun stealer for its footsteps.
 constexpr Family kFamilies[] = {
     // class, graph, allowed, count, replayed, replayedCount, setUp, keepActorTick, onMirror, ownStates, looks,
     // lookCount, meshParent, animClass
@@ -545,6 +564,8 @@ constexpr Family kFamilies[] = {
     {P::name::NpcClass_GrayTest, nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmGrayLook},
     {P::name::NpcClass_TentacleBall, &kRowTentacleBall, kTentacleBall, std::size(kTentacleBall), nullptr, 0, nullptr,
      false, nullptr, false, kTentacleBallLooks, std::size(kTentacleBallLooks), kTentacleBallMesh, kTentacleBallAnim},
+    {P::name::NpcClass_ArirGunStealer, &kRowGunStealer, kArirGunStealer, std::size(kArirGunStealer), nullptr, 0,
+     &SetUpGunStealer, true, nullptr},
 };
 static_assert(std::size(kFamilies) == kFamilyCount);
 

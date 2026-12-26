@@ -231,6 +231,7 @@
 #include "coop/player/skin_effects.h"
 #include "coop/net/session.h"
 #include "coop/building/building_adopt.h"  // a joiner's copies of the host's pieces
+#include "coop/building/building_inert_rug.h"  // a client's own rug and roll acts, cancelled
 #include "coop/building/building_join.h"  // and the pieces the host lost since its save was cut
 #include "coop/building/building_lifecycle.h"  // the building lane's session
 #include "coop/world/shared_births.h"  // a guest's game bears no shared birth of its own
@@ -268,6 +269,10 @@
 #include "coop/creatures/wisp_touch.h"  // a coloured wisp's touch of a guest
 #include "coop/creatures/krampus_stab.h"  // the Krampus's stab of a guest
 #include "coop/creatures/follower_host.h"  // the following Ariral's robbery and punch of a guest
+#include "coop/creatures/creature_carry.h"  // what a host's creature carries moves on the guests
+#include "coop/creatures/creature_shove.h"  // and what its shove moved
+#include "coop/creatures/let_go_request.h"  // a guest asked to let go of what they hold
+#include "coop/creatures/gun_thief_host.h"  // the Ariral that steals the gun
 #include "coop/creatures/walker_lanes.h"  // the walking mannequin: its brain refused on a client, its claim, state and gaze
 #include "coop/items/hook_anchor.h"
 #include "coop/items/hook_sync.h"  // the hook lane: owner-phase stream, mirrors, the tick park
@@ -341,6 +346,10 @@ void Install(coop::net::Session& session) {
     coop::wisp_touch::Install(&session);  // the other wisps' touch of a guest: the host sees it, the guest runs it
     coop::krampus_stab::Install(&session);  // the Krampus stabs the guest who walked into him, on the host
     coop::follower_host::Install(&session);  // the following Ariral's rob pass, decided for a guest on the host
+    coop::creature_carry::Install(&session);  // what a host's creature carries: its end
+    coop::creature_shove::Install(&session);  // the props a creature's shove moved
+    coop::let_go_request::Install(&session);  // a guest asked to let go: the drop that answers, the creature's end
+    coop::gun_thief_host::Install(&session);  // the gun-stealing Ariral beside a guest's gun, decided on the host
     coop::alarm_sync::Install(&session);  // base radar alarm shared-world toggle (a 1 Hz active poll on both roles)
     coop::serverbox_sync::Install(&session);  // the server boxes' break state: the verbs run on the host, a client's repair sent there
     coop::server_upgrade_sync::Install(&session);  // the servers' upgrades: ops at the box's two verbs + host canonical
@@ -363,7 +372,8 @@ void Install(coop::net::Session& session) {
     coop::roach_sync::Install(&session);  // roach infestation: host paged snapshots, client ordinal apply + consumption intents
     coop::owner_entity_sync::Install(&session);  // owner-entity lane: eyer per-peer owned + cross-peer display mirrors
     coop::hook_sync::Install(&session);  // hook lane: owner-phase stream + mirrors, and the ReceiveTick park they depend on
-    coop::building_lifecycle::Install(&session);  // the walls, nails and posters: the host's rows, a joiner's adoption
+    coop::building_lifecycle::Install(&session);  // the walls, nails, posters and rugs: the host's rows, a joiner's adoption
+    coop::building_inert_rug::InstallWatches();  // a client's own lay, take-up and picker of a rug
     coop::inventory_pickup_sync::Install(&session);  // inventory-collect blip (PlaySound2D pre hook)
     coop::chat_rich::RunSelftest();  // the chat line parser on malformed and over-long text (un-gated, pure)
     coop::chat_sync::Install(&session);  // T-chat (the ui/chat/chat_bar send path)
@@ -535,7 +545,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::atv_spawn_ask::OnPeerGone(static_cast<uint8_t>(slot));  // its pace and its first-refusal word
     coop::sat_console_sync::OnPeerGone(static_cast<uint8_t>(slot));  // its chunks, owed blobs and pace; the consoles it used run on
     coop::creature_show_host::OnPeerLeft(slot);  // the states marked to go to it alone
-    coop::follower_host::OnPeerLeft(slot);  // the request made of it, and the hold it let pass
+    coop::let_go_request::OnPeerLeft(slot);  // the request made of it, and the hold it let pass
     coop::daily_task_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a departed slot is owed no task
     coop::kerfur_command_wire::OnPeerGone(static_cast<uint8_t>(slot));  // a kerfur command it had half sent
     coop::building_join::ClearJoinPieces(slot);  // the piece keys kept at its save cut
@@ -693,8 +703,11 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     { PP::Scope _s{PP::Bucket::TrashWatch};    coop::host_spawn_watcher::DrainPendingSpawns(&session); }  // adopt+express FinishSpawningActor Func-seam spawns (R-drop/place/Q-menu) one tick after Finish (key restored, hand actor excluded)
     { PP::Scope _s{PP::Bucket::TrashWatch};    coop::hand_give::HostTick(session); }  // HOST: a prop made for a guest's hand is told once the drain above named it
     // HOST: an ariral's requests, carried things and shoves, AFTER the drain above, which gives a dropped thing its id.
+    // In this order: a thing an answered request hands over is recorded and claimed in the same tick.
     { PP::Scope _s{PP::Bucket::Interactable};
-      ue_wrap::ScopedWalkTimer _w{"sync:follower"}; coop::follower_host::Tick(); }
+      ue_wrap::ScopedWalkTimer _w{"sync:follower"};
+      coop::let_go_request::Tick(); coop::gun_thief_host::Tick();
+      coop::creature_carry::Tick(); coop::creature_shove::Tick(); }
     if (isHost) { PP::Scope _s{PP::Bucket::Interactable}; coop::broom_push::Tick(); }  // HOST: stream the props and clumps a broom stroke pushed (AFTER the drain above, which names the trash that same stroke dispensed)
     { PP::Scope _s{PP::Bucket::TrashWatch};    coop::prop_throw::Tick(); }  // the records of throws that waited out their grant (before the drain that reads them)
     { PP::Scope _s{PP::Bucket::TrashWatch};    coop::prop_drop_intent::Tick(&session); }  // CLIENT: author a PropDropIntent for a detected place whose Key is parked (cheap no-op when empty / on host)

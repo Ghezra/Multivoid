@@ -115,7 +115,7 @@ reflection::FName ReadActorSaveKey(void* obj);
 // reads its actor_save key. False for null.
 bool IsClassBuildPiece(void* cls);
 
-// A counter that moves each time one of the four roots is published (first resolved, or again after the class index
+// A counter that moves each time one of the five roots is published (first resolved, or again after the class index
 // unlisted a class). A class asked before its root was published may read "not a piece" only for that reason, so a
 // memo of the answer is dropped when this moves. Any thread.
 uint64_t PieceRootsEpoch();

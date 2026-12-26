@@ -68,6 +68,7 @@ float    g_lastHintAt = 0.f;
 bool     g_haveHint = false;
 uint32_t g_cancelled[kActCount];
 uint32_t g_requested[kActCount];
+uint32_t g_hintsAsked = 0;  // every row's requests, counted or not
 
 // The display gate: one hint per kHintGapS of the world's own clock, read where the cancel runs.
 void SayHint(const char* row) {
@@ -88,6 +89,7 @@ void SayHint(const char* row) {
 void RequestHint(const char* row, uint32_t* counter) {
     if (BSD::CurrentArm() == BSD::Arm::BuildHintOff) return;
     if (counter) ++*counter;
+    ++g_hintsAsked;
     SayHint(row);
 }
 
@@ -146,13 +148,9 @@ SG::Verdict OnFixPre(const SG::Call& c) {
     return SG::Verdict::Cancel;
 }
 
-R::ParamOffset g_actionOff{L"action"};
 SG::Verdict OnPosterActionPre(const SG::Call& c) {
-    const int32_t off = g_actionOff.Of(c.function);
-    if (off < 0 || !c.locals) return SG::Verdict::Run;
-    const uint8_t action = c.locals[off];
-    if (action != kActionTake && action != kActionPicker) return SG::Verdict::Run;
-    if (!ClientMustCancel()) return SG::Verdict::Run;
+    const uint8_t action = TakeOrPickerAction(c);
+    if (action == 0 || !ClientMustCancel()) return SG::Verdict::Run;
     switch (Ask(action == kActionTake ? AskAct::PosterTake : AskAct::PosterPicker, c)) {
     case AskAnswer::Run: return SG::Verdict::Run;
     case AskAnswer::Cancel: return SG::Verdict::Cancel;
@@ -273,7 +271,18 @@ AskAnswer Ask(AskAct act, const SG::Call& call) {
 namespace dev {
 uint32_t Cancelled(Act a) { return g_cancelled[static_cast<size_t>(a)]; }
 uint32_t HintRequested(Act a) { return g_requested[static_cast<size_t>(a)]; }
+uint32_t HintsAsked() { return g_hintsAsked; }
 }  // namespace dev
+
+uint8_t TakeOrPickerAction(const SG::Call& c) {
+    static R::ParamOffset sActionOff{L"action"};
+    const int32_t off = sActionOff.Of(c.function);
+    if (off < 0 || !c.locals) return 0;
+    const uint8_t action = c.locals[off];
+    return action == kActionTake || action == kActionPicker ? action : 0;
+}
+
+void AskHint(const char* row) { RequestHint(row, nullptr); }
 
 bool ClientMustCancel() {
     if (!coop::building_lifecycle::ActiveSession(coop::net::Role::Client)) return false;

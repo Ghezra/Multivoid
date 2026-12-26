@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include "coop/building/building_inert.h"
+
 #include <cstdint>
 
 namespace coop::net {
@@ -27,6 +29,9 @@ namespace coop::building_laid_ask {
 
 // Keep the session; the watches on the seams are driven by Tick. Idempotent.
 void Install(coop::net::Session* session);
+
+// CLIENT: a rug's put or take, from building_inert_rug's rows: asked of the host (Cancel), or a granted one passing (Run).
+coop::building_inert::AskAnswer AskRug(bool put, const ue_wrap::script_gate::Call& call);
 
 // Per pump tick: the watches settle; on the host each sender's queued asks are served.
 void Tick();

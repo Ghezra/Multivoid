@@ -14,6 +14,7 @@
 #include "coop/building/building_ask.h"
 
 #include "coop/building/building_inert.h"
+#include "coop/building/building_laid_ask.h"  // a rug's put and take
 #include "coop/building/building_join.h"  // DestroyPiece: a nail gone with no drop
 #include "coop/building/building_state.h"
 #include "coop/config/config.h"
@@ -306,6 +307,8 @@ BI::AskAnswer OnAct(BI::AskAct act, const SG::Call& c) {
     case BI::AskAct::TryGetNail: return BI::AskAnswer::Run;
     case BI::AskAct::WallFix: return AskFix(c);
     case BI::AskAct::NailHit: return AskNailHit(c);
+    case BI::AskAct::RugTake:
+    case BI::AskAct::RugPut: return coop::building_laid_ask::AskRug(act == BI::AskAct::RugPut, c);
     }
     return BI::AskAnswer::None;
 }

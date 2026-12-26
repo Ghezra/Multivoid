@@ -41,15 +41,15 @@ namespace BW  = coop::building_watch;
 namespace BSD = coop::dev::building_state_drill;
 namespace N   = coop::net;
 
-// The bodies that change a piece's record. The wet and the radioactive wall inherit the damage and fix bodies, and the
-// posters inherit the poster's.
+// The bodies that change a piece's record. The wet and the radioactive wall inherit the damage and fix bodies, the
+// posters inherit the poster's, and the custom rug inherits the rug's.
 UE_FACT_FN(kRowDamage, "building_birth", L"customWall_C", L"damage", Declared);
 UE_FACT_FN(kRowFix, "building_birth", L"customWall_C", L"fix", Declared);
 // One literal on one line: the fact-row tools read a row's function name from a single string.
 UE_FACT_FN(kRowOverlap, "building_birth", L"customWall_unfinished_C", L"BndEvt__customWall_unfinished_overlap_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature", Declared);
 UE_FACT_FN(kRowPicker, "building_birth", L"poster_C", L"intComs_texturePickerApply", Declared);
 UE_FACT_FN(kRowPosterAction, "building_birth", L"poster_C", L"actionOptionIndex", Declared);
-// The laid pieces' own changes: a string of lights' finish (its last point laid, `fin` set), a candle lit, a laid rug's picture.
+// The laid pieces' own changes: a string of lights' finish (its last point laid, `fin` set) and a candle lit.
 UE_FACT_FN(kRowLightsFinish, "building_birth", L"xmaslight_C", L"Finish", Declared);
 UE_FACT_FN(kRowCandleIgnite, "building_birth", L"candle_C", L"ignite", Declared);
 UE_FACT_FN(kRowRugPicker, "building_birth", L"rug_C", L"intComs_texturePickerApply", Declared);
@@ -59,9 +59,9 @@ constexpr int kTagFix = 0x42424431;
 constexpr int kTagOverlap = 0x42424432;
 constexpr int kTagPicker = 0x42424433;
 constexpr int kTagAction = 0x42424434;
-constexpr int kTagLightsFinish = 0x42424435;
-constexpr int kTagCandleIgnite = 0x42424436;
-constexpr int kTagRugPicker = 0x42424437;
+constexpr int kTagRugPicker = 0x42424435;
+constexpr int kTagLightsFinish = 0x42424436;
+constexpr int kTagCandleIgnite = 0x42424437;
 constexpr uint8_t kActionPicker = 4;  // the poster's change action: it opens the picker
 
 constexpr size_t kPerTick = 8;        // births, and states, sent in one tick
@@ -133,9 +133,9 @@ BW::Row g_rows[] = {
     {&kRowOverlap, kTagOverlap, nullptr, &OnOverlapPost},
     {&kRowPicker, kTagPicker, nullptr, &OnPickerPost},
     {&kRowPosterAction, kTagAction, nullptr, &OnPosterActionPost},
+    {&kRowRugPicker, kTagRugPicker, nullptr, &OnPickerPost},
     {&kRowLightsFinish, kTagLightsFinish, nullptr, &OnLightsFinishPost},
     {&kRowCandleIgnite, kTagCandleIgnite, nullptr, &OnLaidChangePost},
-    {&kRowRugPicker, kTagRugPicker, nullptr, &OnLaidChangePost},
 };
 BW::Set g_set{g_rows, sizeof(g_rows) / sizeof(g_rows[0]), "building_birth"};
 
@@ -248,6 +248,7 @@ bool EndKeysSendable(const Piece& p, uint32_t eid) {
 void SendBirth(N::Session& s, void* actor, uint32_t eid, coop::element::Building& row) {
     if (coop::building_laid::Silenced(Widen(row.GetTypeName()))) return;  // [dev] building_laid_family_off
     if (DevOff(BSD::Arm::BirthOff, "birth_off", N::kBuildingStateBirth, eid) ||
+        DevOff(BSD::Arm::RugBirthOff, "rug_birth_off", N::kBuildingStateBirth, eid) ||
         DevOff(BSD::Arm::NailBirthOff, "nail_birth_off", N::kBuildingStateBirth, eid))
         return;
     Piece p;
@@ -384,7 +385,8 @@ void OnPieceEnd(const coop::element::death_seam::Death& death) {
 
 bool SendReplayState(N::Session& session, int slot, void* actor, const coop::element::Building& row) {
     if (DevOff(BSD::Arm::ReplayStateOff, "replay_state_off", 0, 0) ||
-        DevOff(BSD::Arm::NailReplayStateOff, "nail_replay_state_off", 0, 0))
+        DevOff(BSD::Arm::NailReplayStateOff, "nail_replay_state_off", 0, 0) ||
+        (BS::IsRugName(Widen(row.GetTypeName())) && DevOff(BSD::Arm::RugReplayOff, "rug_replay_off", 0, 0)))
         return true;
     Piece p;
     std::vector<uint8_t> blob;
