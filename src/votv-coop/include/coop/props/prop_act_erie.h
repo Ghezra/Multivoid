@@ -18,8 +18,8 @@
 namespace coop::prop_act_erie {
 
 // The op byte of the verb (verb[0]).
-enum class Op : uint8_t { Feed = 1, Cut = 2 };
-inline constexpr int kOps = 3;   // an array indexed by an op's value
+enum class Op : uint8_t { Feed = 1, Cut = 2, Take = 3 };
+inline constexpr int kOps = 4;   // an array indexed by an op's value
 
 // CLIENT, per frame: a feed the host has not answered within its bound gives its item back. One compare when none is
 // under way. Game thread.

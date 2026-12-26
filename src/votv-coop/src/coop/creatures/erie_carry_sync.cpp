@@ -10,19 +10,19 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/element/death_seam.h"
+#include "coop/props/prop_act_families.h"
+#include "coop/props/prop_act_judge.h"
+#include "coop/props/prop_act_request.h"
 #include "coop/props/prop_echo_suppress.h"
 #include "coop/world/world_actor_sync.h"
-#include "coop/element/intent_authority.h"
+#include "coop/element/player.h"
 #include "coop/element/registry.h"
-#include "coop/items/save_record_wire.h"
-#include "coop/net/blob_chunks.h"
-#include "coop/net/intent_bucket.h"
 #include "coop/net/net_clock.h"
-#include "coop/net/refusal_tally.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "../props/prop_act_kit.h"
 
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
@@ -37,12 +37,11 @@
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/facts/function_row.h"
 
-#include <chrono>
 #include <cmath>
 #include <functional>
 #include <cstring>
 #include <string>
-#include <vector>
+#include <optional>
 
 namespace coop::erie_carry_sync {
 namespace {
@@ -52,26 +51,28 @@ namespace EL = coop::element;
 namespace N  = coop::net;
 namespace R  = ue_wrap::reflection;
 namespace SG = ue_wrap::script_gate;
-namespace W  = coop::save_record_wire;
+namespace K  = coop::prop_act_kit;
+namespace PF = coop::prop_act_families;
+namespace RQ = coop::prop_act_request;
+using Tally = coop::prop_act_host::Tally;
 
-enum Op : uint8_t { kTake = 4, kLand = 5 };
-enum Ans : uint8_t { kRefused = 0, kTaken = 2 };
+constexpr uint8_t kOpLand = 1;
 constexpr float kLandReachCm = 8000.f;   // a landing the host takes lies within this of the carrier's body
 // The drag forms an Erie names in its `eriedrag`, by index on the wire.
 constexpr const wchar_t* kDragForms[] = {L"erieDrag_C", L"erieDrag_evil_C", L"erieDrag_good_C"};
 UE_FACT_FN(kRowDragTick, "erie_carry_sync", L"erieDrag_C", L"ReceiveTick", Declared);
 constexpr int kTagDragTick = 0x45524943;   // 'ERIC'
 
-constexpr float kReachCm = 400.f;   // as the Erie's other acts (coop/props/prop_act_erie)
+// A landing's verb after its op byte.
+#pragma pack(push, 1)
+struct Landing {
+    float x, y, z, yaw;
+    uint8_t belly;   // it still followed its flight: the Erie gets up from its belly
+};
+#pragma pack(pop)
+static_assert(1 + sizeof(Landing) <= N::kPropActVerbBytes, "a landing must fit a verb");
 
 N::Session* g_session = nullptr;
-coop::blob_chunks::Assembler g_asmAsk, g_asmAnswer;
-uint32_t g_seq = 0;
-uint32_t g_refused = 0;
-// HOST: each sender's asks (a take, a landing) at a hand's pace; refusals summed per window.
-constexpr N::IntentBudget kBudget{8.0f, 4.0f};
-N::IntentBucket g_bucket[N::kMaxPeers];
-N::RefusalTally g_refusals{"erie_carry_sync"};
 // CLIENT: the drag this player carries, its last place and how it flew.
 ue_wrap::CachedObjRef g_drag;
 void* g_dragRaw = nullptr;              // the same, by address and slot: at its end the ref reads null
@@ -91,6 +92,7 @@ struct Carry {
 };
 uint64_t g_takeAskedMs = 0;   // CLIENT: when this player asked a pick-up: the host's shown drag born soon after is hidden
 Carry g_carry[N::kMaxPeers];
+uint32_t g_refused = 0;
 uint32_t g_takes = 0, g_lands = 0, g_held = 0, g_landAsks = 0;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
@@ -106,13 +108,6 @@ void* Puppet(int slot) {
     coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(slot));
     void* body = rp && rp->valid() ? rp->GetActor() : nullptr;
     return body && R::IsLive(body) ? body : nullptr;
-}
-
-void Refuse(int slot) {
-    std::vector<uint8_t> b;
-    W::AppU8(b, kRefused);
-    W::AppF32(b, 0.f);
-    coop::blob_chunks::SendBlobToSlot(g_session, slot, N::ReliableKind::EriePlushAnswer, ++g_seq, b);
 }
 
 bool Run(void* obj, const wchar_t* fn, const std::function<void(ue_wrap::ParamFrame&)>& set = {}) {
@@ -148,14 +143,6 @@ uint8_t DragFormOf(void* erie) {
     for (uint8_t i = 0; cls && i < 3; ++i)
         if (R::NameEquals(R::NameOf(cls), kDragForms[i])) return i;
     return 0;
-}
-
-void AnswerTaken(int slot, float rep, uint8_t form) {
-    std::vector<uint8_t> b;
-    W::AppU8(b, kTaken);
-    W::AppF32(b, rep);
-    W::AppU8(b, form);
-    coop::blob_chunks::SendBlobToSlot(g_session, slot, N::ReliableKind::EriePlushAnswer, ++g_seq, b);
 }
 
 // HOST: the Erie a carrier's drag made, at `at` facing `yaw`: the class it was taken as, its kept `rep`, its get-up.
@@ -239,17 +226,23 @@ void OnDragTickPost(const SG::Call& c) {
     g_dragFollow = BoolOf(c.object, L"followvelocity");
 }
 
+// CLIENT: the landing names this client's own player: the Erie it took ended on the host, and the drag is its own.
 void AskLand() {
-    std::vector<uint8_t> b;
-    W::AppU8(b, kLand);
-    W::AppU32(b, 0);
-    W::AppF32(b, 0.f);
-    W::AppF32(b, g_dragAt.X);
-    W::AppF32(b, g_dragAt.Y);
-    W::AppF32(b, g_dragAt.Z);
-    W::AppF32(b, g_dragYaw);
-    W::AppU8(b, g_dragFollow ? 1 : 0);
-    const bool sent = coop::blob_chunks::SendBlob(g_session, N::ReliableKind::EriePlushAsk, ++g_seq, b);
+    const coop::players::Registry& reg = coop::players::Registry::Get();
+    const EL::ElementId me = reg.LocalPlayerElementId();
+    void* const body = Me();
+    bool sent = false;
+    if (me != EL::kInvalidId && body) {
+        const Landing land{g_dragAt.X, g_dragAt.Y, g_dragAt.Z, g_dragYaw, static_cast<uint8_t>(g_dragFollow ? 1 : 0)};
+        RQ::Pending p;
+        p.eid = static_cast<uint32_t>(me);
+        p.row = RQ::kFamily;
+        p.target.Set(body);
+        std::memset(p.verb, 0, sizeof(p.verb));
+        p.verb[0] = static_cast<char>(kOpLand);
+        std::memcpy(p.verb + 1, &land, sizeof(land));
+        sent = RQ::Ask(p, N::PropActFamily::ErieLand);
+    }
     g_takeAskedMs = 0;
     ++g_landAsks;
     UE_LOGI("erie_carry_sync: CLIENT this player's Erie landed at (%.0f, %.0f, %.0f) -- asked of the host (sent=%d)", g_dragAt.X,
@@ -266,6 +259,69 @@ void OnDragEnd(const coop::element::death_seam::ActorEnd& end) {
     AskLand();
 }
 
+// ---- the landing's family (coop/props/prop_act_families) ----
+
+Landing LandingOf(const PF::Verb& v) {
+    Landing l{};
+    std::memcpy(&l, reinterpret_cast<const uint8_t*>(&v[0]) + 1, sizeof(l));
+    return l;
+}
+
+bool LandPoint(const PF::Verb& v, ue_wrap::FVector& out) {
+    const Landing l = LandingOf(v);
+    out = ue_wrap::FVector{l.x, l.y, l.z};
+    return true;
+}
+
+std::optional<Tally> JudgeLand(N::Session&, uint8_t slot, const N::PropActRequestPayload& req, void*) {
+    const Landing l = LandingOf(req.verb);
+    if (static_cast<uint8_t>(req.verb[0]) != kOpLand || !K::ZeroFrom(req.verb, 1 + sizeof(Landing)) || l.belly > 1 ||
+        !std::isfinite(l.x) || !std::isfinite(l.y) || !std::isfinite(l.z) || !std::isfinite(l.yaw))
+        return Tally::FitFamilyArg;
+    const EL::Player* const own = coop::players::Registry::Get().GetPlayerElement(slot);
+    if (!own || static_cast<uint32_t>(own->GetId()) != req.eid) return Tally::FitFamilyArg;
+    if (!g_carry[slot].on) return Tally::FitFamilyRule;
+    if (!coop::prop_act_judge::TakeBudget(req.family, slot)) return Tally::FitFamilyBudget;
+    return std::nullopt;
+}
+
+bool RunLand(N::Session&, uint8_t slot, const N::PropActRequestPayload& req, void*) {
+    const Landing l = LandingOf(req.verb);
+    const bool made = MakeErie(slot, ue_wrap::FVector{l.x, l.y, l.z + 35.f}, l.yaw, l.belly != 0);
+    if (made) ++g_lands;
+    UE_LOGI("erie_carry_sync: HOST slot %u's Erie landed at (%.0f, %.0f, %.0f) -- %s", static_cast<unsigned>(slot), l.x, l.y, l.z,
+            made ? "made here" : "not made");
+    return made;
+}
+
+// HOST: the drag is gone from the carrier's hand whatever the answer, so an Erie whose landing is refused goes back.
+void GiveBack(int slot, const char* why) {
+    if (!g_carry[slot].on) return;
+    const ue_wrap::FVector at = g_carry[slot].at;
+    UE_LOGI("erie_carry_sync: HOST slot %d %s -- its Erie given back where it was taken (ok=%d)", slot, why,
+            MakeErie(slot, at, 0.f, false) ? 1 : 0);
+}
+void OnLandRefused(uint8_t slot, const N::PropActRequestPayload&, uint8_t) {
+    ++g_refused;
+    if (slot < N::kMaxPeers) GiveBack(slot, "had its landing refused");
+}
+
+const PF::Family kLandFamily = {
+    .id = static_cast<uint8_t>(N::PropActFamily::ErieLand),
+    .name = "erie landing",
+    .target = EL::ElementType::Player,
+    .apply = PF::Apply::HostRun,
+    .judge = &JudgeLand,
+    .budget = {4.0f, 2.0f},
+    .applyHostRun = &RunLand,
+    .reachUU = kLandReachCm,
+    .ignoresReservation = true,
+    .ignoresHold = true,
+    .reachPoint = &LandPoint,
+    .onRefused = &OnLandRefused,
+};
+const PF::Registrar kRegisterLand(kLandFamily);
+
 }  // namespace
 
 void Install(N::Session* session) {
@@ -275,109 +331,35 @@ void Install(N::Session* session) {
                        SG::WatchName(kRowDragTick, kTagDragTick, nullptr, &OnDragTickPost);
 }
 
-bool AskTake(void* player, uint32_t eid) {
-    if (!CarryActive() || !IsClient() || !eid || !player || player != Me()) return false;
-    const uint64_t now = N::NowMs();
-    if (g_dragRaw || (g_takeAskedMs && now - g_takeAskedMs < kTakeLatchMs)) return true;   // one at a time
-    std::vector<uint8_t> b;
-    W::AppU8(b, kTake);
-    W::AppU32(b, eid);
-    W::AppF32(b, 0.f);
-    if (!coop::blob_chunks::SendBlob(g_session, N::ReliableKind::EriePlushAsk, ++g_seq, b)) return false;
-    g_takeAskedMs = now;
-    UE_LOGI("erie_carry_sync: CLIENT asked the host for the Erie eid %u", eid);
-    return true;
-}
+bool ClientMayAsk(void* player) { return CarryActive() && IsClient() && player && player == Me(); }
+
+bool ClientBusy() { return g_dragRaw || (g_takeAskedMs && N::NowMs() - g_takeAskedMs < kTakeLatchMs); }
+
+void OnTakeAsked() { g_takeAskedMs = N::NowMs(); }
 
 bool IsCarried(const void* actor) { return actor && actor == g_dragRaw; }
 
-void Tick() {
-    g_refusals.Flush(N::RefusalTally::Clock::now());
-    if (!g_session || !g_session->running()) return;
-    static auto s_sweep = std::chrono::steady_clock::now();
-    const auto now = std::chrono::steady_clock::now();
-    if (now - s_sweep >= std::chrono::seconds(1)) {
-        s_sweep = now;
-        g_asmAsk.Sweep(now, std::chrono::seconds(20));
-        g_asmAnswer.Sweep(now, std::chrono::seconds(20));
-    }
-}
+bool HostMayTake(uint8_t slot) { return CarryActive() && slot < N::kMaxPeers && !g_carry[slot].on; }
 
-void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
-    if (!IsHost() || senderSlot <= 0 || senderSlot >= static_cast<int>(N::kMaxPeers)) return;
-    std::vector<uint8_t> b;
-    if (!g_asmAsk.OnChunk(p, static_cast<uint8_t>(senderSlot), b)) return;
-    size_t o = 0;
-    uint8_t op = 0;
-    uint32_t eid = 0;
-    float value = 0.f;
-    float lx = 0.f, ly = 0.f, lz = 0.f, lyaw = 0.f;
-    uint8_t lfollow = 0;
-    const bool ok = W::RdU8(b, o, op) && W::RdU32(b, o, eid) && W::RdF32(b, o, value) && (op == kTake || op == kLand) &&
-                    (op != kLand || (W::RdF32(b, o, lx) && W::RdF32(b, o, ly) && W::RdF32(b, o, lz) && W::RdF32(b, o, lyaw) &&
-                                     W::RdU8(b, o, lfollow) && std::isfinite(lx) && std::isfinite(ly) && std::isfinite(lz) &&
-                                     std::isfinite(lyaw))) &&
-                    o == b.size();
-    const auto tnow = N::RefusalTally::Clock::now();
-    if (ok && !g_bucket[senderSlot].Take(kBudget, N::NowMs())) {
-        ++g_refused;
-        g_refusals.Note(static_cast<uint8_t>(senderSlot), "past the slot's budget", tnow);
-        if (op == kTake) Refuse(senderSlot);
-        return;
-    }
-    if (ok && op == kLand) {
-        void* const body = Puppet(senderSlot);
-        ue_wrap::FVector pb{};
-        const bool near = body && E::TryGetActorLocation(body, pb) &&
-                          (pb.X - lx) * (pb.X - lx) + (pb.Y - ly) * (pb.Y - ly) + (pb.Z - lz) * (pb.Z - lz) <=
-                              kLandReachCm * kLandReachCm;
-        const bool carried = g_carry[senderSlot].on;
-        const bool made = carried && near && MakeErie(senderSlot, ue_wrap::FVector{lx, ly, lz + 35.f}, lyaw, lfollow != 0);
-        ++(made ? g_lands : g_refused);
-        UE_LOGI("erie_carry_sync: HOST slot %d's Erie landed at (%.0f, %.0f, %.0f) -- %s", senderSlot, lx, ly, lz,
-                made ? "made here" : !carried ? "refused: it carries none" : !near ? "refused: far from its body" : "not made");
-        return;
-    }
-    void* const erie = ok ? EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Npc) : nullptr;
-    void* const puppet = Puppet(senderSlot);
-    const auto reach = EL::IntentTarget::ForClientIntent(*g_session, static_cast<uint8_t>(senderSlot), kReachCm);
-    if (!erie || !puppet || !reach.Authorize(erie)) {
-        ++g_refused;
-        g_refusals.Note(static_cast<uint8_t>(senderSlot), !ok ? "malformed" : !erie ? "no such Erie" : "out of reach", tnow);
-        if (ok) Refuse(senderSlot);
-        return;
-    }
-    const std::wstring cls = R::ToString(R::NameOf(R::ClassOf(erie)));
-    if (!CarryActive() || g_carry[senderSlot].on || cls.rfind(L"eriePlushLive_", 0) != 0) {
-        ++g_refused;
-        g_refusals.Note(static_cast<uint8_t>(senderSlot), "a take while carrying, of no Erie, or carrying off", tnow);
-        Refuse(senderSlot);
-        return;
-    }
-    Carry& c = g_carry[senderSlot];
-    c.on = true;
+bool HostTake(uint8_t slot, void* erie, uint8_t& form) {
+    if (!HostMayTake(slot) || !erie) return false;
+    Carry& c = g_carry[slot];
     c.rep = FloatOf(erie, L"rep");
-    c.cls = cls;
-    E::TryGetActorLocation(erie, c.at);
-    const uint8_t form = DragFormOf(erie);
-    E::DestroyActor(erie);
-    AnswerTaken(senderSlot, c.rep, form);
-    ShowCarried(senderSlot, form, c.rep);
+    c.cls = R::ToString(R::NameOf(R::ClassOf(erie)));
+    if (!E::TryGetActorLocation(erie, c.at)) return false;
+    form = DragFormOf(erie);
+    if (!E::DestroyActor(erie)) return false;
+    c.on = true;
+    ShowCarried(slot, form, c.rep);
     ++g_takes;
-    UE_LOGI("erie_carry_sync: HOST slot %d took the Erie eid %u (rep %.2f, form %u) -- its Erie ended here", senderSlot, eid,
+    UE_LOGI("erie_carry_sync: HOST slot %u took the Erie (rep %.2f, form %u) -- its Erie ended here", static_cast<unsigned>(slot),
             c.rep, static_cast<unsigned>(form));
+    return true;
 }
 
-void OnAnswerChunk(const N::BlobChunkPayload& p) {
+void OnTakeAnswer(bool granted, uint8_t form) {
     if (!IsClient()) return;
-    std::vector<uint8_t> b;
-    if (!g_asmAnswer.OnChunk(p, 0, b)) return;
-    size_t o = 0;
-    uint8_t ans = 0;
-    float value = 0.f;
-    uint8_t form = 0;
-    if (!W::RdU8(b, o, ans) || !W::RdF32(b, o, value) || (ans == kTaken && !W::RdU8(b, o, form)) || o != b.size()) return;
-    if (ans != kTaken) {
+    if (!granted) {
         g_takeAskedMs = 0;
         UE_LOGI("erie_carry_sync: CLIENT the host refused this player's pick-up of the Erie");
         return;
@@ -390,10 +372,7 @@ void OnAnswerChunk(const N::BlobChunkPayload& p) {
     if (me && cls && E::TryGetActorLocation(me, at) && E::TryGetActorRotation(me, rot)) {
         const coop::prop_echo_suppress::ScopedMirrorSpawn scope;   // made here on purpose: not refused as a birth
         drag = E::BeginDeferredSpawn(cls, at, rot);
-        if (drag) {
-            SetFloat(drag, L"rep", value);
-            if (!E::FinishDeferredSpawn(drag, at, rot)) drag = nullptr;
-        }
+        if (drag && !E::FinishDeferredSpawn(drag, at, rot)) drag = nullptr;
     }
     const bool held = drag && Run(me, L"pickupObjectDirect", [&](ue_wrap::ParamFrame& f) {
         f.Set<void*>(L"actor", drag);
@@ -410,17 +389,12 @@ void OnAnswerChunk(const N::BlobChunkPayload& p) {
         g_dragAt = at;   // it could not be held: it lands where this player stands
         AskLand();
     }
-    UE_LOGI("erie_carry_sync: CLIENT the host gave this player its Erie (rep %.2f) -- carried here (ok=%d)", value, held ? 1 : 0);
+    UE_LOGI("erie_carry_sync: CLIENT the host gave this player its Erie -- carried here (ok=%d)", held ? 1 : 0);
 }
 
 void OnPeerLeftSlot(int slot) {
     if (slot <= 0 || slot >= static_cast<int>(N::kMaxPeers)) return;
-    g_asmAsk.ClearSlot(static_cast<uint8_t>(slot));
-    if (IsHost() && g_carry[slot].on) {
-        const ue_wrap::FVector at = g_carry[slot].at;
-        UE_LOGI("erie_carry_sync: HOST slot %d left carrying the Erie -- given back where it was taken (ok=%d)", slot,
-                MakeErie(slot, at, 0.f, false) ? 1 : 0);
-    }
+    if (IsHost()) GiveBack(slot, "left carrying");
 }
 
 bool CarryActive() {
@@ -439,10 +413,6 @@ void OnDisconnect() {
                 g_held, g_landAsks, g_refused);
     g_refused = 0;
     g_takeAskedMs = 0;
-    for (N::IntentBucket& b : g_bucket) b.Reset();
-    g_refusals.Clear();
-    g_asmAsk.Clear();
-    g_asmAnswer.Clear();
     g_drag.Set(nullptr);
     g_dragRaw = nullptr;
     g_dragIdx = -1;

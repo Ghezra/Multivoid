@@ -125,6 +125,7 @@ ALLOWLIST = [
     "src/coop/props/pack_handover.cpp",
     "src/coop/props/printer_job_client.cpp",
     "src/coop/props/prop_act_erie.cpp",
+    "src/coop/building/building_ask.cpp",
     "src/coop/props/prop_act_lines.cpp",
     "src/coop/props/prop_tool_flags.cpp",
     "src/coop/props/remover_request.cpp",

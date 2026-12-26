@@ -233,7 +233,6 @@ void Tick(coop::net::Session& session) {
     coop::birch_sync::Tick();
     coop::bucket_pour::Tick();
     coop::chair_seat::Tick();
-    coop::erie_carry_sync::Tick();
     coop::firetank_sync::Tick();
     coop::wisp_zap_sync::Tick();
     coop::madness_sync::Tick();

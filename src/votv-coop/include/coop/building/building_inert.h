@@ -26,7 +26,7 @@ namespace coop::building_inert {
 // first asks the hook, which may send the act to the host. Cancel: cancelled with no hint, the host's answer is coming.
 // Run: the act runs here (a nail the hook reads and hands on). None: this lane's own cancel and
 // hint. No hook, or a building_state_drill arm, is None everywhere: upstream's behaviour.
-enum class AskAct : uint8_t { BuilderAdd, NailUse, TryGetNail, WallFix, NailHit };
+enum class AskAct : uint8_t { BuilderAdd, NailUse, TryGetNail, WallFix };
 enum class AskAnswer : uint8_t { None, Cancel, Run };
 using AskFn = AskAnswer (*)(AskAct act, const ue_wrap::script_gate::Call& call);
 void SetAskHook(AskFn fn);

@@ -3542,6 +3542,10 @@ msgstr ""
 msgid "That is not available right now."
 msgstr ""
 
+#: src/coop/building/building_ask.cpp
+msgid "That is too far away to build."
+msgstr ""
+
 #: src/ui/password_catcher.cpp
 msgid "That is your own game."
 msgstr ""
@@ -3821,6 +3825,10 @@ msgstr ""
 
 #: src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
 msgid "The host could not be asked; try again."
+msgstr ""
+
+#: src/coop/building/building_ask.cpp
+msgid "The host could not build that."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -4483,7 +4491,7 @@ msgstr ""
 msgid "Too fast -- wait a moment."
 msgstr ""
 
-#: src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
+#: src/coop/building/building_ask.cpp src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
 msgid "Too many actions at once, try again."
 msgstr ""
 
@@ -4992,6 +5000,10 @@ msgstr ""
 
 #: src/coop/props/prop_act_lines.cpp
 msgid "You can't do that with this item."
+msgstr ""
+
+#: src/coop/building/building_ask.cpp
+msgid "You can't nail something that is held or moving."
 msgstr ""
 
 #: src/coop/props/prop_tool_flags.cpp src/coop/props/remover_request.cpp

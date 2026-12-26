@@ -5,9 +5,9 @@
 // sent as its spawn (class, component transform, fields). A rug's and a poster's acts are coop/building/roll_act's. A nail tool runs here as the game has it (a pocket nail or the held nail
 // spent, a projectile flown), and its new nail's own nailNail or attach is cancelled: the nail's class, transform and
 // length go to the host, which makes the nail and runs the same call, so its own traces find the ends, and the nail ends
-// here. A hit on a nail copy, a hit on a wall copy by this player or what it holds, and a wallfixer's fix of a copy not
-// whole are sent, and the host runs its own's. The host judges in upstream's order: a living sender, its held tool, the
-// verb's reach (IntentTarget), a per-slot queue and budget (IntentQueue), and counts each refusal by cause (RefusalTally).
+// here. A guest's hit on a wall or a nail is upstream's (coop/building/hit_target_building), its wallfixer's fix a prop_act family
+// (coop/building/building_fix_act). The host judges in upstream's order: a living sender, its held tool, the verb's reach
+// (IntentTarget), a per-slot queue and budget (IntentQueue), counts each refusal by cause (RefusalTally) and tells the asker why.
 // Off while upstream's building_state_drill runs, so its h8 judges upstream's lane. CLIENT and HOST, game thread.
 
 #pragma once

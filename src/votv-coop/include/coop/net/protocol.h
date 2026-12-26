@@ -1645,10 +1645,9 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL a ragdoll's place (a corpse, a body bag, the bunny doll) when it moves, its end, and to a joiner;
     // CLIENT->HOST the place of one its player drags (coop/props/doll_sync). Never relayed; not pre-world. DollPosePayload.
     DollPose = 697,
-    // CLIENT->HOST: a building act of this client's player that upstream's building lane cancels here -- a wall builder's
-    // wall, a poster put up or taken down, a nail put in, a hit on a nail or a wall, a wall fixed -- asked of the host,
-    // which judges the reach and does it, and the building lane carries the piece (coop/building/building_ask). Never
-    // relayed; not pre-world. BlobChunkPayload: [u8 op][u32 eid][u32 eid2][wstr class][f32 x9][i32 a][i32 b][u8 flags]
+    // CLIENT->HOST: a wall builder's wall or a nail of this client's player, which upstream's building lane cancels here, asked
+    // of the host, which judges the reach and does it, and the building lane carries the piece (coop/building/building_ask).
+    // Never relayed; not pre-world. BlobChunkPayload: [u8 op][u32 eid][u32 eid2][wstr class][f32 x9][i32 a][i32 b][u8 flags]
     // [wstr name][f32 amount][a nail's record].
     BuildingAsk = 698,
     // HOST->ALL: an Omega's held prop (its element id, 0 for none) and murder mode, at a change and to a joiner at its
@@ -1659,12 +1658,7 @@ enum class ReliableKind : uint16_t {
     KerfurHoldAsk = 700,
     // HOST->CLIENT: the answer: [u8 0 refused | 1 taken | 2 returned][the item's record if returned]. BlobChunkPayload.
     KerfurHoldAnswer = 701,
-    // CLIENT->HOST: a client player's pick-up of the living Erie, or its landing (coop/creatures/erie_carry_sync): [u8 op
-    // 4 take | 5 land][u32 erie eid][f32 0][f32 x, y, z, yaw, u8 belly if a landing]. Never relayed; not pre-world.
-    // BlobChunkPayload.
-    EriePlushAsk = 702,
-    // HOST->CLIENT: the answer to a take: [u8 0 refused | 2 taken][f32 rep][u8 the drag's form if taken]. BlobChunkPayload.
-    EriePlushAnswer = 703,
+    // 702 and 703 were the Erie carry's own lane, now a verb of PropActFamily::Erie and ErieLand: not to be used again.
     // HOST->ALL: the Halloween mode's pumpkins, [u32 the master's count][u16 n][n x f32 x, y, z], at a change and to a
     // joiner at its world-ready (coop/world/halloween_sync). Not relayed; not pre-world. BlobChunkPayload.
     HalloweenPumpkins = 705,
@@ -5010,7 +5004,8 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      Opening = 40,
                                      // Erie (a client's feed or cut of the living Erie, coop/props/prop_act_erie) names the
                                      // Erie by `eid` and carries its op in verb[0]; a feed also a press number (4 bytes) and the
-                                     // hash of the held item's class and name (8). No state kind.
+                                     // hash of the held item's class and name (8). [fork] Op 3 is a guest's pick-up, answered
+                                     // with the drag's form as its detail. No state kind.
                                      Erie = 41,
                                      // Roll (a guest lays a rug or poster roll, coop/building/roll_act) names the roll by
                                      // `eid`: op 1 in verb[0] lays it on the floor under it; op 2 lays it at a place, six
@@ -5024,7 +5019,13 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // (coop/props/prop_act_snowman): op 1 a growth (verb[1..4] the snowball's eid), op 2 a
                                      // decoration (verb[1] its kind, 1..6), op 3 a break. SnowmanLook is its look, state kind 202:
                                      // the stage (0..2) and the six decorations' bits.
-                                     Goose = 201, Snowman = 202, SnowmanLook = 203 };
+                                     Goose = 201, Snowman = 202, SnowmanLook = 203,
+                                     // BuildFix (coop/building/building_fix_act): a guest's wallfixer on a wall, op 1, no argument,
+                                     // no state kind.
+                                     BuildFix = 204,
+                                     // ErieLand (coop/creatures/erie_carry_sync): the Erie a guest carried landed. It names the
+                                     // guest's own player: op 1, then x, y, z, yaw (floats) and a belly byte. No state kind.
+                                     ErieLand = 205 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5, Dead = 6 };
 inline constexpr uint8_t kPropActReasons = 7;   // Granted..Dead: the per-reason counter width
 

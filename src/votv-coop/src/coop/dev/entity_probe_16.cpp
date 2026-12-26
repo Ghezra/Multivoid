@@ -465,7 +465,8 @@ void SpawnersStep(bool host, uint64_t t) {
 // 66 s the wall builder's addWall; 68 s a poster, 70 s the poster item's put, its hit on the ground below; 74 s the take of
 // the poster that put made; 76 s a nailgun, 78 s a nail into box A as a projectile's ends (its nailNail), 80 s a nail into
 // box B as a hand nail's ends (its attach) -- each a local nail the host makes, traced down from 40 cm over its box;
-// 84 s a hit on a nail; 88 s a hit on the wall; 90 s a wall fixer, 92 s the wall's fix. Every peer, each 2 s from 62 s
+// 84 s a hit on a nail; 88 s the host hurts its wall; 90 s a wall fixer, 92 s the wall's fix; 94 s the wall builder again,
+// 96 s a wall 90 m off, which the host refuses, telling slot 1 why. Every peer, each 2 s from 62 s
 // (`[BASK]`): the pieces there and the wall's health; slot 1's local nails end at once, the host's two stay.
 bool BuildAskMode() {
     return ArmIs("buildask");
@@ -501,7 +502,7 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
     if (!s_have) return;
     if (!host && coop::players::Registry::Get().LocalPeerId() == 1) {
         static int s_step = 0;
-        static const uint64_t kAt[] = {64000u, 66000u, 68000u, 70000u, 74000u, 76000u, 78000u, 80000u, 84000u, 88000u, 90000u, 92000u};
+        static const uint64_t kAt[] = {64000u, 66000u, 68000u, 70000u, 74000u, 76000u, 78000u, 80000u, 84000u, 88000u, 90000u, 92000u, 94000u, 96000u};
         const auto take = [&](const wchar_t* cls) {
             const std::wstring row = RowOfClass(cls);
             const bool ok = !row.empty() && coop::dev::drill_hand::TakeIntoHandNow(row.c_str(), cls);
@@ -532,9 +533,9 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
             }
             return nullptr;
         };
-        if (s_step < 12 && t >= kAt[s_step]) {
+        if (s_step < 14 && t >= kAt[s_step]) {
             const int step = s_step++;
-            if (step == 0) {
+            if (step == 0 || step == 12) {
                 take(L"prop_wallbuilder_C");
             } else if (step == 2) {
                 take(L"prop_poster_C");
@@ -542,13 +543,14 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
                 take(L"prop_nailgun_C");
             } else if (step == 10) {
                 take(L"prop_wallfixer_C");
-            } else if (step == 1) {
+            } else if (step == 1 || step == 13) {
                 // The holder's aim puts the tool's `rot` where the wall goes: here 4 m before the boxes.
-                void* const tool = Tools2NearestOf(L"prop_wallbuilder_C", at(200.f, -200.f, 30.f), 400.f);
+                void* const tool = step == 13 ? coop::hand_item::LocalHandActor()
+                                              : Tools2NearestOf(L"prop_wallbuilder_C", at(200.f, -200.f, 30.f), 400.f);
                 void* rot = nullptr;
                 const int32_t ro = tool ? R::FindPropertyOffset(R::ClassOf(tool), L"rot") : -1;
                 if (ro >= 0) std::memcpy(&rot, static_cast<uint8_t*>(tool) + ro, sizeof(rot));
-                const ue_wrap::FVector spot = at(-300.f, 0.f, 0.f);
+                const ue_wrap::FVector spot = at(step == 13 ? -9000.f : -300.f, 0.f, 0.f);   // the last one out of reach
                 const bool placed = BaskCall(rot, L"K2_SetWorldLocation", [&](ue_wrap::ParamFrame& f) {
                     f.Set(L"NewLocation", spot);
                     f.Set<bool>(L"bTeleport", true);
@@ -606,20 +608,22 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
                             f.Set<float>(L"damage", 10.f);
                         }) ? 1 : 0);
             } else if (step == 9) {
-                void* const wall = Tools2NearestOf(L"customWall_C", at(0.f, 400.f, 0.f), 300.f);
-                UE_LOGI("[BASK] slot 1: a hit on the wall (found=%d ran=%d)", wall ? 1 : 0,
-                        BaskCall(wall, L"addDamage", [&](ue_wrap::ParamFrame& f) {
-                            f.Set<void*>(L"actor", me);
-                            f.Set<float>(L"damage", 30.f);
-                        }) ? 1 : 0);
+                // The host hurts its wall, for the fix (a guest's hits are building_state_drill's wall_hit and nail_hit).
             } else {
                 void* const wall = Tools2NearestOf(L"customWall_C", at(0.f, 400.f, 0.f), 300.f);
                 UE_LOGI("[BASK] slot 1: the wall's fix (found=%d ran=%d)", wall ? 1 : 0, BaskCall(wall, L"fix") ? 1 : 0);
             }
         }
     }
+    static bool s_hurt = false;
+    if (host && !s_hurt && t >= 88000u) {
+        s_hurt = true;
+        void* const wall = Tools2NearestOf(L"customWall_C", at(0.f, 400.f, 0.f), 300.f);
+        UE_LOGI("[BASK] host: its own hit on the wall (found=%d ran=%d)", wall ? 1 : 0,
+                BaskCall(wall, L"addDamage", [&](ue_wrap::ParamFrame& f) { f.Set<float>(L"damage", 30.f); }) ? 1 : 0);
+    }
     static uint64_t s_report = 0;
-    if (t < 62000u || t > 104000u || t < s_report) return;
+    if (t < 62000u || t > 134000u || t < s_report) return;
     s_report = t + 2000u;
     const auto count = [](const wchar_t* cls) {
         int n = 0;
@@ -635,7 +639,7 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), count(L"customWall_unfinished_C"),
             count(L"customWall_C"), count(L"poster_C") + count(L"poster_c_C"), count(L"prop_poster_C"), count(L"nail_C"),
             static_cast<double>(health));
-    if (host && t >= 102000u) ArmDone();
+    if (host && t >= 132000u) ArmDone();   // a guest's clock may run half a minute behind
 }
 
 // VOTVCOOP_ENTITY_PROBE=omegahold: an Omega's carried object and murder mode, and a client's take_object

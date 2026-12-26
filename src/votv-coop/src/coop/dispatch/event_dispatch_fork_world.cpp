@@ -10,7 +10,6 @@
 #include "coop/net/wire_key_util.h"
 #include "coop/building/building_ask.h"
 #include "coop/creatures/kerfur_hold_sync.h"
-#include "coop/creatures/erie_carry_sync.h"
 #include "coop/world/halloween_sync.h"
 #include "coop/world/easter_sync.h"
 #include "coop/world/arir_rep_sync.h"
@@ -179,20 +178,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
         std::memcpy(&chunk, msg.payload, sizeof(chunk));
         if (msg.kind == net::ReliableKind::KerfurHoldAsk) ::coop::kerfur_hold_sync::OnAskChunk(chunk, msg.senderPeerSlot);
         else ::coop::kerfur_hold_sync::OnAnswerChunk(chunk);
-        break;
-    }
-    case net::ReliableKind::EriePlushAsk:
-    case net::ReliableKind::EriePlushAnswer: {
-        if (msg.kind == net::ReliableKind::EriePlushAsk ? !ToHost(session, msg) : !ToClient(session, msg)) {
-            DropWay(msg);
-            break;
-        }
-        // CLIENT->HOST a take or a landing of the living Erie, HOST->CLIENT its answer (coop/creatures/erie_carry_sync); chunked.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        if (msg.kind == net::ReliableKind::EriePlushAsk) ::coop::erie_carry_sync::OnAskChunk(chunk, msg.senderPeerSlot);
-        else ::coop::erie_carry_sync::OnAnswerChunk(chunk);
         break;
     }
     case net::ReliableKind::BuildingAsk: {

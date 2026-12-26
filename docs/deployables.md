@@ -116,12 +116,14 @@ class loaded already, so the load is not run).
 
 Walls, nails and posters are upstream's building lane (`coop/building`): the host builds them and every client holds the
 host's. The fork's own nail and wall lane gave way to it at the bg420 merge. Upstream cancels a client's own building act
-with a hint; the fork asks the host to do it instead (`coop/building/building_ask`, `BuildingAsk`, kind 407): a wall
-builder's wall, a poster put up, a poster taken down (its take runs on the client, whose hand gets the item), a nail
-put in by hand, nailgun or hammer (made on the client, read, ended there without its drop, and made and tied on the
-host from its record), a hit on a nail, a hit on a wall by the player or what it holds, and a wallfixer's fix. The host
-checks the asker's reach (30 m for the wall builder and the nail, 8 m otherwise) and does the act as the game's own body
-does; upstream's lane carries the result. A nail with an end that a hand holds or a client moves is refused, since the
+with a hint; the fork asks the host to do two of them instead (`coop/building/building_ask`, `BuildingAsk`): a wall
+builder's wall, and a nail put in by hand, nailgun or hammer (made on the client, read, ended there without its drop, and
+made and tied on the host from its record). The host checks the asker's tool and reach (30 m) and does the act as the
+game's own body does; upstream's lane carries the result. A refused asker reads why, in the game's own hint, at most once
+in 5 s. A rug's or poster's lay and take-up (`coop/building/roll_act`) and a hit on a wall or a nail
+(`coop/building/hit_target_building`) are upstream's. A wallfixer's fix is a family of the shared request lane
+(`coop/building/building_fix_act`, `PropActFamily::BuildFix`): the copy's own health answers the tool, so it spends
+concrete as the game has it, and a wall that is not whole is mended on the host. A nail with an end that a hand holds or a client moves is refused, since the
 joint would fling it, and a prop that unbroken nails pin to the world, a wall or the ground is no client's to carry or
 push: the host refuses the hold (PropHoldRefused, no slot) and the push (`pinned`), and a client lets its own grab go
 ([#88](https://github.com/Ghezra/Multivoid/issues/88); `[V]` `coop/dev/entity_probe`, `pinned` and `nailheld`, red

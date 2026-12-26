@@ -326,8 +326,11 @@ sg::Verdict PreAction(const sg::Call& c) {
     static R::ParamOffset sPlayer{L"player"};
     const int32_t by = sPlayer.Of(c.function);
     if (by >= 0 && ClientFor(c.object, EL::ElementType::Npc, eid) &&
-        coop::erie_carry_sync::AskTake(*reinterpret_cast<void* const*>(c.locals + by), static_cast<uint32_t>(eid)))
+        coop::erie_carry_sync::ClientMayAsk(*reinterpret_cast<void* const*>(c.locals + by))) {
+        if (coop::erie_carry_sync::ClientBusy()) return sg::Verdict::Cancel;   // one at a time
+        if (Send(c.object, eid, Op::Take, 0, 0)) coop::erie_carry_sync::OnTakeAsked();
         return sg::Verdict::Cancel;
+    }
     return RefuseCarry(c, EL::ElementType::Npc);
 }
 
@@ -345,7 +348,9 @@ void OnReply(uint32_t, const PF::Verb& verb, bool granted) {
 // and written back for any other answer. A grant alone says the body ran, which takes nothing while the Erie eats or of
 // an item that is no food.
 void OnReplyBytes(uint32_t, const PF::Verb& verb, bool granted, uint8_t detail, uint8_t) {
-    g_counts.lastEaten = granted && detail == kFed;
+    g_counts.lastEaten = granted && detail == kFed && static_cast<uint8_t>(verb[0]) == static_cast<uint8_t>(Op::Feed);
+    if (static_cast<uint8_t>(verb[0]) == static_cast<uint8_t>(Op::Take))
+        return coop::erie_carry_sync::OnTakeAnswer(granted, detail);
     if (static_cast<uint8_t>(verb[0]) != static_cast<uint8_t>(Op::Feed)) return;
     if (g_kept.number && g_kept.number == NumberOf(verb)) return EndKept(g_counts.lastEaten);
     if (g_counts.lastEaten)
@@ -361,6 +366,7 @@ struct Judged {
     coop::hand_item::HoldSeen hold;   // a feed's held item, as the hand lane held it when the ask arrived
 };
 Judged g_judged[N::kMaxPeers];
+uint8_t g_form[N::kMaxPeers] = {};   // the run in hand was a take: the drag's form, for its answer
 bool g_fed[N::kMaxPeers] = {};   // the run in hand ate the sender's item, for its answer
 bool g_eatsNothing = false;      // the drill's
 
@@ -404,6 +410,7 @@ std::optional<Tally> Judge(N::Session& session, uint8_t slot, const N::PropActRe
             return Tally::FitFamilyHand;
         }
     }
+    if (op == Op::Take && !coop::erie_carry_sync::HostMayTake(slot)) return Tally::FitFamilyRule;
     if (!coop::prop_act_judge::TakeBudget(req.family, slot)) return Tally::FitFamilyBudget;
     g_judged[slot] = j;
     return std::nullopt;
@@ -470,6 +477,8 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload&, vo
     bool ran = false;
     if (j.op == Op::Feed) {
         ran = g_eatsNothing || RunFeed(slot, erie, puppet, j);   // [dev] the feed-kept arms: granted, nothing eaten
+    } else if (j.op == Op::Take) {
+        ran = coop::erie_carry_sync::HostTake(slot, erie, g_form[slot]);
     } else {
         ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(erie), L"slice"));
         ran = f.valid() && ue_wrap::Call(erie, f);
@@ -477,13 +486,14 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload&, vo
     if (ran && (j.op != Op::Feed || g_fed[slot])) {
         ++g_counts.ran[static_cast<int>(j.op)];
         UE_LOGI("prop_act_erie: HOST ran slot %u's %s on the Erie", static_cast<unsigned>(slot),
-                j.op == Op::Feed ? "feed" : "cut");
+                j.op == Op::Feed ? "feed" : j.op == Op::Cut ? "cut" : "pick-up");
     }
     return ran;
 }
 
 void ReplyBytes(uint8_t slot, uint8_t& detail, uint8_t&) {
-    if (InRoster(slot)) detail = g_fed[slot] ? kFed : 0;
+    if (!InRoster(slot)) return;
+    detail = g_judged[slot].op == Op::Take ? g_form[slot] : g_fed[slot] ? kFed : 0;
 }
 
 void OnRelease(uint8_t slot) {
