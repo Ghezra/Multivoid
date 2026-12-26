@@ -56,10 +56,21 @@ constexpr uint8_t kNearestSlot = 0xFF;
 // re-picked between reads, and the record names no slot, so it outlives a leaver. False as Serve. Game thread.
 bool ServeNearest(void* robot, const ue_wrap::FVector& anchor, uint8_t seams);
 
+// HOST: from now on `robot`'s reads through `seams`, getMainPlayer's always among them when named, answer the player `pick` names:
+// asked at a read, the first of a pump tick, once kRepickMs passed since the last (sooner while the one it has is not alive), with
+// the slot it has; 0 is the host, whose read is left as written. Nothing runs between reads. The record outlives a leaver, whose
+// robot goes back to 0 and is picked for again. `pick` runs inside the read: it may not serve or unserve, nor run a graph. False
+// as Serve. Game thread.
+using PickFn = uint8_t (*)(void* robot, uint8_t had);
+bool ServePicked(void* robot, PickFn pick, uint8_t seams);
+// HOST: every picked record goes. Game thread.
+void UnservePicked();
+
 // HOST: `robot`'s reads answer player 0 again. Game thread.
 void Unserve(void* robot);
 
-// The slot a live `robot` serves, or 0 (the host, no record, or a dead robot's); kNearestSlot for a nearest record.
+// The slot a live `robot` serves, or 0 (the host, no record, or a dead robot's); kNearestSlot for a nearest record,
+// the last pick for a picked one.
 uint8_t ServedSlot(void* robot);
 
 // Drop dead robots' records and arm each seam while a record needs it. Every pump tick; nothing to do on a

@@ -13,6 +13,8 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "ue_wrap/core/cached_obj_ref.h"
+#include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -20,11 +22,10 @@
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_component.h"
 
-#include <windows.h>
-
 #include <cmath>
 #include <initializer_list>
 #include <cwchar>
+#include <unordered_map>
 #include <vector>
 
 namespace coop::hunt_target {
@@ -141,16 +142,21 @@ bool RockOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::hunt_rock_off);
     return s;
 }
-// Why a once-a-second choice and not an event: who is nearest moves with every player's step, and nothing in the game
-// announces it. Answering each read with the player nearest the hunter at that read would need served_player (upstream's
-// seam) to measure from the reading robot, not a fixed anchor (its ServeNearest), and the 3 m switch margin is a choice
-// between reads. The hunters come from the object index's own per-class lists, not a walk of the world.
-constexpr uint64_t kPeriodMs = 1000;
+// The choice is made as the hunter reads the player (served_player's ServePicked), so nothing runs for one that reads none; the
+// hunters are met at their birth, by the object index's own events.
 constexpr float kSwitchCm = 300.f;   // a new target must be this much nearer than the one it has
 
 N::Session* g_session = nullptr;
-uint64_t g_nextAt = 0;
 uint32_t g_switches = 0;
+bool g_listening = false;
+bool g_met = false;   // the hunters that stood when this link came up are enrolled
+struct Born {
+    void* actor;
+    int32_t idx;
+    const Hunter* h;
+};
+std::vector<Born> g_born;                                // born since the last tick, or their seam not ready yet
+std::unordered_map<void*, const Hunter*> g_hunterOf;     // each listed class that is a hunter's or a child of one
 
 // Whether `hunter`'s bool `flag` is set.
 bool Holding(void* hunter, const wchar_t* flag) {
@@ -225,59 +231,94 @@ void Selftest() {
     UE_LOGI("hunt_target selftest: %s (%d checks)", fails ? "FAIL" : "ALL PASS", checks);
 }
 
-void ServeAll() {
-    static std::vector<void*> s_found;
-    for (const Hunter& h : kHunters) {
-        if (!SP::SeamsReady(h.seams)) continue;
-        if (ArirOff() && std::wcscmp(h.cls, L"npc_arirFollower_C") == 0) continue;
-        if (RockOff() && std::wcscmp(h.cls, L"rockThrower_C") == 0) continue;
-        if (TrasherOff() && std::wcscmp(h.cls, L"arirTrasher_C") == 0) continue;
-        if (NestOff() && std::wcscmp(h.cls, L"prop_waspnest_C") == 0) continue;
-        if (RufusOff() && std::wcscmp(h.cls, L"rufus_C") == 0) continue;
-        if (BirchOff() && std::wcscmp(h.cls, L"birch_C") == 0) continue;
-        if (DeerOff() && std::wcscmp(h.cls, L"deer_ded_C") == 0) continue;
-        if (MoreOff() && (std::wcscmp(h.cls, L"antibreather_C") == 0 || std::wcscmp(h.cls, L"antibreatherSPawner_C") == 0))
-            continue;
-        if (!coop::murderfur_sync::Active() && std::wcscmp(h.cls, coop::murderfur_sync::kMurderfurClass) == 0) continue;
-        if (!coop::nisse_sync::LookActive() && std::wcscmp(h.cls, coop::nisse_sync::kNisseClass) == 0) continue;
-        if (!coop::erie_hunt_sync::Active() &&
-            (std::wcscmp(h.cls, L"erieZone_C") == 0 || std::wcscmp(h.cls, coop::erie_hunt_sync::kAngerClass) == 0))
-            continue;
-        uint8_t seams = StabOff() ? static_cast<uint8_t>(h.seams & ~SP::kMainPlayer) : h.seams;
-        if (MoreOff() && std::wcscmp(h.cls, L"npc_krampus_C") == 0) seams = static_cast<uint8_t>(seams & ~SP::kPlayerCamera);
-        s_found.clear();
-        void* const base = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(h.cls) : nullptr;
-        if (!base) continue;
-        ue_wrap::object_index::ForEachInstanceOfKind(
-            base, [](void* ctx, void* o, int32_t) { static_cast<std::vector<void*>*>(ctx)->push_back(o); }, &s_found);
-        for (void* a : s_found) {
-            ue_wrap::FVector at{};
-            if (!a || !R::IsLive(a) || R::NameStartsWith(R::NameOf(a), L"Default__") ||
-                !ue_wrap::engine::TryGetActorLocation(a, at))
-                continue;
-            if (h.fromComp) {
-                const int32_t off = R::FindPropertyOffset(R::ClassOf(a), h.fromComp);
-                void* const comp = off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(a) + off) : nullptr;
-                if (!comp || !R::IsLive(comp) || !ue_wrap::engine::TryGetComponentLocation(comp, at)) continue;
-            }
-            const uint8_t had = SP::ServedSlot(a);
-            // An Ariral with no element is the host's own (the treehouse's slapper), which no guest sees: it stays the host's.
-            if (had == 0 && std::wcscmp(h.cls, L"npc_arirFollower_C") == 0 &&
-                coop::element::Registry::Get().EidForActor(a) == coop::element::kInvalidId)
-                continue;
-            if (h.holdFlag && had != 0 && Holding(a, h.holdFlag)) continue;
-            float d2[N::kMaxPeers];
-            for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot)
-                if (!Distance2(BodyOf(slot), at, d2[slot])) d2[slot] = -1.f;
-            const uint8_t want = Choose(had, d2);
-            if (want == had) continue;
-            if (want == 0) SP::Unserve(a);
-            else if (!SP::Serve(a, want, seams)) continue;
-            ++g_switches;
-            if (std::wcscmp(h.cls, coop::erie_hunt_sync::kAngerClass) == 0) coop::erie_hunt_sync::OnAngerServed(a, want);
-            UE_LOGI("hunt_target: HOST %ls hunts %s%u", h.cls, want ? "slot " : "the host ", static_cast<unsigned>(want));
-        }
+const Hunter* HunterOfClass(void* cls) {
+    const Hunter* h = nullptr;
+    for (void* c = cls; c && !h; c = R::SuperStructOf(c))
+        for (const Hunter& k : kHunters)
+            if (R::NameEquals(R::NameOf(c), k.cls)) h = &k;
+    return h;
+}
+
+// [dev] The rows a probe's red takes out, and the lanes switched off.
+bool Off(const Hunter& h) {
+    const auto is = [&](const wchar_t* cls) { return std::wcscmp(h.cls, cls) == 0; };
+    return (ArirOff() && is(L"npc_arirFollower_C")) || (RockOff() && is(L"rockThrower_C")) ||
+           (TrasherOff() && is(L"arirTrasher_C")) || (NestOff() && is(L"prop_waspnest_C")) || (RufusOff() && is(L"rufus_C")) ||
+           (BirchOff() && is(L"birch_C")) || (DeerOff() && is(L"deer_ded_C")) ||
+           (MoreOff() && (is(L"antibreather_C") || is(L"antibreatherSPawner_C"))) ||
+           (!coop::murderfur_sync::Active() && is(coop::murderfur_sync::kMurderfurClass)) ||
+           (!coop::nisse_sync::LookActive() && is(coop::nisse_sync::kNisseClass)) ||
+           (!coop::erie_hunt_sync::Active() && (is(L"erieZone_C") || is(coop::erie_hunt_sync::kAngerClass)));
+}
+
+uint8_t SeamsOf(const Hunter& h) {
+    uint8_t seams = StabOff() ? static_cast<uint8_t>(h.seams & ~SP::kMainPlayer) : h.seams;
+    if (MoreOff() && std::wcscmp(h.cls, L"npc_krampus_C") == 0) seams = static_cast<uint8_t>(seams & ~SP::kPlayerCamera);
+    return seams;
+}
+
+// The slot hunter `a` hunts, picked inside its own read of the player (served_player::PickFn).
+uint8_t Pick(void* a, uint8_t had) {
+    void* const cls = R::ClassOf(a);
+    const auto it = g_hunterOf.find(cls);
+    const Hunter* const h = it != g_hunterOf.end() ? it->second : HunterOfClass(cls);
+    ue_wrap::FVector at{};
+    if (!h || !ue_wrap::engine::TryGetActorLocation(a, at)) return had;
+    if (h->fromComp) {
+        const int32_t off = R::FindPropertyOffset(cls, h->fromComp);
+        void* const comp = off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(a) + off) : nullptr;
+        if (!comp || !R::IsLive(comp) || !ue_wrap::engine::TryGetComponentLocation(comp, at)) return had;
     }
+    // An Ariral with no element is the host's own (the treehouse's slapper), which no guest sees: it stays the host's.
+    if (had == 0 && std::wcscmp(h->cls, L"npc_arirFollower_C") == 0 &&
+        coop::element::Registry::Get().EidForActor(a) == coop::element::kInvalidId)
+        return had;
+    if (h->holdFlag && had != 0 && Holding(a, h->holdFlag)) return had;
+    float d2[N::kMaxPeers];
+    for (uint8_t slot = 0; slot < N::kMaxPeers; ++slot)
+        if (!Distance2(BodyOf(slot), at, d2[slot])) d2[slot] = -1.f;
+    const uint8_t want = Choose(had, d2);
+    if (want == had) return had;
+    ++g_switches;
+    if (std::wcscmp(h->cls, coop::erie_hunt_sync::kAngerClass) == 0) {
+        ue_wrap::CachedObjRef flesh;
+        flesh.Set(a);   // its walk is stopped, which a read may not do
+        ue_wrap::game_thread::Post([flesh, want]() mutable {
+            if (void* const f = flesh.Get()) coop::erie_hunt_sync::OnAngerServed(f, want);
+        });
+    }
+    UE_LOGI("hunt_target: HOST %ls hunts %s%u", h->cls, want ? "slot " : "the host ", static_cast<unsigned>(want));
+    return want;
+}
+
+bool Linked() { return g_session && g_session->running() && g_session->connected() && g_session->role() == N::Role::Host; }
+
+void OnClassAppeared(void*, void* cls, void*) {
+    if (const Hunter* const h = HunterOfClass(cls)) g_hunterOf[cls] = h;
+}
+void OnClassUnlisted(void*, void* cls, uint64_t) { g_hunterOf.erase(cls); }
+void OnCreated(void*, void* obj, void* cls, int32_t index) {
+    if (!g_met || g_hunterOf.empty()) return;
+    const auto it = g_hunterOf.find(cls);
+    if (it != g_hunterOf.end()) g_born.push_back({obj, index, it->second});
+}
+
+void MeetStanding() {
+    for (const auto& [cls, h] : g_hunterOf)
+        ue_wrap::object_index::ForEachInstance(
+            cls, [](void* ctx, void* o, int32_t i) { g_born.push_back({o, i, static_cast<const Hunter*>(ctx)}); },
+            const_cast<Hunter*>(h));
+}
+
+void EnrolBorn() {
+    std::vector<Born> wait;
+    for (const Born& b : g_born) {
+        if (!R::IsLiveByIndex(b.actor, b.idx) || R::NameStartsWith(R::NameOf(b.actor), L"Default__") || Off(*b.h)) continue;
+        const uint8_t seams = SeamsOf(*b.h);
+        if (SP::ServePicked(b.actor, &Pick, seams)) continue;
+        if (!SP::SeamsReady(seams) && !SP::SeamsRefused(seams)) wait.push_back(b);
+    }
+    g_born.swap(wait);
 }
 
 }  // namespace
@@ -292,16 +333,30 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
-    if (!g_session || !g_session->running() || !g_session->connected() || g_session->role() != N::Role::Host) return;
-    const uint64_t now = ::GetTickCount64();
-    if (now < g_nextAt) return;
-    g_nextAt = now + kPeriodMs;
-    ServeAll();
+    if (!Linked()) {
+        if (!g_met) return;
+        g_met = false;
+        g_born.clear();
+        SP::UnservePicked();
+        return;
+    }
+    if (!g_met && ue_wrap::object_index::IsSeeded()) {
+        if (!g_listening)
+            g_listening = ue_wrap::object_index::AddListener(ue_wrap::object_index::Listener{
+                nullptr, &OnCreated, nullptr, &OnClassAppeared, nullptr, nullptr, &OnClassUnlisted});
+        if (!g_listening) return;
+        g_met = true;
+        MeetStanding();
+    }
+    if (!g_born.empty()) EnrolBorn();
 }
 
 void OnDisconnect() {
     if (g_switches) UE_LOGI("hunt_target: session end -- %u target switch(es)", g_switches);
     g_switches = 0;
+    g_met = false;
+    g_born.clear();
+    SP::UnservePicked();
     g_session = nullptr;
 }
 

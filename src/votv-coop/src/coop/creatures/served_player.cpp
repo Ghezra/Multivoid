@@ -2,6 +2,7 @@
 
 #include "coop/creatures/served_player.h"
 
+#include "coop/net/net_clock.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -44,8 +45,14 @@ struct Rec {
     uint8_t slot;
     uint8_t seams;
     ue_wrap::FVector anchor{};  // a nearest record's point (slot kNearestSlot)
+    PickFn   pick = nullptr;    // a picked record's choice; `slot` is then its last answer
+    uint64_t pickedAt = 0;
+    uint64_t readTick = 0;      // the pump tick of its last read: one body's reads all name one player
 };
 std::unordered_map<void*, Rec> g_records;
+constexpr uint64_t kRepickMs = 1000;
+constexpr uint64_t kRepickDeadMs = 100;
+uint64_t g_tick = 1;
 unsigned long long g_answered = 0;
 unsigned long long g_answeredCamera = 0;  // [dev]
 
@@ -97,6 +104,16 @@ void* NearestPawn(const ue_wrap::FVector& at) {
     return pawn;
 }
 
+void Repick(void* robot, Rec& rec) {
+    if (rec.readTick == g_tick) return;
+    rec.readTick = g_tick;
+    const uint64_t now = coop::net::NowMs(), since = now - rec.pickedAt;
+    if (rec.pickedAt && since < kRepickMs &&
+        (since < kRepickDeadMs || coop::players::Registry::Get().SlotAlive(rec.slot))) return;
+    rec.pickedAt = now;
+    rec.slot = rec.pick(robot, rec.slot);
+}
+
 // Whether `robot` is served through `seam`; `pawn` is its client's body, null while that body is absent (a
 // puppet respawning, not yet posed). Drops a dead robot's record.
 bool Served(void* robot, uint8_t seam, void*& pawn) {
@@ -107,6 +124,7 @@ bool Served(void* robot, uint8_t seam, void*& pawn) {
         g_records.erase(it);
         return false;
     }
+    if (it->second.pick) Repick(robot, it->second);
     pawn = it->second.slot == kNearestSlot ? NearestPawn(it->second.anchor) : PawnOf(it->second.slot);
     return true;
 }
@@ -139,10 +157,8 @@ NativeSeam g_gcm{&kRowGetPlayerCameraManager, kPlayerCamera, &OnCameraPost};
 // read is answered in full, as the body would: the out parameter is the only thing it writes -- null while
 // the client's body is absent, which takes the insert's own refusal rather than the host's hand. A walking
 // mannequin reads it for one flag with no test of its own, so it keeps the host's while that body is absent; so does
-// the Grays' controller, whose one read is the body its Despawn knocks down (coop/creatures/gray_sync), and so does Krampus,
-// whose reads are the player its attack radius stabs and the line to it (coop/creatures/hunt_target), and so does a Rufus, whose
-// reads are the player its grab holds, pulls and hurts and whose `dead` ends the grab (hunt_target), and so does the angry
-// flesh, whose read is the player its kill punches (coop/creatures/erie_hunt_sync).
+// the Grays' controller, whose one read is the body its Despawn knocks down (coop/creatures/gray_sync), and so does every
+// hunter picked for (ServePicked, coop/creatures/hunt_target): each of its reads is the player it hunts, stabs, holds or punches.
 sg::Verdict OnMainPlayerPre(const sg::Call& c) {
     if (g_records.empty() || !c.callerObject) return sg::Verdict::Run;
     void* pawn = nullptr;
@@ -155,9 +171,9 @@ sg::Verdict OnMainPlayerPre(const sg::Call& c) {
     }
     uint8_t* out = sOutOff >= 0 ? sg::OutParamPtr(c, sOutOff) : nullptr;
     if (!out) return sg::Verdict::Run;
-    if (ue_wrap::ambient_creature::IsWalker(c.callerObject) || R::ClassNameOf(c.callerObject) == L"grayEventController_C" ||
-        R::ClassNameOf(c.callerObject) == L"npc_krampus_C" || R::ClassNameOf(c.callerObject) == L"rufus_C" ||
-        R::ClassNameOf(c.callerObject) == L"npc_angryErieFlesh_C") {
+    const auto rec = g_records.find(c.callerObject);
+    if ((rec != g_records.end() && rec->second.pick) || ue_wrap::ambient_creature::IsWalker(c.callerObject) ||
+        R::ClassNameOf(c.callerObject) == L"grayEventController_C") {
         if (!pawn) return sg::Verdict::Run;
     } else if (!K::IsInsertPlayerRead(c.callerFunction, c.callerLocals, out)) {
         return sg::Verdict::Run;
@@ -300,6 +316,28 @@ bool ServeNearest(void* robot, const ue_wrap::FVector& anchor, uint8_t seams) {
     return g_records.count(robot) != 0;
 }
 
+bool ServePicked(void* robot, PickFn pick, uint8_t seams) {
+    if (!robot || !pick || !OnHost()) return false;
+    if (!SeamsReady(seams)) {
+        Unserve(robot);
+        return false;
+    }
+    Rec rec{R::InternalIndexOf(robot), coop::players::kPeerIdHost, seams};
+    rec.pick = pick;
+    g_records[robot] = rec;
+    UpdateArm();
+    return g_records.count(robot) != 0;
+}
+
+void UnservePicked() {
+    bool any = false;
+    for (auto it = g_records.begin(); it != g_records.end();) {
+        if (it->second.pick) { it = g_records.erase(it); any = true; }
+        else ++it;
+    }
+    if (any) UpdateArm();
+}
+
 void Unserve(void* robot) {
     if (g_records.erase(robot)) UpdateArm();
 }
@@ -313,6 +351,7 @@ uint8_t ServedSlot(void* robot) {
 }
 
 void Tick() {
+    ++g_tick;
     if (g_records.empty() && !g_mainWatched && !g_gpc.armed && !g_gpp.armed && !g_gcm.armed) return;
     for (auto it = g_records.begin(); it != g_records.end();) {
         if (!R::IsLiveByIndex(it->first, it->second.idx)) it = g_records.erase(it);
@@ -324,8 +363,15 @@ void Tick() {
 void OnPeerLeft(uint8_t slot) {
     bool any = false;
     for (auto it = g_records.begin(); it != g_records.end();) {
-        if (it->second.slot == slot) { it = g_records.erase(it); any = true; }
-        else ++it;
+        if (it->second.slot != slot) { ++it; continue; }
+        if (it->second.pick) {
+            it->second.slot = coop::players::kPeerIdHost;
+            it->second.pickedAt = 0;   // its next read picks again
+            ++it;
+            continue;
+        }
+        it = g_records.erase(it);
+        any = true;
     }
     if (any) UpdateArm();
 }

@@ -336,7 +336,7 @@ int ActorHidden(void* a) {
 }  // namespace
 
 // VOTVCOOP_ENTITY_PROBE=deerhunt: the dead deer's stalker served the player beside it (coop/creatures/hunt_target). HOST
-// 50 s: slot 1 ordered 80 m off; 60 s: a stalker 12 m from slot 1. Every peer each 2 s to 120 s (`[DEERHUNT]`):
+// 50 s: slot 1 ordered 80 m off; 60 s: a stalker 5 m behind slot 1 (one in its sight fades). Every peer each 2 s to 120 s (`[DEERHUNT]`):
 // stalkers, the nearest one's distance to this player, this player's health, and on the host the slot it is served.
 bool DeerHuntMode() {
     return ArmIs("deerhunt");
@@ -359,8 +359,8 @@ void DeerHuntStep(coop::net::Session& session, bool host, uint64_t t) {
         ue_wrap::FVector p1{};
         void* const pup = coop::puppet_drive::Puppet(1).GetActor();
         if (pup) E::TryGetActorLocation(pup, p1);
-        UE_LOGI("[DEERHUNT] host: a stalker 12 m from slot 1 (ok=%d)",
-                SpawnStamped(L"deer_ded_C", ue_wrap::FVector{p1.X + 1200.f, p1.Y, p1.Z + 500.f}) ? 1 : 0);
+        UE_LOGI("[DEERHUNT] host: a stalker 5 m behind slot 1 (ok=%d)",
+                SpawnStamped(L"deer_ded_C", ue_wrap::FVector{p1.X - 500.f, p1.Y, p1.Z + 100.f}) ? 1 : 0);
     } else if (host && s_did == 2 && t >= 120000u) {
         s_did = 3;
         ArmDone();

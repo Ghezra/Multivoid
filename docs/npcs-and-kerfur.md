@@ -127,7 +127,8 @@ A zombie's skin is rolled by its construction script from its `randomZombieSkin`
 ### The hunters
 
 Krampus, the angry Easter bunny, a wasp swarm and the wend skull's ten read "the player" as player 0, so on the host
-they went for the host's player alone. Once a second the host serves each one the nearest player
+they went for the host's player alone. The host answers each one's read with the nearest player, picked as it reads and
+at most once a second; the hunters are met at their birth, and nothing runs for one that reads no player
 (`coop/creatures/hunt_target`, through `coop/creatures/served_player`: the `GetPlayerPawn(0)` or `GetPlayerCharacter(0)`
 read its graph makes, and Krampus's `lib.getMainPlayer`, the player its attack radius stabs), switching only to a player
 3 m nearer than the one it has; a hit on a puppet reaches its player by the player damage lane. Before Krampus's stab read
@@ -279,11 +280,13 @@ with a line, "You can't carry the Erie.".
 A host's own acts run as in the game, with or without guests. The last guest's leave ends the asks and keeps the Erie.
 
 A client's pick-up from the use menu drags the Erie off as an `erieDrag_C` in the player's hand, and the drag's landing
-makes the Erie again (`coop/creatures/erie_carry_sync`). The pick-up is asked of the host, which ends its Erie, keeps its
-`rep` for that player and answers with the drag's form; the client makes the drag on its own machine and holds it as the
+makes the Erie again (`coop/creatures/erie_carry_sync`). The pick-up is a verb of the Erie's request family (`Op::Take`),
+and the landing a family of its own that names the carrier (`PropActFamily::ErieLand`). The host ends its Erie, keeps its
+`rep` and answers with the drag's form; the client makes the drag on its own machine and holds it as the
 game does, and at its end the landing is asked of the host, which makes its Erie there with the kept `rep`. While carried,
 the host holds a drag of the same form to the carrier's puppet, its tick, collision and physics off; every client mirrors
-it, inert, and the carrier hides its own. A carrier that leaves gives the Erie back where it was taken. `[V]`
+it, inert, and the carrier hides its own. A carrier that leaves, or whose landing is
+refused, gives the Erie back where it was taken. `[V]`
 (`coop/dev/entity_probe`, `p5`: slot 1 took the host's Erie, carried it, dropped it, and the host made its Erie where it
 landed, one on every peer; red `erie_carry_off`, the pick-up refused).
 
