@@ -11,7 +11,6 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/creatures/served_player.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -19,17 +18,16 @@
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
-#include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
-#include "ue_wrap/core/ufunction_hook.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/world_instances.h"
 
+#include <unordered_set>
 #include <windows.h>
 
 #include <atomic>
@@ -41,24 +39,14 @@ namespace {
 namespace N  = coop::net;
 namespace R  = ue_wrap::reflection;
 namespace sg = ue_wrap::script_gate;
-namespace SP = coop::served_player;
-namespace UH = ue_wrap::ufunction_hook;
 
 constexpr const wchar_t* kBall = L"tentacleBall_C";
 UE_FACT_FN(kRowBodyAnim, "scout_target", L"mainPlayer_C", L"firstPersonBodyAnimation", Declared);
-UE_FACT_FN(kRowCameraManager, "scout_target", L"GameplayStatics", L"GetPlayerCameraManager", Declared);
 constexpr int kTag = 0x53434F55;   // 'SCOU'
-// Why a pass five times a second and not an event: a ball not yet chasing is served whoever stands nearest, which moves
-// with every player's step, and nothing in the game announces it; serving at the ball's own GetPlayerPawn(0) read would
-// need served_player (upstream's seam) to measure from the reading robot rather than a fixed anchor. The balls are the
-// world_instances list of one class, a few at most.
-constexpr uint64_t kPeriodMs = 200;
-
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
-bool g_hooked = false;
-bool g_armed = false;
-uint64_t g_nextAt = 0;
+// The balls whose player was picked while they chased: such a ball keeps that player until its chase and pin are over.
+std::unordered_set<void*> g_onto;
 unsigned g_pinsSent = 0;
 
 // [dev] week5_red=scouts_host, the week five drill's red arm: the balls hunt and pin the host alone, as before.
@@ -74,7 +62,11 @@ int ReadBool(void* obj, const wchar_t* name) {
     return (static_cast<const uint8_t*>(obj)[off] & mask) != 0 ? 1 : 0;
 }
 
-bool IsBall(void* obj) { return obj && R::ClassNameOf(obj) == kBall; }
+bool IsBall(void* obj) {
+    for (void* c = obj ? R::ClassOf(obj) : nullptr; c; c = R::SuperStructOf(c))
+        if (R::NameEquals(R::NameOf(c), kBall)) return true;
+    return false;
+}
 
 // The nearest player body to `at`: 0 the host's own, else a client slot whose puppet has a body and a pose.
 uint8_t NearestPlayer(const ue_wrap::FVector& at) {
@@ -100,17 +92,6 @@ uint8_t NearestPlayer(const ue_wrap::FVector& at) {
     return best;
 }
 
-// A served ball's GetPlayerCameraManager(0), its first sky check, answers its target's body: the Blueprint reads only
-// that actor's place from it.
-void OnCameraManagerPost(void* /*context*/, void* source, void* /*result*/) {
-    if (!IsBall(source) || !ue_wrap::game_thread::IsGameThread()) return;
-    const uint8_t slot = SP::ServedSlot(source);
-    coop::RemotePlayer* const rp = slot ? coop::players::Registry::Get().Puppet(slot) : nullptr;
-    void* const body = rp && rp->valid() && rp->HasPose() ? rp->GetActor() : nullptr;
-    if (!body) return;
-    if (void* r = UH::CurrentResult()) *static_cast<void**>(r) = body;
-}
-
 // HOST: a ball's pin of a client's puppet plays on that client's own player, not on the host's copy of it.
 sg::Verdict OnBodyAnimPre(const sg::Call& c) {
     if (!c.object || !IsBall(c.callerObject)) return sg::Verdict::Run;
@@ -132,40 +113,6 @@ sg::Verdict OnBodyAnimPre(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
-void ServeBalls() {
-    void* balls[32];
-    const int32_t n = ue_wrap::world_instances::Find(kBall, balls, 32);
-    bool any = false;
-    for (int32_t i = 0; i < n; ++i) {
-        void* const ball = balls[i];
-        if (!ball || !R::IsLive(ball)) continue;
-        if (ReadBool(ball, L"isHostile") != 1) {
-            if (SP::ServedSlot(ball)) SP::Unserve(ball);
-            continue;
-        }
-        const uint8_t had = SP::ServedSlot(ball);
-        // A chase or a pin keeps its player; a ball still looking takes the nearest.
-        // A target that died releases the lock: the ball turns to the nearest living player.
-        const bool locked = (ReadBool(ball, L"chasing") == 1 || ReadBool(ball, L"isAnim") == 1) &&
-                            coop::players::Registry::Get().SlotAlive(had);
-        ue_wrap::FVector at{};
-        if (!locked && ue_wrap::engine::TryGetActorLocation(ball, at)) {
-            const uint8_t want = NearestPlayer(at);
-            if (want != had) {
-                if (want == 0) SP::Unserve(ball);
-                else if (!SP::Serve(ball, want, SP::kPlayerPawn)) continue;
-                UE_LOGI("scout: ball %ls hunts %s%u", R::ToString(R::NameOf(ball)).c_str(), want ? "slot " : "the host ",
-                        static_cast<unsigned>(want));
-            }
-        }
-        any = any || SP::ServedSlot(ball) != 0;
-    }
-    if (g_hooked && any != g_armed) {
-        g_armed = any;
-        UH::SetArmed(ue_wrap::facts::Resolve(kRowCameraManager).Fn(), &OnCameraManagerPost, any);
-    }
-}
-
 }  // namespace
 
 void Install(N::Session* session) {
@@ -176,17 +123,23 @@ void Install(N::Session* session) {
     }
 }
 
-void Tick() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->running() || s->role() != N::Role::Host || RedHost()) return;
-    if (!g_hooked && (g_hooked = UH::InstallPostHook(ue_wrap::facts::Resolve(kRowCameraManager), &OnCameraManagerPost,
-                                                      false)))
-        UE_LOGI("scout: a ball's camera read is hooked, disarmed");
-    const uint64_t now = ::GetTickCount64();
-    if (now < g_nextAt || !s->connected() || !SP::SeamsReady(SP::kPlayerPawn)) return;
-    g_nextAt = now + kPeriodMs;
-    ServeBalls();
+// A ball reads the player only once it chases (its trace sets `chasing` and moves to GetPlayerPawn(0) in one body), so the
+// first read of a chase is where the nearest is taken; a target that died lets go of it.
+uint8_t Pick(void* ball, uint8_t had) {
+    const bool onto = ReadBool(ball, L"chasing") == 1 || ReadBool(ball, L"isAnim") == 1;
+    if (!onto) g_onto.erase(ball);
+    else if (g_onto.count(ball) && coop::players::Registry::Get().SlotAlive(had)) return had;
+    ue_wrap::FVector at{};
+    if (!ue_wrap::engine::TryGetActorLocation(ball, at)) return had;
+    if (onto) g_onto.insert(ball);
+    const uint8_t want = NearestPlayer(at);
+    if (want != had)
+        UE_LOGI("scout: ball %ls hunts %s%u", R::ToString(R::NameOf(ball)).c_str(), want ? "slot " : "the host ",
+                static_cast<unsigned>(want));
+    return want;
 }
+
+bool Active() { return !RedHost(); }
 
 bool OnCue(const N::EventCuePayload& p) {
     if (p.cueId != kCueScoutPin) return false;
@@ -205,9 +158,7 @@ bool OnCue(const N::EventCuePayload& p) {
 }
 
 void OnDisconnect() {
-    if (g_hooked && g_armed) UH::SetArmed(ue_wrap::facts::Resolve(kRowCameraManager).Fn(), &OnCameraManagerPost, false);
-    g_armed = false;
-    g_nextAt = 0;
+    g_onto.clear();
     g_session.store(nullptr, std::memory_order_release);
 }
 

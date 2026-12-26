@@ -281,9 +281,9 @@ The Rozital scouts (day 32, `tentacleBall_C`, five from `tentacleBallsFollower_C
 holds mirrors. A hostile ball traces from its light to each body within 150 m and, at a player, chases player 0 and calms
 its buddies; within 40 m it pins the first player its sphere finds, once player 0's camera has open sky above it: that
 player's `firstPersonBodyAnimation("pindown")`, and the ball lunges half way to player 0. A client's puppet on the host
-was seen, and the chase went to the host; a pinned puppet played the pin on the host's copy alone. Each hostile ball still
-looking is now served the nearest player (`coop/creatures/served_player`, its `GetPlayerPawn(0)`), kept while it chases
-and pins, so its chase, its sky checks and its lunge go to that player; its camera read answers the same body. A pin of
+was seen, and the chase went to the host; a pinned puppet played the pin on the host's copy alone. Each hostile ball is
+a hunter (`coop/creatures/hunt_target`): where it reads its player it is served the nearest one, chosen at the first read
+of a chase and kept while it chases and pins, so its chase, its sky checks and its lunge go to that player. A pin of
 a client's puppet is refused on the host and sent to that client (`EventCue` 109), whose own player plays it
 (`coop/creatures/scout_target`). `[V]` (`coop/dev/week5_drill`, arm `scouts`, red `week5_red=scouts_host`: slot 1 15 m
 from the scouts was seen, and before the chase walked 470 m to the host and pinned nobody; after, the balls hunted slot 1,

@@ -4,9 +4,9 @@
 // sees a player chases player 0, the host, and once within 40 m pins the first player its sphere finds: a check that
 // player 0's camera has open sky above it, then `firstPersonBodyAnimation("pindown")` on that player. A client's puppet
 // on the host was seen, and the chase went to the host; a pinned puppet played the pin on the host's copy alone.
-// HOST: each hostile ball not yet chasing is served the nearest player (coop/creatures/served_player, its
-// GetPlayerPawn(0) read), kept while it chases and pins, so its chase, its sky check and its lunge go to that player;
-// the camera read of its first sky check answers the same body. A pin of a client's puppet is refused on the host and
+// HOST: a ball is a hunter (coop/creatures/hunt_target) whose player is picked here, at the first read of its chase: the
+// nearest living one, kept while it chases and pins, so its chase, its sky check (GetPlayerPawn(0) and
+// GetPlayerCameraManager(0)) and its lunge go to that player. A pin of a client's puppet is refused on the host and
 // sent to that client (EventCue 109). CLIENT: its own player plays the pin. Game thread.
 
 #pragma once
@@ -25,8 +25,9 @@ inline constexpr uint32_t kCueScoutPin = 109;
 
 void Install(coop::net::Session* session);
 
-// HOST: the balls' targets, five times a second, and the watch and hook retried until registered. Game thread.
-void Tick();
+// HOST: the slot a ball hunts, asked inside its own read of the player (served_player::PickFn). Game thread.
+uint8_t Pick(void* ball, uint8_t had);
+bool Active();   // [dev] false under the week five drill's red: the balls hunt the host alone
 
 // A client's receiver: true when the cue was this lane's.
 bool OnCue(const coop::net::EventCuePayload& p);

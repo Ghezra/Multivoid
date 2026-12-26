@@ -254,7 +254,6 @@ void Tick(coop::net::Session& session) {
     coop::furfur_sight::Tick();
     coop::furfur_haunt::Tick();
     coop::rdrone_sync::Tick();
-    coop::scout_target::Tick();
     coop::wolfgang_sync::Tick();
 }
 

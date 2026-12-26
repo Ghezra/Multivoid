@@ -7,6 +7,7 @@
 #include "coop/creatures/erie_hunt_sync.h"
 #include "coop/creatures/murderfur_sync.h"
 #include "coop/creatures/nisse_sync.h"
+#include "coop/creatures/scout_target.h"
 #include "coop/creatures/served_player.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
@@ -43,6 +44,7 @@ struct Hunter {
     uint8_t seams;
     const wchar_t* holdFlag = nullptr;   // a bool of the hunter's that, while set, keeps the player it has
     const wchar_t* fromComp = nullptr;   // a component of the hunter's whose place the nearest is measured from, not its own
+    SP::PickFn pick = nullptr;           // a choice of the hunter's own, in place of Pick
 };
 constexpr Hunter kHunters[] = {
     // Krampus's camera read is its morning despawn: gone once GetPlayerCameraManager(0) is 50 m off and it is unseen.
@@ -96,6 +98,8 @@ constexpr Hunter kHunters[] = {
     // The murderfur (murderKerfur_C, a prop the dig mints) paths to and leaps at GetPlayerPawn(0), and its tick, detect timer
     // and spike read GetPlayerCameraManager(0): served the host alone, it hunted the host past a client beside it.
     {L"murderKerfur_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kPlayerCamera)},
+    // A Rozital scout chases GetPlayerPawn(0) and tests its camera for open sky; once it chases it keeps its player.
+    {L"tentacleBall_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kPlayerCamera), nullptr, nullptr, &coop::scout_target::Pick},
 };
 // [dev] the hunt probe's red (config_registry_rows_dev.inc): Krampus is served through GetPlayerPawn(0) alone.
 bool StabOff() {
@@ -247,6 +251,7 @@ bool Off(const Hunter& h) {
            (BirchOff() && is(L"birch_C")) || (DeerOff() && is(L"deer_ded_C")) ||
            (MoreOff() && (is(L"antibreather_C") || is(L"antibreatherSPawner_C"))) ||
            (!coop::murderfur_sync::Active() && is(coop::murderfur_sync::kMurderfurClass)) ||
+           (!coop::scout_target::Active() && is(L"tentacleBall_C")) ||
            (!coop::nisse_sync::LookActive() && is(coop::nisse_sync::kNisseClass)) ||
            (!coop::erie_hunt_sync::Active() && (is(L"erieZone_C") || is(coop::erie_hunt_sync::kAngerClass)));
 }
@@ -315,7 +320,7 @@ void EnrolBorn() {
     for (const Born& b : g_born) {
         if (!R::IsLiveByIndex(b.actor, b.idx) || R::NameStartsWith(R::NameOf(b.actor), L"Default__") || Off(*b.h)) continue;
         const uint8_t seams = SeamsOf(*b.h);
-        if (SP::ServePicked(b.actor, &Pick, seams)) continue;
+        if (SP::ServePicked(b.actor, b.h->pick ? b.h->pick : &Pick, seams)) continue;
         if (!SP::SeamsReady(seams) && !SP::SeamsRefused(seams)) wait.push_back(b);
     }
     g_born.swap(wait);
