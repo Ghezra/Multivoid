@@ -25,6 +25,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/core/reflection_dispatch.cpp
     src/ue_wrap/core/reflection_props.cpp
     src/ue_wrap/core/asset_load.cpp
+    src/ue_wrap/core/pak_mount.cpp
     src/ue_wrap/core/asset_registry.cpp
     src/ue_wrap/core/object_path.cpp
     src/ue_wrap/core/class_resolve.cpp
@@ -295,4 +296,5 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/cooked/skeletal_mesh_export.cpp
     src/ue_wrap/cooked/skeletal_mesh_package.cpp
     src/ue_wrap/cooked/pak_file.cpp
+    src/ue_wrap/cooked/live_skeleton.cpp
 )
