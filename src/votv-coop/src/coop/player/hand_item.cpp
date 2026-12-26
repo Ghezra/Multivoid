@@ -15,6 +15,7 @@
 #include "coop/props/prop_echo_suppress.h"
 #include "coop/props/prop_lifecycle.h"  // the prop family never on the wire (ResolveHandClass)
 #include "coop/props/trash_collect_sync.h"  // EnsureHeldItemBroadcast (hand-edge world release)
+#include "coop/props/fishing_sync.h"
 #include "coop/shots/rpg_sync.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_attach.h"  // the copy attached to its puppet (HoldCopy)
@@ -289,6 +290,7 @@ void SpawnMirror(uint8_t slot, void* puppetActor) {
     ++g_copies[slot].built;
     // In this call: a class that looks for its attach parent does so a frame after its begin play, inside the finish.
     HoldCopy(actor, puppetActor);
+    coop::fishing_sync::OnHandCopy();   // a rod takes the words that came before it
     UE_LOGI("hand_item: slot %u mirror SPAWNED cls='%ls' name='%ls' (display-only, view-anchored)",
             static_cast<unsigned>(slot), want.cls.c_str(), want.name.c_str());
 }

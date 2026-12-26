@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace coop::net {
 class Session;
 struct FishPayload;
@@ -36,6 +38,11 @@ void OnAsk(int senderSlot, const coop::net::FishPayload& p);
 
 // CLIENT: the host's word about a player's rod.
 void OnState(const coop::net::FishPayload& p);
+
+// A word about a rod or a catch that is not here yet is kept, and tried again at these two: a copy of a player's hand item
+// was built (coop/player/hand_item), a prop was bound (coop/props/remote_prop). Game thread.
+void OnHandCopy();
+void OnPropBound(uint32_t eid);
 
 // HOST, at a joiner's world-ready edge: every rod's bait, every line out and every catch on one.
 void SendJoinSnapshotForSlot(int slot);

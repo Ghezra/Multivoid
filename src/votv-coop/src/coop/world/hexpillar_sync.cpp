@@ -62,9 +62,8 @@ constexpr const wchar_t* kStoneClass = L"prop_hexpillar_C";
 constexpr int kTagDig = 0x48504447;     // 'HPDG'
 constexpr int kTagBlast = 0x48504258;   // 'HPBX'
 constexpr int kCap = 1024;              // pillars a client matches a cue's place against
-constexpr uint64_t kPassMs = 500;   // a joiner's batches, and a client's wait for a mirror: each only while one is queued
+constexpr uint64_t kPassMs = 500;   // HOST: between a joiner's batches, only while one is queued
 constexpr int kSendsPerPass = 48;
-constexpr uint64_t kPendingMs = 30000;  // CLIENT: a rise whose mirror has not come yet waits this long
 constexpr float kRiseStep = 0.02f;
 constexpr float kDigReachCm = 2000.f;   // the sender's body to the stone
 constexpr float kStoneNearCm = 300.f;   // the asked place to the host's stone
@@ -78,7 +77,7 @@ std::vector<void*> g_join[N::kMaxPeers];       // HOST: a joiner's pillars, sent
 void* g_pillars[kCap];
 ue_wrap::FVector g_at{};                       // CLIENT: the place 151 named
 bool g_haveAt = false;
-struct Pending { ue_wrap::FVector at; float a; uint64_t until; };
+struct Pending { ue_wrap::FVector at; float a; };
 std::vector<Pending> g_pending;                // CLIENT: rises whose mirror has not come yet
 std::vector<coop::ambient_births::Event> g_births;
 int g_ended = 0;
@@ -242,22 +241,6 @@ void* MirrorAt(const ue_wrap::FVector& where) {
     return best;
 }
 
-// CLIENT: a rise that came before its mirror (a joiner's, ahead of the world-actor snapshot) is applied once it stands.
-void ClientPending(uint64_t now) {
-    size_t keep = 0;
-    for (size_t i = 0; i < g_pending.size(); ++i) {
-        const Pending pd = g_pending[i];
-        if (now > pd.until) continue;
-        if (void* const m = MirrorAt(pd.at)) {
-            ApplyRise(m, pd.a);
-            UE_LOGI("hexpillar: a rise the host sent before its mirror (%.2f) is drawn now", pd.a);
-        } else {
-            g_pending[keep++] = pd;
-        }
-    }
-    g_pending.resize(keep);
-}
-
 }  // namespace
 
 void Install(N::Session* session) {
@@ -274,12 +257,25 @@ void Tick() {
     else ClientTakeBirths();
     bool joinQueued = false;
     for (int slot = 1; host && slot < N::kMaxPeers && !joinQueued; ++slot) joinQueued = !g_join[slot].empty();
-    if (host ? !joinQueued : g_pending.empty()) return;
+    if (!joinQueued) return;
     const uint64_t now = ::GetTickCount64();
     if (now < g_nextPass || !s->connected()) return;
     g_nextPass = now + kPassMs;
-    if (host) HostPass(*s);
-    else ClientPending(now);
+    HostPass(*s);
+}
+
+void OnMirrorMaterialized(void* actor) {
+    ue_wrap::FVector at{};
+    if (g_pending.empty() || !R::NameEquals(R::NameOf(R::ClassOf(actor)), kPillarClass) || !E::TryGetActorLocation(actor, at)) return;
+    for (size_t i = g_pending.size(); i-- > 0;) {   // the newest word for the place
+        if (Dist2(at, g_pending[i].at) >= kMatchCm * kMatchCm) continue;
+        const float a = g_pending[i].a;
+        const ue_wrap::FVector place = g_pending[i].at;
+        ApplyRise(actor, a);
+        std::erase_if(g_pending, [&](const Pending& q) { return Dist2(place, q.at) < 1.f; });
+        UE_LOGI("hexpillar: a rise the host sent before its mirror (%.2f) is drawn as it came", a);
+        return;
+    }
 }
 
 void SendJoin(int slot) {
@@ -308,7 +304,7 @@ bool OnCue(const N::EventCuePayload& p) {
         if (++s_drawn == 1 || (s_drawn & (s_drawn - 1)) == 0)
             UE_LOGI("hexpillar: the host's rise (%.2f) drawn on its mirror (%d so far)", a, s_drawn);
     } else {
-        g_pending.push_back(Pending{g_at, a, ::GetTickCount64() + kPendingMs});
+        g_pending.push_back(Pending{g_at, a});
     }
     return true;
 }

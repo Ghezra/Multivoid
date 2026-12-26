@@ -39,6 +39,9 @@ bool OnCue(const coop::net::EventCuePayload& p);
 // HOST: a client's dig of the stone at the place (AnomalyAsk op 1).
 void OnDigAsk(uint8_t senderSlot, float x, float y, float z);
 
+// CLIENT: a world actor's copy stands: a pillar takes the rise that came before it (coop/world/world_actor_mirror).
+void OnMirrorMaterialized(void* actor);
+
 // HOST: every pillar's rise, queued for a joiner at its world-ready (coop/session/connect_replay). Game thread.
 void SendJoin(int slot);
 

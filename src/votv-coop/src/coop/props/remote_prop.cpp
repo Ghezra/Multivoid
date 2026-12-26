@@ -4,6 +4,7 @@
 // remote_prop_convert.cpp; the physics calls are ue_wrap/engine/engine_physics.
 
 #include "coop/interactables/camera_arrival.h"
+#include "coop/props/fishing_sync.h"
 #include "coop/props/remote_prop.h"
 #include "coop/props/prop_rest_park.h"
 #include "remote_prop_internal.h"  // impl-private (src-local), NOT under include/
@@ -583,6 +584,7 @@ void RegisterPropMirror(coop::element::ElementId eid,
         coop::miner_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a mining rig copy takes the state the host sent before it was here
         coop::bucket_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a bucket or bag copy takes the row the host sent before it was here
         coop::dingus_sync::OnBound(actor, key);  // a dingus copy under a found key goes quiet at its bind, on every role
+        coop::fishing_sync::OnPropBound(static_cast<uint32_t>(eid));  // a catch told before it was here hangs on its line
         coop::camera_arrival::OnPropBound(actor);  // a camera takes the host's word kept until it was named
         coop::bury_client::OnPropBound(static_cast<uint32_t>(eid), actor);  // a grab mound parked for this prop buries it, once
         coop::element::bind_wait::OnBound(static_cast<uint32_t>(eid));  // messages held for this eid replay at the next Pump

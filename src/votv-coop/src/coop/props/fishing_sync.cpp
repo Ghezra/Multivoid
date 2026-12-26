@@ -25,6 +25,8 @@
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/requester_feedback/refusal_line.h"
+#include "l10n/l10n.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
@@ -65,7 +67,6 @@ constexpr const wchar_t* kLine = L"fishingRodString_C";
 constexpr const wchar_t* kBaitProp = L"prop_fishbait_C";
 constexpr float kReachCm = 400.f;        // a bait a client loads lies this near its body on the host
 constexpr uint64_t kLengthGapMs = 100;   // a wheel's run of length changes is told at most this often, the last always
-constexpr uint64_t kWaitMs = 4000;       // a word about a rod whose mirror or catch is not here yet waits this long
 constexpr int kAsksPerSecond = 40;
 constexpr float kMaxSpeed = 20000.f, kMaxLength = 100000.f, kMaxFigure = 1.0e6f;
 
@@ -300,9 +301,9 @@ ue_wrap::FVector g_ownVel{};
 struct Wait {
     N::FishPayload p;
     int sender;   // HOST: the asker; CLIENT: -1
-    uint64_t until;
 };
 std::vector<Wait> g_waits;
+bool g_waitsDue = false;   // a rod or a catch came since they were last tried
 
 // HOST: a sender's asks, kAsksPerSecond a second with a burst of as many (a wheel's run of length changes is paced
 // by its sender at 100 ms, the casts and hooks by hand). Refusals summed per window.
@@ -377,6 +378,7 @@ void TickOwn(uint64_t now) {
     void* rod = HI::LocalHandActor();
     if (!IsClass(rod, kRod)) rod = nullptr;
     if (rod != g_own.rod) {
+        if (!g_waits.empty()) g_waitsDue = true;
         const bool lineWent = g_own.line != nullptr;
         void* const was = g_own.rod;
         g_own = Own{};
@@ -567,21 +569,23 @@ Done DoAsk(int sender, const N::FishPayload& p) {
 
 void Keep(const N::FishPayload& p, int sender) {
     if (g_waits.size() >= 32) g_waits.erase(g_waits.begin());
-    g_waits.push_back(Wait{p, sender, ::GetTickCount64() + kWaitMs});
+    g_waits.push_back(Wait{p, sender});
 }
 
-void TickWaits(uint64_t now) {
-    for (size_t i = 0; i < g_waits.size();) {
-        const Wait w = g_waits[i];
-        const Done d = w.sender >= 0 ? DoAsk(w.sender, w.p) : ShowState(w.p);
-        if (d == Done::Wait && now < w.until) {
-            ++i;
+// The words kept, tried again in their order once a rod or a catch came; one whose player's hand holds no rod is over.
+void TickWaits() {
+    if (!g_waitsDue) return;
+    g_waitsDue = false;
+    std::vector<Wait> waits;
+    waits.swap(g_waits);
+    for (const Wait& w : waits) {
+        const int slot = w.sender >= 0 ? w.sender : w.p.slot;
+        void* const hand = slot == OwnSlot() ? HI::LocalHandActor() : HI::MirrorActorForSlot(static_cast<uint8_t>(slot));
+        if (hand && !IsClass(hand, kRod)) {
+            if (++g_expired <= 6) UE_LOGI("fishing_sync: slot %d's %s is dropped -- its hand holds no rod now", slot, OpName(w.p.op));
             continue;
         }
-        if (d == Done::Wait && ++g_expired <= 6)
-            UE_LOGW("fishing_sync: slot %d's %s waited %llu ms for its rod or catch here and was dropped",
-                    w.sender >= 0 ? w.sender : w.p.slot, OpName(w.p.op), static_cast<unsigned long long>(kWaitMs));
-        g_waits.erase(g_waits.begin() + static_cast<std::ptrdiff_t>(i));
+        if ((w.sender >= 0 ? DoAsk(w.sender, w.p) : ShowState(w.p)) == Done::Wait) g_waits.push_back(w);
     }
 }
 
@@ -644,7 +648,16 @@ void Tick() {
     TickOwn(now);
     if (IsHost()) TickMirrors();
     else TickHung();
-    TickWaits(now);
+    TickWaits();
+}
+
+void OnHandCopy() {
+    if (!g_waits.empty()) g_waitsDue = true;
+}
+
+void OnPropBound(uint32_t eid) {
+    for (const Wait& w : g_waits)
+        if (w.p.eid == eid) g_waitsDue = true;
 }
 
 bool WellFormed(bool ask, const N::FishPayload& p) {
@@ -682,6 +695,9 @@ void OnAsk(int senderSlot, const N::FishPayload& p) {
     else if (d == Done::Refused) {
         ++g_refused;
         g_refusals.Note(slot, "its hand, its rod's line or bait, or the bait's reach", tnow);
+        // A load or an unload is a press its player waits on; a cast, a reel or a length is not.
+        if (p.op == N::kFishOpLoadAsk || p.op == N::kFishOpUnloadAsk)
+            coop::refusal_line::Tell(*g_session, slot, l10n::T("That can't be done right now."));
     }
     else if (d == Done::Yes && ++g_shown <= 12)
         UE_LOGI("fishing_sync: HOST did slot %d's %s on its rod here", senderSlot, OpName(p.op));
@@ -734,6 +750,7 @@ void OnDisconnect() {
     for (Rod& r : g_rod) r = Rod{};
     g_ownVel = {};
     g_waits.clear();
+    g_waitsDue = false;
     for (N::IntentBucket& b : g_bucket) b.Reset();
     g_refusals.Clear();
     g_told = g_asked = g_shown = g_refused = g_ticksRefused = g_expired = 0;
