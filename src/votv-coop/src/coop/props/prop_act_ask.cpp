@@ -31,6 +31,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,7 @@ using coop::prop_act_lines::ShowNotReady;
 coop::net::Session* g_session = nullptr;
 Pending g_rec;
 uint16_t g_nextId = 0;   // the last request id; 0 is never an id
+std::optional<uint32_t> g_onlyAsk;   // [dev] dev::OnlyAsk: the one element a Pocket or Hold is sent for; unset as shipped
 
 // ---- the watches ----------------------------------------------------------------------------------------------
 
@@ -555,6 +557,8 @@ std::vector<Pending>& Wanted() { return g_wanted; }
 
 bool Ask(const Pending& filled, PropActFamily family) {
     UE_ASSERT_GAME_THREAD("prop_act_request::Ask");
+    if (g_onlyAsk && (family == PropActFamily::Pocket || family == PropActFamily::Hold) && filled.eid != *g_onlyAsk)
+        return false;   // [dev] the vacuum drill's seam (dev::OnlyAsk)
     if (const auto* const fam = coop::prop_act_families::Find(static_cast<uint8_t>(family));
         fam && fam->apply == coop::prop_act_families::Apply::HostRun)
         return fam->wanted ? AskWanted(filled, family) : AskInFlight(filled, family, fam->queueDepth);
@@ -608,6 +612,7 @@ void OnDisconnect() {
 namespace dev {
 
 uint16_t PendingId() { return g_rec.open ? g_rec.id : (g_wanted.empty() ? uint16_t{0} : g_wanted.front().id); }
+void OnlyAsk(std::optional<uint32_t> eid) { g_onlyAsk = eid; }
 bool NotReadyShown() { return coop::prop_act_lines::NotReadyShown(); }
 
 }  // namespace dev

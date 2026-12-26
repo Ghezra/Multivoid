@@ -155,6 +155,7 @@
 #include "coop/dev/prop_act_port_drill.h"   // [dev] the families ported from the prop verb lane onto prop_act
 #include "coop/dev/pd_measure.h"   // [dev] what a hit the host runs on its own prop yields, and what reaches a client
 #include "coop/dev/opening_drill.h"   // [dev] a guest's opening of an order box and a burger is the host's
+#include "coop/dev/vacuum_drill.h"  // [dev] a guest's vacuum takes what it pulls in
 #include "coop/dev/native_spawn_probe.h"  // [dev] every allowlisted creature a Blueprint graph spawns here
 #include "coop/dev/hand_record_drill.h"  // [dev] a held item's record on the other players' mirrors of that hand, judged by the host
 #include "coop/dev/miner_drill.h"  // [dev] the mining rig drill: use, claim, record and join, judged by the host
@@ -232,6 +233,7 @@ void EndSession() {
     coop::dev::join_prop_loss_drill::OnDisconnect();  // [dev] the cans, the pair and the steps belong to one session
     coop::dev::impact_damage_probe::OnDisconnect();  // [dev] the session's call count is said and cleared
     coop::dev::opening_drill::OnDisconnect();  // [dev] the drill's steps start over
+    coop::dev::vacuum_drill::OnDisconnect();  // [dev] back to the first step, its ask seam unset
     coop::dev::build_probe::OnDisconnect();  // [dev] the steps and the peers' marks start over; the world records stay
     coop::dev::build_state_probe::OnDisconnect();  // [dev] the steps and the peers' marks start over
     coop::dev::feedback_probe::OnDisconnect();  // [dev] the window's dropped count is said

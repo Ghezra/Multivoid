@@ -102,8 +102,8 @@ uint32_t UnpacksRolled();                                   // unpacks (an MRE's
 uint32_t ConversionsRun();                                  // conversions of kConverts' classes run for a client
 
 namespace dev {   // called only from src/coop/dev/ (the act drills); compiled always, inert unless called
-// Would the judge accept `family` on `actor`? FamilyFits' path with no tally bumped and no asker, so no client's row counts as
-// driven. `*first` is the term that refuses, Tally::kCount when the act fits. Game thread.
+// Would the judge accept `family` on `actor`? FamilyFits' path with no tally bumped and no asker, so no client's row counts
+// as driven. `*first` is the term that refuses, Tally::kCount when the act fits. Game thread.
 bool CensusFits(void* actor, uint8_t family, Tally* first);
 // Called from OnPeerGone with the leaver's slot and the eid it held, after its reservation is released; null by default. The
 // departure's own event: the session-wide tally the same tick's DisconnectAll clears is not a place to read it from.

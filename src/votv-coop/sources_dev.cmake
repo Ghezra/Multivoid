@@ -458,6 +458,9 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/body_push_drill_client.cpp
     src/coop/dev/body_push_drill_host.cpp
     src/coop/dev/body_push_drill_hits.cpp
+    src/coop/dev/vacuum_drill.cpp
+    src/coop/dev/vacuum_drill_host.cpp
+    src/coop/dev/vacuum_drill_guest.cpp
     src/coop/dev/setdown_drill.cpp
     src/coop/dev/setdown_drill_client.cpp
     src/coop/dev/setdown_drill_held.cpp

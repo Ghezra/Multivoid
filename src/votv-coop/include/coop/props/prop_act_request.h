@@ -22,6 +22,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace coop::net { class Session; }
 
@@ -106,6 +107,9 @@ struct LastReply { uint16_t id = 0; uint8_t granted = 0, reason = 0; uint32_t co
 LastReply LastStaleReply();          // the last reply that matched no record (a forged request's answer), and how many
 void DestroyInsideNextReplay(void* actor);   // held as a CachedObjRef; destroyed after the verb, inside the latch
 uint16_t PendingId();                // the open record's id, 0 when none (ids skip 0)
+// While set, a Pocket or Hold is sent for `eid` alone: Ask returns false for any other with nothing sent (the verb stays
+// cancelled), and 0, which names no element, sends none. std::nullopt is as shipped.
+void OnlyAsk(std::optional<uint32_t> eid);
 void HoldCommits(bool on);           // while on, a commit is queued in send order instead of sent; ReleaseHeldCommits
                                      // sends the queue and the hold stays on until HoldCommits(false)
 void ReleaseHeldCommits();
