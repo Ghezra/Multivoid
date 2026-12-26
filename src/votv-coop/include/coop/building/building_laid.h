@@ -44,4 +44,10 @@ bool Silenced(const std::wstring& cls);
 // HOST: whether a born piece is not ready to be told: a string of lights still being laid is its layer's until its finish.
 bool Unfinished(void* actor);
 
+// Whether `actor` is a laid candle with a building row: the host's piece, or a client's copy of it.
+bool IsCandlePiece(void* actor);
+
+// A laid candle's burn time left, in seconds; 0 when it is out or does not read.
+float CandleTime(void* actor);
+
 }  // namespace coop::building_laid

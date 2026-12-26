@@ -52,6 +52,7 @@ UE_FACT_FN(kRowPosterAction, "building_birth", L"poster_C", L"actionOptionIndex"
 // The laid pieces' own changes: a string of lights' finish (its last point laid, `fin` set) and a candle lit.
 UE_FACT_FN(kRowLightsFinish, "building_birth", L"xmaslight_C", L"Finish", Declared);
 UE_FACT_FN(kRowCandleIgnite, "building_birth", L"candle_C", L"ignite", Declared);
+UE_FACT_FN(kRowCandleAttempt, "building_birth", L"candle_C", L"attemptIgnite", Declared);
 UE_FACT_FN(kRowRugPicker, "building_birth", L"rug_C", L"intComs_texturePickerApply", Declared);
 
 constexpr int kTagDamage = 0x42424430;  // 'BBD0'
@@ -62,6 +63,7 @@ constexpr int kTagAction = 0x42424434;
 constexpr int kTagRugPicker = 0x42424435;
 constexpr int kTagLightsFinish = 0x42424436;
 constexpr int kTagCandleIgnite = 0x42424437;
+constexpr int kTagCandleAttempt = 0x42424438;
 constexpr uint8_t kActionPicker = 4;  // the poster's change action: it opens the picker
 
 constexpr size_t kPerTick = 8;        // births, and states, sent in one tick
@@ -125,7 +127,22 @@ void OnLightsFinishPost(const SG::Call& c) {
     if (coop::element::Registry::Get().EidForActor(c.object) != coop::element::kInvalidId) MarkChanged(c.object, false);
     else Enqueue(g_births, c.object, false);
 }
-void OnLaidChangePost(const SG::Call& c) { MarkChanged(c.object, false); }
+
+// A candle lit, or its burn time put up: `attemptIgnite` sets it to 1800 s and `ignite` raises it to the flame's fuel. A flame
+// that stands beside a candle calls the first every tick, which only holds the time where it is: that is no change, and a
+// client's copy holds its own the same way (coop/props/prop_act_fire_ask).
+constexpr float kCandleGrewS = 1.f;
+void* g_candle = nullptr;  // the candle whose body is about to run, by address alone, and its time then
+float g_candleTime = 0.f;
+SG::Verdict OnCandleLightPre(const SG::Call& c) {
+    g_candle = c.object;
+    g_candleTime = coop::building_laid::CandleTime(c.object);
+    return SG::Verdict::Run;
+}
+void OnCandleLightPost(const SG::Call& c) {
+    if (c.object && c.object == g_candle && coop::building_laid::CandleTime(c.object) > g_candleTime + kCandleGrewS)
+        MarkChanged(c.object, false);
+}
 
 BW::Row g_rows[] = {
     {&kRowDamage, kTagDamage, nullptr, &OnDamagePost},
@@ -135,7 +152,8 @@ BW::Row g_rows[] = {
     {&kRowPosterAction, kTagAction, nullptr, &OnPosterActionPost},
     {&kRowRugPicker, kTagRugPicker, nullptr, &OnPickerPost},
     {&kRowLightsFinish, kTagLightsFinish, nullptr, &OnLightsFinishPost},
-    {&kRowCandleIgnite, kTagCandleIgnite, nullptr, &OnLaidChangePost},
+    {&kRowCandleIgnite, kTagCandleIgnite, &OnCandleLightPre, &OnCandleLightPost},
+    {&kRowCandleAttempt, kTagCandleAttempt, &OnCandleLightPre, &OnCandleLightPost},
 };
 BW::Set g_set{g_rows, sizeof(g_rows) / sizeof(g_rows[0]), "building_birth"};
 

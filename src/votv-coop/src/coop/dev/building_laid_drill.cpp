@@ -62,6 +62,7 @@ const wchar_t* ClassOf(Arm arm) {
     case Arm::Lights:
     case Arm::PutLights: return L"xmaslight_C";
     case Arm::TakeCandle:
+    case Arm::LightCandle:
     case Arm::Refused:
     case Arm::Forged:
     case Arm::PutCandle: return L"candle_C";
@@ -84,6 +85,7 @@ Arm CurrentArm() {
                : v == "refused" ? Arm::Refused
                : v == "forged"  ? Arm::Forged
                : v == "put_lights" ? Arm::PutLights
+               : v == "light_candle" ? Arm::LightCandle
                                 : Arm::Off;
     }();
     return arm;

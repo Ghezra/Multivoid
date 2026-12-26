@@ -144,6 +144,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_watoy_c", L"activate", L"prop_watoy_c.activate", 0x6a2d5d90ab51fa2dull, 0xa692190a37746d91ull},
     {L"prop_watoy_c", L"receivetick", L"prop_watoy_c.receivetick", 0x6082ffdfa2cda429ull, 0x2aa2e792a8adc733ull},
     {L"candle_c", L"actionoptionindex", L"candle_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0xf2f9910f2c11af36ull},
+    {L"candle_c", L"attemptignite", L"candle_c.attemptignite", 0x6a2d5d90ab51fa2dull, 0x29455b8a38c3ddfdull},
     {L"candle_c", L"ignite", L"candle_c.ignite", 0xa671fd39056d64f6ull, 0x6aaf0d0e4d0b4f26ull},
     {L"deersk_skeleton_animblueprint_c", L"blueprintupdateanimation", L"deersk_skeleton_animblueprint_c.blueprintupdateanimation", 0x86ca63c8a831a98full, 0xace20bbd0bb7f351ull},
     {L"deerzombsk_skeleton_animblueprint_c", L"blueprintupdateanimation", L"deerzombsk_skeleton_animblueprint_c.blueprintupdateanimation", 0x86ca63c8a831a98full, 0xa79fd56b6089193dull},

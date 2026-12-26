@@ -6,6 +6,7 @@
 #include "building_laid_drill_detail.h"
 
 #include "coop/building/building_birth.h"
+#include "coop/building/building_laid.h"
 #include "coop/building/building_laid_ask.h"
 #include "coop/dev/drill_marker.h"
 #include "coop/element/element.h"
@@ -24,12 +25,12 @@ namespace E  = ue_wrap::engine;
 
 namespace {
 
-enum class HSt { WaitReady, Named, WaitActed, Judge, WaitEnrol, WaitDestroyOp, Finished };
+enum class HSt { WaitReady, Named, WaitActed, WaitLit, Judge, WaitEnrol, WaitDestroyOp, Finished };
 HSt g_h = HSt::WaitReady;
 uint64_t g_stepAt = 0;
 BA::Counts g_base;
 ue_wrap::CachedObjRef g_piece;
-uint32_t g_eid = 0, g_destroyedEid = 0;
+uint32_t g_eid = 0, g_destroyedEid = 0, g_stateEid = 0;
 int g_judgeTicks = 0;
 
 void Go(HSt s) {
@@ -44,10 +45,12 @@ bool Late(const char* why) {
 }
 
 bool IsTake() { return CurrentArm() == Arm::TakeCandle; }
+bool IsLight() { return CurrentArm() == Arm::LightCandle; }
 bool IsPut() { return CurrentArm() == Arm::PutCandle || CurrentArm() == Arm::PutLights; }
 
 void OnSent(uint8_t op, uint32_t eid, coop::building_birth::dev::SendOutcome outcome) {
     if (op == coop::net::kBuildingStateDestroy && outcome == coop::building_birth::dev::SendOutcome::Sent) g_destroyedEid = eid;
+    if (op == coop::net::kBuildingStateState && outcome == coop::building_birth::dev::SendOutcome::Sent) g_stateEid = eid;
 }
 
 uint32_t EidOf(void* actor) {
@@ -97,13 +100,13 @@ void ActsHostTick(coop::net::Session& s) {
     switch (g_h) {
     case HSt::WaitReady:
         if (!PeerSaid(kReady)) return;
-        if (IsTake() && !MakeTaken()) return Invalid("the piece to take was not made");
+        if ((IsTake() || IsLight()) && !MakeTaken()) return Invalid("the piece to take or light was not made");
         return Go(HSt::Named);
     case HSt::Named:
-        if (IsTake()) {
+        if (IsTake() || IsLight()) {
             g_eid = EidOf(g_piece.Get());
             if (!g_eid) {
-                Late("the piece to take took no building row");
+                Late("the piece took no building row");
                 return;
             }
             DM::Send(s, DM::Tag::kLaid, PieceWord(g_eid, CurrentArm(), 0));
@@ -119,7 +122,16 @@ void ActsHostTick(coop::net::Session& s) {
             Late("the client never acted");
             return;
         }
-        return Go(HSt::Judge);
+        return Go(IsLight() ? HSt::WaitLit : HSt::Judge);
+    case HSt::WaitLit:
+        if (coop::building_laid::CandleTime(g_piece.Get()) <= 0.f || g_stateEid != g_eid) {
+            Late("the client's light never lit the host's candle, or the lane never told it");
+            return;
+        }
+        DM::Send(s, DM::Tag::kLaid, kLit);
+        Fact("the candle eid %u burns here (%.0f s left) and its state went -- told the client", g_eid,
+             coop::building_laid::CandleTime(g_piece.Get()));
+        return Go(HSt::Finished);
     case HSt::Judge:
         if (++g_judgeTicks < 2) return;  // a tick after the word: the chunks before it have been taken
         return Judge(s);

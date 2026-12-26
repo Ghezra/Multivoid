@@ -1,7 +1,7 @@
 // coop/props/prop_act_fire_ask.h -- a client's light on a prop is the host's to perform. A prop's fire runs on the host's copy
 // alone (coop/props/prop_act_fire), so a client whose player lights a prop with a tool must not light its own copy.
-//   - CLIENT (prop_act_fire_ask.cpp): on an active client session the owner's own light verb (`ignite` on a prop element, and
-//     the salt rocket's `attemptIgnite`) is refused, whatever called it. A refusal is the player's when the local player's own
+//   - CLIENT (prop_act_fire_ask.cpp): on an active client session the owner's own light verb (`ignite` on a prop element, the
+//     salt rocket's `attemptIgnite`, and both on a laid candle that is out, a building piece) is refused, whatever called it. A refusal is the player's when the local player's own
 //     igniting tool is running in the engine's hand (the lighter, the torch, the flamethrower, the toolgun's ignite tool, a lit
 //     flare, the sauce); it is queued, in click order, and sent as PropIgniteIntent once this client's own hand announce of the
 //     tool is out and the target's host eid is known. Any other refusal (a world fire) is counted and dropped: the host's own
@@ -47,7 +47,7 @@ const char* RefusalName(Refusal r);
 // every frame: one goes each refill of the host's budget); sent, messages sent.
 // The host: waited, ticks a head waited for a hand state still owed; performed, lights run on the host's copy by verb
 // (0 attemptIgnite, 1 ignite, 2 a prop's own hit); refused, by reason. NotRocket is a verb 0 on a prop that is no salt
-// rocket, NotHitLit a verb 2 on a prop whose own hit does not light it.
+// rocket or laid candle, NotHitLit a verb 2 on a prop whose own hit does not light it.
 struct Counters {
     uint32_t playerRefused, hitAsked, worldRefused, pendingFull, pendingDead, notAnnounced, unspawned, askOff, repeated, sent, waited;
     uint32_t performed[3];
@@ -74,7 +74,7 @@ void OnDisconnect();
 void OnIntentReceived(int senderSlot, const uint8_t* bytes, uint16_t len);
 
 // CLIENT, for the owner's light verbs: whether this call must be cancelled, and queued for the host when the local player's own
-// tool made it. `verb` is 0 for the salt rocket's `attemptIgnite` (`always` skips the element test: a rocket is the host's whatever
+// tool made it. `verb` is 0 for a laid candle's or the salt rocket's `attemptIgnite` (`always` skips the element test: a rocket is the host's whatever
 // its row) and 1 for `ignite`; an `ignite` inside a prop's own hit is queued as verb 2. False for a call that is the game's own to run: no active client session, the fire aspect's own
 // write, or an owner that is no element (a held tool, the player: its fire is its own).
 bool AskLight(const ue_wrap::script_gate::Call& c, uint8_t verb, bool always);

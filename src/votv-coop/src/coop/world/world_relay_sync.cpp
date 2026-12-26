@@ -253,7 +253,11 @@ void OnExtraPost(const sg::Call& c) {
             break;
         }
         case kXError: Send(*s, kCueError, at, "the major error"); break;
-        case kXFigure: Send(*s, kCueFigure, at, "the flickering figure"); break;
+        case kXFigure:
+            // The game has a second class of this name, which has no `newvar_6` and flickers nothing; the watch matches both.
+            if (R::FindPropertyOffset(R::ClassOf(c.object), L"newvar_6") < 0) return;
+            Send(*s, kCueFigure, at, "the flickering figure");
+            break;
         case kXPuddle:
             // Shared: the host's puddle is every peer's (the NPC lane), chasing the player nearest its birth.
             if (coop::shared_scare_sync::Active()) coop::shared_scare_sync::OnHostPuddle(c.object, at.X, at.Y, at.Z);

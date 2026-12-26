@@ -3,6 +3,7 @@
 #include "coop/building/building_laid.h"
 
 #include "coop/dev/building_laid_drill.h"
+#include "coop/element/registry.h"
 #include "coop/props/prop_key_index.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -112,6 +113,21 @@ bool Silenced(const std::wstring& cls) {
 bool Unfinished(void* actor) {
     bool fin = true;
     return KindOfName(R::ToString(R::NameOf(R::ClassOf(actor)))) == Kind::Lights && ReadFlag(actor, L"fin", fin) && !fin;
+}
+
+bool IsCandlePiece(void* actor) {
+    if (!actor || !R::NameEquals(R::NameOf(R::ClassOf(actor)), L"candle_C")) return false;
+    namespace EL = coop::element;
+    const EL::ElementId eid = EL::Registry::Get().EidForActor(actor);
+    return eid != EL::kInvalidId && EL::LiveActorOfType(eid, EL::ElementType::Building) == actor;
+}
+
+float CandleTime(void* actor) {
+    static R::InstanceOffset sTime{L"time"};
+    const int32_t off = actor ? sTime.Of(actor) : -1;
+    float t = 0.f;
+    if (off >= 0) std::memcpy(&t, static_cast<const uint8_t*>(actor) + off, sizeof(t));
+    return t;
 }
 
 }  // namespace coop::building_laid

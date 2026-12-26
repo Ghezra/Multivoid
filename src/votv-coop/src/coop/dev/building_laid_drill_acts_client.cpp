@@ -4,6 +4,7 @@
 
 #include "building_laid_drill_detail.h"
 
+#include "coop/building/building_laid.h"
 #include "coop/building/building_laid_ask.h"
 #include "coop/dev/drill_marker.h"
 #include "coop/element/building.h"
@@ -23,6 +24,7 @@
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/hit_result.h"
+#include "ue_wrap/actors/prop_fire.h"
 
 #include <cstring>
 
@@ -35,7 +37,7 @@ namespace R  = ue_wrap::reflection;
 
 namespace {
 
-enum class CSt { WaitStart, WaitGo, Act, WaitHeld, WaitRun, WaitPiece, WaitGone, Finished };
+enum class CSt { WaitStart, WaitGo, Act, WaitHeld, WaitRun, WaitPiece, WaitGone, WaitLit, Finished };
 CSt g_c = CSt::WaitStart;
 uint64_t g_stepAt = 0;
 BA::Counts g_base;
@@ -114,17 +116,58 @@ void Take() {
 }
 
 bool IsLights() { return CurrentArm() == Arm::PutLights; }
+bool IsLight() { return CurrentArm() == Arm::LightCandle; }
+const wchar_t* HandClass() { return IsLight() ? L"prop_lighter_C" : L"prop_xmaslights_C"; }
 
-// The lights arm: a spool made here and taken into the hand slot by the player's own pickup (Hold Object), whose hand item
+void* CandleCopy() {
+    const coop::element::Building* const row = coop::element::BuildingMirrors().Get(EidOfWord(DataWordAt(0)));
+    return row ? row->LiveActor() : nullptr;
+}
+
+// The held lighter, open, clicked on the copy of the host's candle. A flame of this machine is tried on the copy first: the
+// host's candle is out, so the copy must stay out.
+void LightClick(coop::net::Session& s) {
+    void* const lighter = g_item.Get();
+    void* const me = Me();
+    void* const copy = CandleCopy();
+    if (!lighter || !me) return Invalid("the lighter left this client's hand");
+    if (!copy) {
+        Late("the host's candle was never bound here");
+        return;
+    }
+    if (coop::building_laid::CandleTime(copy) > 0.f) return Invalid("the host's candle burns before the light");
+    if (!ue_wrap::prop::CallAttemptIgnite(copy)) return Invalid("the candle's attemptIgnite does not run");
+    if (coop::building_laid::CandleTime(copy) > 0.f) return Fail("a flame of this machine lit the copy of the host's candle");
+    ue_wrap::FVector at{};
+    int32_t open = -1;
+    uint8_t mask = 0;
+    const int32_t uses = R::FindPropertyOffset(R::ClassOf(lighter), L"uses");
+    if (!R::FindBoolProperty(R::ClassOf(lighter), L"opened", open, mask) || open < 0 || uses < 0 || !E::TryGetActorLocation(copy, at) ||
+        !ue_wrap::hit_result::WriteField(me, L"hitResult", copy, E::RootComponentOf(copy), at))
+        return Invalid("the lighter or the player's hit does not write");
+    static_cast<uint8_t*>(lighter)[open] |= mask;
+    const int32_t kUses = 10;
+    std::memcpy(static_cast<uint8_t*>(lighter) + uses, &kUses, sizeof(kUses));
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(lighter), L"playerHandUse_LMB"));
+    if (!f.valid()) return Invalid("the lighter's entry does not resolve");
+    f.Set<void*>(L"player", me);
+    ue_wrap::Call(lighter, f);
+    if (coop::building_laid::CandleTime(copy) > 0.f) return Fail("the lighter's click lit this client's copy alone");
+    DM::Send(s, DM::Tag::kLaid, kActed);
+    Fact("clicked the lighter on the candle: nothing burned here, the host was asked");
+    Go(CSt::WaitLit);
+}
+
+// The lights and the light arm: a spool or a lighter made here and taken into the hand slot by the player's own pickup (Hold Object), whose hand item
 // the hand lane announces to the host.
 void LightsStart() {
     ue_wrap::FVector at{};
     void* const me = Me();
-    void* const spool = Ahead(kAheadCm, at) ? MakeActor(L"prop_xmaslights_C", ue_wrap::FVector{at.X, at.Y, at.Z + 40.f}) : nullptr;
-    if (!spool || !me) return Invalid("the spool was not made here");
+    void* const spool = Ahead(kAheadCm, at) ? MakeActor(HandClass(), ue_wrap::FVector{at.X, at.Y, at.Z + 40.f}) : nullptr;
+    if (!spool || !me) return Invalid("the hand's item was not made here");
     bool collected = false;
-    if (!E::CallMainPlayerHoldObject(me, spool, collected) || !collected) return Invalid("the player's pickup did not take the spool");
-    Fact("took a spool of lights into the hand");
+    if (!E::CallMainPlayerHoldObject(me, spool, collected) || !collected) return Invalid("the player's pickup did not take the item");
+    Fact("took a %ls into the hand", HandClass());
     Go(CSt::WaitHeld);
 }
 
@@ -180,11 +223,11 @@ void ActsClientTick(coop::net::Session& s) {
     case CSt::Act:
         if (CurrentArm() == Arm::Forged) return Forge(s);
         if (IsTake()) return Take();
-        if (IsLights()) return LightsStart();
+        if (IsLights() || IsLight()) return LightsStart();
         return Put();
     case CSt::WaitHeld:
-        if (!coop::hand_item::OwnAnnouncedA(L"prop_xmaslights_C")) {
-            Late("the spool in the hand was never announced");
+        if (!coop::hand_item::OwnAnnouncedA(HandClass())) {
+            Late("the item in the hand was never announced");
             return;
         }
         {
@@ -192,7 +235,7 @@ void ActsClientTick(coop::net::Session& s) {
             if (!E::ReadMainPlayerGrabState(Me(), gs) || !gs.holdingActor) return Invalid("the hand item does not read");
             g_item.Set(gs.holdingActor);  // the hand's spool, the item the game spawned for the slot
         }
-        return LightsClick();
+        return IsLight() ? LightClick(s) : LightsClick();
     case CSt::WaitRun: {
         const BA::Counts c = BA::Read();
         const bool asked = c.asked > g_base.asked;
@@ -239,6 +282,14 @@ void ActsClientTick(coop::net::Session& s) {
             return;
         }
         return Pass("the client's take was asked, granted, run here and the host ended its piece");
+    case CSt::WaitLit:
+        if (!PeerSaid(kLit)) {
+            Late("the host never said its candle burns");
+            return;
+        }
+        // The word follows the state op on the one ordered stream.
+        if (coop::building_laid::CandleTime(CandleCopy()) <= 0.f) return Fail("the host's candle burns and this copy is out");
+        return Pass("the client's lighter was asked, the host's candle burns and so does this copy");
     case CSt::Finished:
         return;
     }

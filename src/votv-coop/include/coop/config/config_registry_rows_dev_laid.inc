@@ -2,7 +2,7 @@
 // and its red. Included by config_registry_rows_dev_siblings.inc after the switch rows, so each row keeps its place in every
 // expansion of the list. The entry forms are config_registry_rows.inc's.
 
-CFG_ENUM(building_laid_drill, "building_laid_drill", "dev", "off", "off|rug|sticker|candle|faucet|lights|gone|join|put_candle|take_candle|refused|forged|put_lights",
+CFG_ENUM(building_laid_drill, "building_laid_drill", "dev", "off", "off|rug|sticker|candle|faucet|lights|gone|join|put_candle|take_candle|refused|forged|put_lights|light_candle",
     "VOTVCOOP_BUILDING_LAID_DRILL",
     "Drill (BOTH peers, the same value; one client): a rug, sticker, candle, faucet or string of lights is the host's building "
     "piece on every peer. rug, sticker, candle, faucet, lights: once the client's join is over, the host makes the piece in "
@@ -20,6 +20,8 @@ CFG_ENUM(building_laid_drill, "building_laid_drill", "dev", "off", "off|rug|stic
     "it was spent. put_lights: the client takes a spool into its hand by the game's pickup, clicks two lights and finishes the string; "
     "each click and the finish are asked, granted and run, and the host lays and finishes its own string; the host says FAIL when "
     "it laid no string, the client PASS when the host's string is bound here with the host's point count. forged: the client sends a done no grant names; the host says PASS when it was refused and nothing was laid. "
+    "light_candle: the client clicks its lighter on the host's candle; FAIL when the click or its own flame lit its copy alone, or "
+    "the copy is out at the host's word that its candle burns, PASS when both burn (red candle_ask_off on the client). "
     "'rig: VERDICT building-laid PASS|FAIL|INVALID'; a bound passing says INVALID. Reds: building_laid_family_off (rug..join), "
     "building_laid_commit_off (put_candle, take_candle, put_lights), building_laid_reach_off (refused), building_laid_grant_off (forged) on the host, "
     "building_laid_ask_off (put_candle) on the client.")
@@ -29,6 +31,9 @@ CFG_FLAG(building_laid_family_off, "building_laid_family_off", "dev", false, "VO
 CFG_FLAG(building_laid_ask_off, "building_laid_ask_off", "dev", false, "VOTVCOOP_BUILDING_LAID_ASK_OFF",
     "Developer red arm of the laid pieces drill's put arm (the CLIENT): never set. A client's put or take runs on its own copy "
     "and asks nothing of the host, so the host lays nothing and the drill must say FAIL.")
+CFG_FLAG(candle_ask_off, "candle_ask_off", "dev", false, "VOTVCOOP_CANDLE_ASK_OFF",
+    "Developer red arm of the laid pieces drill's light_candle arm (the CLIENT): never set. A laid candle is not taken as the "
+    "host's, so a client's flame lights its own copy alone and the drill must say FAIL.")
 CFG_FLAG(building_laid_commit_off, "building_laid_commit_off", "dev", false, "VOTVCOOP_BUILDING_LAID_COMMIT_OFF",
     "Developer red arm of the laid pieces drill's put and take arms (the HOST): never set. A granted done lays or ends nothing "
     "on the host, so the drill must say FAIL.")

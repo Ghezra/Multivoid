@@ -89,6 +89,10 @@ const wchar_t* FamilyName(size_t index);  // the names above, in order; null pas
 inline constexpr const wchar_t* kRugClasses[2] = {L"rug_C", L"rug_c_C"};
 bool IsRugName(const std::wstring& name);
 
+// The receive judge of a piece's record, for a record a client sends (coop/building/building_laid_ask): of class `cls` (any of the
+// family when empty), its transform in the world, its groups what the class's getData writes. False says why.
+bool RecordInBounds(const ue_wrap::save_record::SaveRecord& rec, const std::wstring& cls, const char*& why);
+
 // Whether `name` is one of the seven nail classes (kNailClasses, the family's last seven names): a record of one carries the
 // nail's suffix.
 bool IsNailName(const std::wstring& name);

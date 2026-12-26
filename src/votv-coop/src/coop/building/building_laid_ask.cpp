@@ -149,14 +149,7 @@ bool Decode(const std::vector<uint8_t>& b, Message& m, const char*& why) {
         if (m.laid) {
             if (!W::DeSave(b, o, m.rec)) return why = "a record that does not read", false;
             if (!ClassOfKind(m.rec.className, m.kind)) return why = "a record of another class than the kind's", false;
-            for (float f : m.rec.xform)
-                if (!Finite(f)) return why = "a record transform that is not finite", false;
-            for (int i = 4; i < 7; ++i)
-                if (std::fabs(m.rec.xform[static_cast<size_t>(i)]) > N::kMaxCoord) return why = "a record outside the world", false;
-            for (int i = 7; i < 10; ++i)
-                if (!(m.rec.xform[static_cast<size_t>(i)] > 0.f) || m.rec.xform[static_cast<size_t>(i)] > 100.f)
-                    return why = "a record scale outside (0, 100]", false;
-            if (!m.rec.signals.empty()) return why = "a record with signal rows", false;
+            if (!coop::building_state::RecordInBounds(m.rec, std::wstring(), why)) return false;
         }
     }
     if (o != b.size()) return why = "bytes left over", false;

@@ -118,24 +118,52 @@ bool NailRecordInBounds(const SR::SaveRecord& r, const char*& why) {
     return true;
 }
 
-// A laid piece's own groups: a string of lights' points are in the world and at most kMaxLightPoints, a sticker's surface key
-// is one a piece can carry (or none), as a nail's end is.
+// A laid piece's record is exactly what its getData writes, one group of a kind at most: a sticker's surface key and its name, a
+// candle's burn time, type and surface key, a faucet's tap and hose key, a string of lights' points (at most kMaxLightPoints, in
+// the world). A surface key is one a piece can carry, or none, as a nail's end is.
 constexpr size_t kMaxLightPoints = 512;
+struct LaidShape {
+    const wchar_t* cls;
+    size_t floats, ints, bools, names, strings;  // the length of the group, 0 for none
+    bool points;
+};
+constexpr LaidShape kLaidShapes[] = {
+    {L"sticker_C", 0, 0, 0, 1, 1, false},
+    {L"candle_C", 1, 1, 0, 1, 0, false},
+    {L"faucet_C", 0, 0, 1, 1, 0, false},
+    {L"xmaslight_C", 0, 0, 0, 0, 0, true},
+};
+template <class Groups>
+bool OneGroupOf(const Groups& g, size_t n) {
+    return n == 0 ? g.empty() : g.size() == 1 && g[0].size() == n;
+}
 bool LaidRecordInBounds(const SR::SaveRecord& r, const char*& why) {
-    if (_wcsicmp(r.className.c_str(), L"xmaslight_C") == 0) {
-        size_t n = 0;
-        for (const auto& g : r.vectors) {
-            n += g.size();
-            for (const auto& v : g)
-                for (float f : v)
-                    if (!Finite(f) || std::fabs(f) > N::kMaxCoord) return Bad(why, "a light point outside the world");
-        }
-        if (n > kMaxLightPoints) return Bad(why, "a string of lights past its point bound");
+    const LaidShape* shape = nullptr;
+    for (const LaidShape& k : kLaidShapes)
+        if (_wcsicmp(r.className.c_str(), k.cls) == 0) shape = &k;
+    if (!shape) return true;
+    if (!OneGroupOf(r.floats, shape->floats) || !OneGroupOf(r.ints, shape->ints) || !OneGroupOf(r.bools, shape->bools) ||
+        !OneGroupOf(r.names, shape->names) || !OneGroupOf(r.strings, shape->strings) || !r.rotators.empty() || !r.classes.empty() ||
+        !r.transforms.empty() || !r.bytes.empty() || !r.nested.empty() || r.nestedCarried || r.vectors.size() != (shape->points ? 1u : 0u))
+        return Bad(why, "a laid piece's record with groups its getData never writes");
+    if (shape->points) {
+        if (r.vectors[0].size() > kMaxLightPoints) return Bad(why, "a string of lights past its point bound");
+        for (const auto& v : r.vectors[0])
+            for (float f : v)
+                if (!Finite(f) || std::fabs(f) > N::kMaxCoord) return Bad(why, "a light point outside the world");
     }
-    if (_wcsicmp(r.className.c_str(), L"sticker_C") == 0)
-        for (const auto& g : r.names)
-            for (const std::wstring& k : g)
-                if (!NailEndKeyCarriable(k)) return Bad(why, "a sticker surface key that names nothing");
+    for (const auto& g : r.names)
+        for (const std::wstring& k : g)
+            if (!NailEndKeyCarriable(k)) return Bad(why, "a laid piece's key that names nothing");
+    for (const auto& g : r.bools)
+        for (uint8_t b : g)
+            if (b > 1) return Bad(why, "a laid piece's flag that is not 0 or 1");
+    for (const auto& g : r.strings)
+        for (const std::wstring& t : g) {
+            if (t.size() > kRugTextMax) return Bad(why, "a sticker name longer than a file name");
+            for (wchar_t c : t)
+                if (c < 0x20) return Bad(why, "a sticker name with a control character");
+        }
     return true;
 }
 
@@ -247,6 +275,8 @@ bool IsFamilyName(const std::wstring& name) {
 }
 
 const wchar_t* FamilyName(size_t index) { return index < kFamilyCount ? kFamily[index] : nullptr; }
+
+bool RecordInBounds(const SR::SaveRecord& rec, const std::wstring& cls, const char*& why) { return InBounds(rec, cls, why); }
 
 bool IsRugName(const std::wstring& name) {
     for (const wchar_t* cls : kRugClasses)

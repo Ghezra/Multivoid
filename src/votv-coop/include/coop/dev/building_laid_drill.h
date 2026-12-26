@@ -9,6 +9,8 @@
 //   put_candle, take_candle, refused, forged, put_lights -- a client's own act, asked of the host
 //              (building_laid_ask); reds building_laid_ask_off, building_laid_commit_off, building_laid_reach_off and
 //              building_laid_grant_off.
+//   light_candle -- the client's flame leaves its copy of the host's candle out, its lighter's click is asked, and the host's
+//              candle and the copy burn; red candle_ask_off on the client.
 // Red: building_laid_family_off on the host (a laid piece's birth and join op are not sent): no copy, FAIL. A bound only
 // says INVALID.
 

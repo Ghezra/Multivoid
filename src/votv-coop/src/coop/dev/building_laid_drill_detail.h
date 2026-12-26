@@ -14,7 +14,7 @@ namespace coop::dev::building_laid_drill::detail {
 
 inline constexpr const char* kTag = "building-laid";
 
-enum class Arm : uint8_t { Off, Rug, Sticker, Candle, Faucet, Lights, Gone, Join, PutCandle, TakeCandle, Refused, Forged, PutLights };
+enum class Arm : uint8_t { Off, Rug, Sticker, Candle, Faucet, Lights, Gone, Join, PutCandle, TakeCandle, Refused, Forged, PutLights, LightCandle };
 // The arms of a client's own act (building_laid_ask), driven by building_laid_drill_acts_*.cpp.
 inline bool IsActArm(Arm a) { return a >= Arm::PutCandle; }
 
@@ -27,6 +27,7 @@ inline constexpr uint32_t kAllSent = 4;  // host to client: every piece of the a
 inline constexpr uint32_t kGone = 5;     // host to client: the gone arm's piece is destroyed
 inline constexpr uint32_t kGo = 6;       // host to client: the act arms' counts are based, act now
 inline constexpr uint32_t kActed = 7;    // client to host: its act is done (asked, answered, run) or forged
+inline constexpr uint32_t kLit = 8;      // host to client: the lit candle burns on the host and its state went
 inline constexpr uint32_t kData = 0x80000000u;
 
 inline constexpr float kAheadCm = 250.f;

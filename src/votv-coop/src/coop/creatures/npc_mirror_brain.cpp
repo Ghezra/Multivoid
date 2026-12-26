@@ -17,7 +17,9 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/obj_keyed_cache.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/engine/engine.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <cstddef>
@@ -400,10 +402,24 @@ void PrepareBirth(void* actor) {
     CheckWatchesLive(cls);
 }
 
+namespace {
+// A class that gives its creature a life in seconds would end a copy by the copy's own clock: a joiner's copy, or one whose
+// host has put its own clock off. The host sends the end, so the clock is taken off every copy.
+void DropOwnClock(void* actor) {
+    static R::InstanceOffset sLife{L"InitialLifeSpan"};
+    const int32_t off = sLife.Of(actor);
+    float life = 0.f;
+    if (off >= 0) std::memcpy(&life, static_cast<const uint8_t*>(actor) + off, sizeof(life));
+    if (life > 0.f && ue_wrap::engine::SetActorLifeSpan(actor, 0.f))
+        UE_LOGI("npc_mirror_brain: %ls copy's own %.0f s of life taken off", R::ClassNameOf(actor).c_str(), life);
+}
+}  // namespace
+
 void SetUpPresentation(void* actor, Origin origin) {
     UE_ASSERT_GAME_THREAD("npc_mirror_brain::SetUpPresentation");
     if (!actor || !R::IsLive(actor) || !IsMarkedMirror(actor)) return;
     const Family* const family = ParkedFamilyOf(R::ClassOf(actor));
+    DropOwnClock(actor);
     const char* presentation = "none";
     if (family && HasPresentation(*family)) {
         const bool all = Present(*family, actor, origin == Origin::Adopted);
