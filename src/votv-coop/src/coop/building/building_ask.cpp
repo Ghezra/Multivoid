@@ -32,12 +32,11 @@
 #include "coop/props/prop_element_tracker.h"
 #include "coop/props/remote_prop.h"           // DrivingSlotOf: a client's hold drives it
 
-#include "coop/requester_feedback/requester_feedback.h"
+#include "coop/requester_feedback/refusal_line.h"
 #include "coop/text/utf8_codec.h"
 #include "l10n/l10n.h"
 
 #include "ue_wrap/actors/nail.h"
-#include "ue_wrap/world/votv_lib.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/component_calls.h"
@@ -309,29 +308,9 @@ bool HoldsNailTool(uint8_t slot) {
     return false;
 }
 
-// The asker is told in the game's own hint and deny sound, as prop_act_lines tells a refused act: the line is said on its
-// screen by the scope of its slot. One line each kTellEveryMs for a slot, so a nailgun held down is not a wall of hints.
-constexpr uint64_t kTellEveryMs = 5000;
-uint64_t g_toldAt[N::kMaxPeers] = {};
-void Tell(uint8_t slot, const char* line) {
-    namespace RF = coop::requester_feedback;
-    const uint64_t now = N::NowMs();
-    if (!line || (g_toldAt[slot] && now - g_toldAt[slot] < kTellEveryMs)) return;
-    if (RF::Refused() || !RF::Ready() || !g_session->IsSlotWorldReady(slot)) return;
-    void* const local = Me();
-    std::wstring text;
-    if (!local || !coop::text::FromUtf8Strict(line, std::strlen(line), &text)) return;
-    g_toldAt[slot] = now;
-    {
-        RF::Scope feedback(slot, 0);
-        if (RF::CurrentSlot() == slot) ue_wrap::votv_lib::AddHint(text, 0, local);
-    }
-    RF::Deny(*g_session, slot);
-}
-
 // `line` is what the asker reads, null for a refusal the game itself makes in silence or no honest player meets.
 N::Served Refuse(uint8_t slot, const char* why, const char* line = nullptr) {
-    Tell(slot, line);
+    coop::refusal_line::Tell(*g_session, slot, line);
     ++g_refused;
     g_refusals.Note(slot, why, N::RefusalTally::Clock::now());
     return N::Served::Done;

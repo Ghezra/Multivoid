@@ -21,6 +21,8 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/requester_feedback/refusal_line.h"
+#include "l10n/l10n.h"
 
 #include "ue_wrap/actors/save_record.h"
 #include "ue_wrap/core/cached_obj_ref.h"
@@ -238,6 +240,7 @@ std::vector<uint8_t> AskBlob(uint8_t op, uint32_t eid, const SR::SaveRecord* rec
 }
 
 void Answer(int slot, uint8_t result, const SR::SaveRecord* rec) {
+    if (result == kAnsRefused) coop::refusal_line::Tell(*g_session, static_cast<uint8_t>(slot), l10n::T("That can't be done right now."));
     std::vector<uint8_t> b;
     W::AppU8(b, result);
     if (rec) W::SerSave(b, *rec);

@@ -17,6 +17,8 @@
 #include "coop/player/hand_spend.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/requester_feedback/refusal_line.h"
+#include "l10n/l10n.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -98,6 +100,7 @@ void OnAsk(uint32_t eid, uint8_t slot) {
     const auto tnow = N::RefusalTally::Clock::now();
     g_refusals.Flush(tnow);
     const char* why = nullptr;
+    bool far = false;
     if (slot < 1 || slot >= N::kMaxPeers) return;
     if (!pile || R::ClassNameOf(pile) != L"wolfgangEggs_C") why = "no such egg pile";
     else if (!rp || !rp->valid() || coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead)
@@ -105,12 +108,14 @@ void OnAsk(uint32_t eid, uint8_t slot) {
     else if (!mirror || cls.empty()) why = "the sender's hand holds nothing";
     else if (const auto sub = EL::IntentTarget::ForClientIntent(*g_session, slot, kReachCm).Authorize(pile); !sub) {
         why = "out of the sender's reach";
+        far = true;
         UE_LOGI("[NEST] host: slot %u's feed measured %.0f cm to the pile, %.0f allowed (%s)", static_cast<unsigned>(slot),
                 sub.distUU, sub.reachUU, EL::OutcomeName(sub.outcome));
     }
     else if (!g_bucket[slot].Take(kBudget, N::NowMs())) why = "past the slot's budget";
     if (why) {
         g_refusals.Note(slot, why, tnow);
+        coop::refusal_line::Tell(*g_session, slot, far ? l10n::T("That item is too far away.") : l10n::T("That can't be done right now."));
         Answer(slot, eid, false);
         return;
     }

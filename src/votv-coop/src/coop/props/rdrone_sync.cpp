@@ -24,6 +24,8 @@
 #include "coop/player/remote_player.h"
 #include "coop/props/prop_drive_host.h"
 #include "coop/props/prop_syncer.h"
+#include "coop/requester_feedback/refusal_line.h"
+#include "l10n/l10n.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
@@ -393,8 +395,10 @@ void OnAsk(int senderSlot, const N::RdroneAskPayload& p) {
     const uint64_t now = N::NowMs();
     if (p.op == kOpMove) {
         Pilot& pilot = g_pilot[p.eid];
-        if (pilot.slot >= 0 && pilot.slot != senderSlot && now < pilot.lastMs + kPilotQuietMs)
+        if (pilot.slot >= 0 && pilot.slot != senderSlot && now < pilot.lastMs + kPilotQuietMs) {
+            coop::refusal_line::Tell(*g_session, slot, l10n::T("Another player is using that item."));
             return g_refusals.Note(slot, "another player flies it", tnow);
+        }
         if (!g_moveBucket[slot].Take(kMoveBudget, now)) return;   // a flood of flight is dropped, not answered
         pilot.slot = senderSlot;
         pilot.lastMs = now;
@@ -411,6 +415,7 @@ void OnAsk(int senderSlot, const N::RdroneAskPayload& p) {
     else if (!g_switchBucket[slot].Take(kSwitchBudget, now)) why = "past the slot's budget";
     if (why) {
         g_refusals.Note(slot, why, tnow);
+        coop::refusal_line::Tell(*g_session, slot, l10n::T("That item is too far away."));
         SendState(drone, senderSlot);
         return;
     }
