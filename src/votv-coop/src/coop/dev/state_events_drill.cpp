@@ -43,7 +43,7 @@ namespace EL = coop::element;
 namespace R  = ue_wrap::reflection;
 namespace RV = coop::rig_verdict;
 
-enum class Arm : uint8_t { Off, Green, Alone, BalanceRed, AlarmRed, DriveRed };
+enum class Arm : uint8_t { Off, Green, Alone, AloneRed, BalanceRed, AlarmRed, DriveRed };
 
 constexpr const char* kTag = "state-events";
 constexpr int      kSlot = 1;            // the client the drill judges
@@ -73,11 +73,14 @@ struct Msg { uint32_t word = 0; uint32_t value = 0; };
 Arm CurrentArm() {
     static const Arm arm = [] {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::state_events_drill);
-        return v == "green" ? Arm::Green : v == "alone" ? Arm::Alone : v == "balance_red" ? Arm::BalanceRed : v == "alarm_red" ? Arm::AlarmRed
+        return v == "green" ? Arm::Green : v == "alone" ? Arm::Alone : v == "alone_red" ? Arm::AloneRed
+             : v == "balance_red" ? Arm::BalanceRed : v == "alarm_red" ? Arm::AlarmRed
              : v == "drive_red" ? Arm::DriveRed : Arm::Off;
     }();
     return arm;
 }
+
+bool Alone() { return CurrentArm() == Arm::Alone || CurrentArm() == Arm::AloneRed; }
 
 coop::net::Session* g_session = nullptr;
 bool     g_ended = false, g_started = false, g_isHost = false;
@@ -100,6 +103,7 @@ int      g_role = -1;
 int      g_judgeTicks = 0;       // the client's alarm state, judged once these run out; 0 = none
 bool     g_judgeState = false;
 bool     g_alarmFirst = false;   // the host's trigger before its first flip
+int32_t  g_pointsLast = 0;       // the host's points after its own act
 
 // CLIENT
 bool     g_saidReady = false;
@@ -136,7 +140,7 @@ void End(RV::Outcome outcome, const char* fmt, ...) {
     std::vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
     RV::Say(kTag, outcome, "%s", buf);
-    if (CurrentArm() != Arm::Alone) Send(kEnded, 0);
+    if (!Alone()) Send(kEnded, 0);
     g_ended = true;
 }
 
@@ -198,7 +202,7 @@ void StepPassed();
 // The act is checked on the host at the word's own tick, then said. With no peer there is nobody to say it to: an act that
 // stands passes its step, and one undone since is the fault this arm looks for.
 void SayDue() {
-    const bool alone = CurrentArm() == Arm::Alone;
+    const bool alone = Alone();
     if (!HostHolds()) {
         const uint32_t word = g_sayWord;
         g_sayWord = 0;
@@ -231,6 +235,7 @@ void ActBalance() {
         return;
     }
     g_acted = true;
+    g_pointsLast = after;
     Fact("balance: the host adds %d, %d -> %d", kAddPoints, before, after);
     SayLater(kBalance, after);
 }
@@ -311,6 +316,23 @@ void HostAct() {
     }
 }
 
+// A host alone: what the first steps set is read once more at the run's end, past the births and the drive's steps, so an
+// undoing that comes late is met too. alone_red takes the points back first, and this read must say FAIL.
+void AloneEnd() {
+    g_step = HostStep::Done;
+    if (CurrentArm() == Arm::AloneRed) ue_wrap::economy::AddPoints(-kAddPoints);
+    int32_t points = 0;
+    bool active = false;
+    if (!ue_wrap::economy::ReadPoints(&points) || !coop::alarm_sync::ReadLocalActive(active)) {
+        End(RV::Outcome::Invalid, "alone: the balance or the alarm did not read at the end");
+    } else if (points != g_pointsLast || active != g_alarmFirst) {
+        End(RV::Outcome::Fail, "alone, at the end: points %d where the host's act left %d, alarm %d where it left %d", points,
+            g_pointsLast, active ? 1 : 0, g_alarmFirst ? 1 : 0);
+    } else {
+        End(RV::Outcome::Pass, "alone: the balance, the alarm and slot role=%d stood as the host's game set them", g_role);
+    }
+}
+
 void StepPassed() {
     switch (g_step) {
     case HostStep::Balance:      Next(HostStep::AlarmFlip); return;
@@ -319,12 +341,8 @@ void StepPassed() {
     case HostStep::DriveLay:     Next(HostStep::DriveIn); return;
     case HostStep::DriveIn:      Next(HostStep::DriveOut); return;
     case HostStep::DriveOut:
-        if (CurrentArm() != Arm::Alone) {
-            Next(HostStep::ClientFirst);
-            return;
-        }
-        g_step = HostStep::Done;
-        End(RV::Outcome::Pass, "alone: the balance, the alarm and slot role=%d stood as the host's game set them", g_role);
+        if (Alone()) AloneEnd();
+        else Next(HostStep::ClientFirst);
         return;
     case HostStep::ClientFirst:  Next(HostStep::ClientSecond); return;
     case HostStep::ClientSecond:
@@ -385,11 +403,11 @@ void HostTick() {
         return;
     }
     const uint64_t now = ::GetTickCount64();
-    if (CurrentArm() == Arm::Alone && g_session->connected()) {
+    if (Alone() && g_session->connected()) {
         End(RV::Outcome::Invalid, "alone: a peer is connected");
         return;
     }
-    if (g_step == HostStep::Arm && CurrentArm() == Arm::Alone) {
+    if (g_step == HostStep::Arm && Alone()) {
         if (coop::host_world_settle::Settled()) Next(HostStep::Balance);
         else if (now - g_stepMs > kBoundMs) End(RV::Outcome::Invalid, "the host's world did not settle within 90 s");
         return;

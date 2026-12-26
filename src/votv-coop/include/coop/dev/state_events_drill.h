@@ -4,7 +4,8 @@
 //   green       -- the host adds points, flips the alarm and back, seats a drive it spawns in a free slot and pulls it
 //                  out; the client's copy follows each; then the client runs its own alarm off and on, and the host's
 //                  trigger follows.
-//   alone       -- a host with no guest makes the same acts, and each must still stand as its game set it.
+//   alone       -- a host with no guest makes the same acts, and each must still stand as its game set it, the balance and
+//                  the alarm once more at the end. alone_red takes the points back before that read: it must FAIL.
 //   balance_red, alarm_red, drive_red -- the named lane keeps no mark of the change, so the run must FAIL at that step.
 // The drive's seating is no proof of the lane by itself: the client's copy of the drive lies in its own slot's box and
 // the game seats it there, told or not. The pull-out is what judges it, and drive_red fails there.
