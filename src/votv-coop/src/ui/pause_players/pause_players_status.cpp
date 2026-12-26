@@ -448,6 +448,13 @@ std::wstring PortTextNow() {
     return out;
 }
 
+std::wstring FilesTextNow() {
+    std::wstring out;
+    if (g_w.missing && ue_wrap::umg::WidgetVisibility(g_w.missing) == uint8_t{0})
+        ui::mod_settings::calls::GetText(g_w.missing, L"TextBlock", L"GetText", out);
+    return out;
+}
+
 void StatusClose() {
     RestoreCopyLabels();
 }

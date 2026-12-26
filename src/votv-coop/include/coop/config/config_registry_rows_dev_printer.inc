@@ -49,7 +49,7 @@ CFG_FLAG(prn_letgo_noquery, "prn_letgo_noquery", "dev", false, "VOTVCOOP_PRN_LET
 CFG_FLAG(prn_leave_consumes, "prn_leave_consumes", "dev", false, "VOTVCOOP_PRN_LEAVE_CONSUMES",
     "Developer red arm of the printer model drill's late arm (the HOST): never set. A printed object in a guest's hand is destroyed as "
     "the guest leaves, as a trash clump's copy, and the drill must say FAIL.")
-CFG_ENUM(printer_model_drill, "printer_model_drill", "dev", "none", "none|print|join|off|bad|late", "VOTVCOOP_PRINTER_MODEL_DRILL",
+CFG_ENUM(printer_model_drill, "printer_model_drill", "dev", "none", "none|print|join|off|bad|late|noyes", "VOTVCOOP_PRINTER_MODEL_DRILL",
     "Drill (BOTH peers, default none; run with mp.py smoke --host-fresh, new_game_rules=customContent=1, each peer its own "
     "rig_asset_folder, the guest's holding no model; ends on rig: VERDICT printer-model-drill PASS, FAIL or INVALID): the host's "
     "3D printer models cross to a guest and are judged by what the engine holds. print (content.custom=ask; with --rejoin, "
@@ -58,13 +58,18 @@ CFG_ENUM(printer_model_drill, "printer_model_drill", "dev", "none", "none|print|
     "guest again with no byte asked. join (ask): the offer lists pictures and models, models yes, pictures no, the running "
     "job's printer shows its model, and a reopened window's Download changes nothing. off (content.custom=all): off shows boxes, all shows models, an edited lamp prints a "
     "second lamp, by an ask that leaves the host's screen on the printer it looked at. bad (content.custom=all, prn_forge=1 on the host): six forged files are each refused by their rule. "
-    "late (ask; reds content_late_row on the guest, prn_hold_share and prn_letgo_noquery on both, prn_leave_consumes on the host): a guest who joined a host "
-    "with no model gets a hint row and no window for a model printed later, one row for two at once, none after a No, and one printed object goes from hand to hand "
+    "late (ask, content.keep=off on the guest; reds content_late_row and content_silent_picture on the guest, prn_hold_share and prn_letgo_noquery on both, prn_leave_consumes on the host): a guest who joined a host "
+    "with no model gets a line and no window for a model printed later, one line for two at once, one for a picture hung later, none after a No, and one printed object goes from hand to hand "
     "with one holder at a time, two grabs at one instant included, and stays when the guest who holds it is put out of the game. The drill "
+    "noyes (ask; drill_cursor=1 and content.keep=off on the guest; red content_blind_no on the guest): a print and a picture stand as the guest joins, it says Not now, "
+    "a second model gets no line, the Players page counts three in its sentence and button, and a yes there shows them on the same actors. The drill "
     "writes its models (pmd<process id>...) into the host's rig folder and removes them.")
 CFG_INT(printer_model_drill_life, "printer_model_drill_life", "dev", 1, 1, 2, "VOTVCOOP_PRINTER_MODEL_DRILL_LIFE",
     "Which life of the printer_model_drill print arm this CLIENT is in: 1 the first join, 2 the one after it was killed and "
     "came back. The rig sets it with --rejoin-env.")
+CFG_FLAG(content_blind_no, "content_blind_no", "dev", false, "VOTVCOOP_CONTENT_BLIND_NO",
+    "Developer red arm of the printer model drill's noyes arm (the CLIENT): never set. The number of files this PC lacks leaves "
+    "out a kind answered No, so the Players page says nothing of them and the drill must say FAIL.")
 CFG_FLAG(prn_answers_joined, "prn_answers_joined", "dev", false, "VOTVCOOP_PRN_ANSWERS_JOINED",
     "Developer red arm of the printer model drill's join arm (a guest): never set. Every offered kind takes the pressed "
     "button's one answer, so pictures the player unticked are downloaded and the drill must say FAIL.")

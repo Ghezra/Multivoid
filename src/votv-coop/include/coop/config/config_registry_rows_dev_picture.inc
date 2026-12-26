@@ -55,7 +55,7 @@ CFG_ENUM(picture_drill, "picture_drill", "dev", "off", "off|frame|poster|rug|fla
     "on the client. The consent arms (the client's content.custom ask, an empty memory for this host): the host paints three "
     "frames before the client joins (nothing: none) and hangs a fourth when the client asks for it. several: the host holds two "
     "encodes until the client's first row is in; PASS when the window's first list says three and a yes asks for and holds "
-    "three (red content_no_wait on the client: it lists one). later: as several, then the fourth waits behind one hint row and "
+    "three (red content_no_wait on the client: it lists one). later: as several, then the fourth waits behind one line and "
     "the Players page's count until the window opened again takes it (red content_allow_all on the client: it is asked for by "
     "itself). click: the fourth is named between the window's list and the click and is not asked for. remember (the client with "
     "drill_cursor=1; run with --rejoin --rejoin-marker \"rig: MARK picture-kept\" --rejoin-env VOTVCOOP_PICTURE_DRILL_LIFE=2): a "
@@ -111,6 +111,9 @@ CFG_FLAG(content_no_wait, "content_no_wait", "dev", false, "VOTVCOOP_CONTENT_NO_
 CFG_FLAG(content_late_row, "content_late_row", "dev", false, "VOTVCOOP_CONTENT_LATE_ROW",
     "Developer red arm of the printer model drill's late arm (the CLIENT): never set. Only the first group of files the host "
     "names after the join is told, so a later one is not and the drill must say FAIL.")
+CFG_FLAG(content_silent_picture, "content_silent_picture", "dev", false, "VOTVCOOP_CONTENT_SILENT_PICTURE",
+    "Developer red arm of the printer model drill's late arm, its picture leg (the CLIENT): never set. A picture named in play "
+    "gets no line, and the drill must say FAIL.")
 CFG_FLAG(content_red_store_blind, "content_red_store_blind", "dev", false, "VOTVCOOP_CONTENT_RED_STORE_BLIND",
     "Developer red arm of the picture drill's arms that come back to a server (the CLIENT): never set. The store of kept files "
     "answers as holding nothing, so every file is asked for again, and the drill must say FAIL.")

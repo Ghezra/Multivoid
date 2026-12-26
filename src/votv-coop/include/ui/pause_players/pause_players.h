@@ -113,6 +113,7 @@ void* PortCopyButtonNow();            // [dev]
 void* PasswordChangeButtonNow();      // [dev]
 void* PasswordShowButtonNow();        // [dev]
 std::wstring PasswordTextNow();       // [dev] the password line's value as the widget holds it, empty while it is not shown
+std::wstring FilesTextNow();          // [dev] a guest's files line as the widget holds it, empty while it is collapsed
 std::wstring CountTextNow();          // [dev] the count line as the widget holds it
 
 // ui/pause_players/pause_players_details.cpp: the details column's content, the voice volume and mute.

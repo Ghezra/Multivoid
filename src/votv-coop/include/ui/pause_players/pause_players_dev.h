@@ -57,6 +57,9 @@ void* PasswordChangeButton();
 void* PasswordShowButton();
 std::wstring PasswordLine();
 
+// A guest's line about the host's files this PC lacks, as the widget reads; empty while it is collapsed.
+std::wstring FilesLine();
+
 // What reads on screen is a button's tint times its label's colour: the live values of Help & Info's button (button_Help,
 // tex_btnhelp) and of the Players button and its label, each colour as r, g, b, a, the label's use rule beside it.
 struct HighlightView {

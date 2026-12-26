@@ -1,6 +1,6 @@
 // coop/dev/printer_model_drill_host_late.cpp -- the host's half of the printer model drill's late arm: it names no model until
 // the guest is in, then stands an object of a new model at each word of the guest, and shares the first of them with the
-// guest's hand (printer_model_drill_hands). Last it puts the guest out of the game with that object in its hand: the object must
+// guest's hand (printer_model_drill_hands). After the fourth it hangs a picture at the guest's word. Last it puts the guest out of the game with that object in its hand: the object must
 // stay. See coop/dev/printer_model_drill.h.
 
 #include "printer_model_drill_detail.h"
@@ -27,6 +27,7 @@ enum class L { Start, Guest, Objects, Hands, Kick, Left };
 L g_l = L::Start;
 std::wstring g_folder;
 int g_stood = 0;                       // the objects stood, by the order of their tags
+bool g_hung = false;                   // the picture hung after the fourth
 uint32_t g_first = 0;                  // the first one's element
 bool g_guestLeft = false;               // put out by this arm, and gone
 ue_wrap::FVector g_at{}, g_face{};     // where the guest stood and faced as it said so
@@ -79,6 +80,19 @@ void Objects() {
             return;
         }
         LGo(L::Hands);
+        return;
+    }
+    if (g_stood == 4 && !g_hung) {   // the fourth stands: the guest's word for a picture, then the fifth
+        if (!Seen("late-pic")) {
+            Late("the guest never asked for the picture", kJoinBoundMs);
+            return;
+        }
+        if (HangPicture(g_folder) != 1) {
+            Late("the picture was never hung");
+            return;
+        }
+        g_hung = true;
+        Go();
         return;
     }
     if (g_stood == 0 ? !GuestPlace() : !Seen(kWords[g_stood])) {
@@ -135,8 +149,8 @@ void HostLateStep(coop::net::Session& s) {
             Fail("the printed object in the guest's hand went with the guest");
             return;
         }
-        Pass("each model printed after the join got one hint row and no window, two printed together one row, none after a No, "
-             "and a yes in the window the guest opened showed them; a printed object had one holder at a time, could be taken by "
+        Pass("each model printed after the join got one line and no window, two printed together one line, a picture hung "
+             "after a yes one of its own, none after a No, and a yes in the window the guest opened showed them; a printed object had one holder at a time, could be taken by "
              "either player after the other let go, came to rest at the host's place on both, and stayed when its holder left");
         return;
     }
@@ -154,6 +168,7 @@ void ResetHostLate() {
     g_l = L::Start;
     g_folder.clear();
     g_stood = 0;
+    g_hung = false;
     g_first = 0;
     g_at = g_face = {};
 }

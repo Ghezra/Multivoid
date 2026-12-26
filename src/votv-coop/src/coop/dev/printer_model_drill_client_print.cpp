@@ -162,7 +162,7 @@ void Product() {
 
 // ---- the held and the flying one --------------------------------------------------------------------------------------------
 
-// In play a hint row tells of the second model, never a window (the `late` arm counts the rows). True when one opened.
+// In play a line tells of the second model, never a window (the `late` arm counts the rows). True when one opened.
 bool WindowOpened() {
     if (!OP::IsOpen()) return false;
     Fail("a window opened by itself for the second model");

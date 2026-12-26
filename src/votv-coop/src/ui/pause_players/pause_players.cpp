@@ -631,6 +631,7 @@ void* PortCopyButton() { return detail::PortCopyButtonNow(); }
 void* PasswordChangeButton() { return detail::PasswordChangeButtonNow(); }
 void* PasswordShowButton() { return detail::PasswordShowButtonNow(); }
 std::wstring PasswordLine() { return detail::PasswordTextNow(); }
+std::wstring FilesLine() { return detail::FilesTextNow(); }
 std::wstring BandLabel(int which) { return detail::BandLabelNow(which); }
 std::wstring ReplyLine() { return detail::ReplyNow(); }
 int LiveCards() { return pool::RowList().LiveEntries(); }

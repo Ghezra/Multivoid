@@ -72,6 +72,8 @@ void HGo(H h) {
 
 const char* PressKey() { return ArmOf() == Arm::Join ? "c" : "a"; }
 
+}  // namespace
+
 // A printed object of the model of `key`, stood `ahead` and `aside` cm of the host's player and loaded with its own cfg,
 // with the fixture's two sections and a texture on each. Its element id, 0 with INVALID said.
 uint32_t Stand(const char* key, float ahead, float aside) {
@@ -100,6 +102,8 @@ uint32_t Stand(const char* key, float ahead, float aside) {
     }
     return static_cast<uint32_t>(eid);
 }
+
+namespace {
 
 void Destroy(uint32_t eid) {
     if (void* const a = ActorOfEid(eid)) E::DestroyActor(a);
@@ -430,6 +434,10 @@ void HostStep(coop::net::Session& s) {
         HostLateStep(s);
         return;
     }
+    if (ArmOf() == Arm::NoYes) {
+        HostNoyesStep(s);
+        return;
+    }
     Progress();
     if (ArmOf() == Arm::Bad && coop::dev::printer_model_forge::Failed()) {
         Invalid("a forged file could not be made on the host");
@@ -506,6 +514,7 @@ void HostStep(coop::net::Session& s) {
 
 bool HostGuestLeft() {
     if (ArmOf() == Arm::Late) return HostLateGuestLeft();   // its steps are its own
+    if (ArmOf() == Arm::NoYes) return HostNoyesGuestLeft();
     // A guest that leaves before it stood in the world is the runner's boot relaunch: what stands is kept for the next.
     if (g_h == H::Start || g_h == H::Lone || g_h == H::Guest) return true;
     if (ArmOf() != Arm::Print) return false;
@@ -532,6 +541,7 @@ void HostCleanup() {
 
 void ResetHost() {
     ResetHostLate();
+    ResetHostNoyes();
     ResetHands();
     g_h = H::Start;
     g_root.clear();

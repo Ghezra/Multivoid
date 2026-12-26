@@ -2,7 +2,7 @@
 // no): what a yes to the offer window lets be downloaded. The host paints three pieces before the client joins (nothing:
 // none) and hangs a fourth when the client says kHang. The client reads the window the policy armed, answers it through
 // offer_prompt::PostAnswer, the call the dialog's click makes (remember then clicks the reopened window itself, with posted
-// clicks), and judges the asks, the held pictures, the hint row and the Players page's count. Every verdict is said at an
+// clicks), and judges the asks, the held pictures, the line and the Players page's count. Every verdict is said at an
 // event; a bound only says INVALID. A picture asked for past what an answer covered is a FAIL wherever it happens. See
 // coop/dev/picture_drill.h.
 
@@ -248,21 +248,21 @@ void OnFirstThree(coop::net::Session& s) {
     }
 }
 
-// The hint row for the fourth file, which no window covers.
+// The line for the fourth file, which no window covers.
 void OnLine() {
     const uint32_t lines = OF::ReadCounts().lines;
-    if (lines == 0) return Late("no hint row was said for the later file");
+    if (lines == 0) return Late("no line was said for the later file");
     if (++g_ticks < 3) return;   // a second row for the one file would have been said by now
-    if (lines != 1) return Fail("%u hint rows were said for one later file", lines);
-    if (OF::ReadCounts().gathered != 0) return Fail("a second hint row is about to be said for one later file");
+    if (lines != 1) return Fail("%u lines were said for one later file", lines);
+    if (OF::ReadCounts().gathered != 0) return Fail("a second line is about to be said for one later file");
     const uint32_t pending = OF::Button().pending;
-    Fact("the hint row is said: %zu ask(s) out, %zu waiting, %u Want(s) sent, the Players page counts %u", CPD::Outstanding(),
+    Fact("the line is said: %zu ask(s) out, %zu waiting, %u Want(s) sent, the Players page counts %u", CPD::Outstanding(),
          CPD::Waiting(), CPD::WantsSent(), pending);
     if (!RowHere(fixture::kPerList) || pending != 1) return Fail("the Players page counts %u file(s) waiting, not 1", pending);
     if (CurrentArm() == Arm::Nothing) {
         if (OP::IsOpen() || OF::ReadCounts().armed != 0) return Fail("a window opened for a file named after the join");
         if (CPD::WantsSent() != 0) return Fail("a picture nobody agreed to was asked for");
-        return Pass("a host with no picture opens no window, and the first one hung later is one hint row");
+        return Pass("a host with no picture opens no window, and the first one hung later is one line");
     }
     if (CPD::Outstanding() != 0 || CPD::Waiting() < 1) return Fail("the later file is not parked with every ask ended");
     if (!OF::Reopen()) return Fail("the Players page's button opens no window");
@@ -289,11 +289,11 @@ void OnReopened() {
 void OnFourth() {
     if (!HeldFirst(fixture::kPerList + 1)) return Late("the fourth picture was never held");
     if (CurrentArm() == Arm::Later) {
-        if (OF::ReadCounts().lines != 1) return Fail("%u hint rows were said for one later file", OF::ReadCounts().lines);
+        if (OF::ReadCounts().lines != 1) return Fail("%u lines were said for one later file", OF::ReadCounts().lines);
         return Pass("a file named after the yes waited, was counted on the button and came only at the second Download");
     }
-    Fact("the fourth is held: %u Want(s) sent, %u hint row(s)", CPD::WantsSent(), OF::ReadCounts().lines);
-    if (OF::ReadCounts().lines != 0) return Fail("a hint row was said though the yes covers later files");
+    Fact("the fourth is held: %u Want(s) sent, %u line(s)", CPD::WantsSent(), OF::ReadCounts().lines);
+    if (OF::ReadCounts().lines != 0) return Fail("a line was said though the yes covers later files");
     if (!OF::Reopen()) return Fail("the Players page's button opens no window");
     Go(S::Reopened);
 }
@@ -378,7 +378,7 @@ void ConsentClientTick(coop::net::Session& s) {
         // Two more ticks after the row: the fetch and the offer have both looked at it.
         if (++g_ticks < 3) return;
         // A row waits for more names before it is said, so one on its way counts as said.
-        if (OF::ReadCounts().lines != 0 || OF::ReadCounts().gathered != 0) return Fail("a hint row was said for a kind answered Not now");
+        if (OF::ReadCounts().lines != 0 || OF::ReadCounts().gathered != 0) return Fail("a line was said for a kind answered Not now");
         if (CPD::HeldCount() != 0) return Fail("a picture is held after Not now");
         if (OP::IsOpen()) return Fail("a window opened after Not now");
         return Pass("Not now: nothing was asked, held or said about a later file");

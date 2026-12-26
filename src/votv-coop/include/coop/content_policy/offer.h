@@ -111,7 +111,10 @@ void SubmitAnswer(uint64_t token, const std::string& hostKey, const std::string&
                   uint32_t upTo);
 
 // [dev] What the picture drill reads of the window: whether this connection's chance is spent, and how many windows were armed
-// and hint rows said since the process began. Game thread.
+// and lines said since the process began. Game thread.
+// The longest a file waits for its line, from the first of those the line tells.
+inline constexpr double kLineLongestMs = 15000.0;
+
 struct Counts {
     bool     chanceSpent = false;
     uint32_t armed = 0;
@@ -119,6 +122,7 @@ struct Counts {
     uint32_t modelsTold = 0;   // the models the lines told
     uint32_t gathered = 0;     // the files a line is about to tell
     uint32_t modelsNamed = 0;  // the models the host names now
+    uint32_t picturesNamed = 0;  // and the pictures
 };
 Counts ReadCounts();
 

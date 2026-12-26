@@ -127,9 +127,13 @@ ends on `rig: VERDICT printer-drill PASS|FAIL|INVALID`.
 | `join-mid` | five samples after a rejoin the mirror reads the host's reveal within 5 cm | `printer_job_join_off` on the host: the joiner's mirror is empty |
 
 `printer_model_drill` (`coop/dev/printer_model_drill`; its other arms are the row's help) has the arm `late`: a guest who
-joined a host with no model gets a hint row and no window for a model printed afterwards, one row for two printed together,
-the files at a yes in the window it opens itself, and no row after a No (red `content_late_row` on the guest: the second
-model is not told); then the hold rules of the table above.
+joined a host with no model gets a line and no window for a model printed afterwards, one line for two printed together,
+the files at a yes in the window it opens itself, a line of its own for a picture hung after that, and no line after a No (red
+`content_late_row` on the guest: the second model is not told; red `content_silent_picture`: the picture gets no line, and the
+arm says FAIL once the longest wait after its naming is over); then the hold rules of the table above. Its arm `noyes`
+(`printer_model_drill_client_noyes`, `_host_noyes`) has the guest say Not now to a print and a picture: the object is a box and
+the frame shows no picture, a second model gets no line, the Players page counts all three, and a yes there shows them without a
+rejoin (red `content_blind_no` on the guest: the page's sentence is missing). Both need `content.keep=off` on the guest `[?]`.
 Run it with `net.fakelag_ms=100` on both, or the two grabs do not cross and it says INVALID.
 
 "Exactly one product" has no red: the parked printer leaves no route to a job of the client's own.

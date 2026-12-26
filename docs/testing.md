@@ -50,6 +50,11 @@ judged at both gates and on its own screen, a late joiner, the muted client's re
 lifting and setting mutes, and the permission to hide one's nameplate. `mute_drill_red=gate` and `=plate` (two games)
 must fail in its first leg; `mute_drill=picture` shoots its screens. Its verdict is `rig: VERDICT mute-drill`.
 
+`printer_model_drill=late` and `=noyes` (`smoke --host-fresh`, the world rule `customContent=1`, `content.custom=ask` and
+`content.keep=off` on the guest, `drill_cursor=1` there for `noyes`) judge what a guest is told about content the host adds or
+it declined; their arms and reds are in [props-printer.md](props-printer.md). Its verdict is `rig: VERDICT
+printer-model-drill`.
+
 `ctakerace` is the shape a concurrency test takes here: the host and a client both walk to the
 same container and take the same item at one GO barrier (a future-timestamp sentinel file, which
 gives sub-millisecond simultaneity on one machine); each peer counts the item afterwards and the

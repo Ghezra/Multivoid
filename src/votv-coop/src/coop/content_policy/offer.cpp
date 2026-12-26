@@ -29,10 +29,10 @@ using server_memory::Answer;
 using PerKind = std::array<uint32_t, kKindCount>;
 
 // The files that wait for the one line that tells of them. The host names a file as a print starts or a picture is hung, and may
-// name several: the line waits until none has been named for kQuietMs, at most kLongestMs after the first.
+// name several: the line waits until none has been named for kQuietMs, at most kLineLongestMs after the first.
 class Gather {
 public:
-    static constexpr double kQuietMs = 3000.0, kLongestMs = 15000.0;
+    static constexpr double kQuietMs = 3000.0, kLongestMs = kLineLongestMs;
 
     // `files` wait untold now. True when their line is due; none gathers then.
     bool Feed(uint32_t files, double nowMs) {
@@ -109,12 +109,14 @@ Book              g_book;            // the file module's, registered at boot
 uint64_t          g_seenRevision = 0;
 bool              g_moved = false;   // the policy or a window moved since the last Tick
 uint64_t          g_token = 0;       // bumped at each Arm: a click carries the one of the window it was made in
-uint32_t          g_armed = 0;       // windows armed and hint rows said, for the drill's read
+uint32_t          g_armed = 0;       // windows armed and lines said, for the drill's read
 uint32_t          g_lines = 0;
 uint32_t          g_modelsTold = 0;  // the models the lines told, for the same read
 bool              g_noWait = false;  // [dev] the drill's red: the first named file counts as the end of the host's list
 bool              g_lateRow = false; // [dev] the drill's red: only the first group after the join is told
 bool              g_lateSpent = false;   // ...and it has been
+bool              g_blindNo = false;     // [dev] the drill's red: the number leaves out a kind answered No
+bool              g_silentPicture = false;  // [dev] the drill's red: a picture named in play gets no line
 
 uint32_t UnaskedMask() {
     uint32_t mask = 0;
@@ -147,6 +149,10 @@ uint32_t WaitingMask(uint32_t& files) {
 // The host's named files this PC does not have because the player has not said yes, a kind answered No among them.
 uint32_t MissingFiles() {
     uint32_t files = 0;
+    if (g_blindNo) {
+        WaitingMask(files);
+        return files;
+    }
     for (size_t i = 0; i < kKindCount; ++i) {
         const Kind kind = static_cast<Kind>(i);
         if (g_book.pending && Lacks(DownloadsOf(kind))) files += g_book.pending(kind);
@@ -158,8 +164,11 @@ uint32_t MissingFiles() {
 PerKind UntoldOf(uint32_t waiting) {
     PerKind untold{};
     if (!g_book.untold || (g_lateRow && g_lateSpent)) return untold;
-    for (size_t i = 0; i < kKindCount; ++i)
-        if (waiting & (1u << i)) untold[i] = g_book.untold(static_cast<Kind>(i));
+    for (size_t i = 0; i < kKindCount; ++i) {
+        const Kind kind = static_cast<Kind>(i);
+        if (g_silentPicture && kind == Kind::Pictures) continue;
+        if (waiting & (1u << i)) untold[i] = g_book.untold(kind);
+    }
     return untold;
 }
 
@@ -268,10 +277,12 @@ void RegisterBook(const Book& book) {
     g_book = book;
     g_noWait = coop::config::ResolveFlag(coop::config_registry::rows::content_no_wait);
     g_lateRow = coop::config::ResolveFlag(coop::config_registry::rows::content_late_row);
+    g_blindNo = coop::config::ResolveFlag(coop::config_registry::rows::content_blind_no);
+    g_silentPicture = coop::config::ResolveFlag(coop::config_registry::rows::content_silent_picture);
 }
 
 Counts ReadCounts() { return Counts{g_machine.chanceSpent, g_armed, g_lines, g_modelsTold, g_machine.gather.Count(),
-                  g_book.named ? g_book.named(Kind::Models) : 0}; }
+                  g_book.named ? g_book.named(Kind::Models) : 0, g_book.named ? g_book.named(Kind::Pictures) : 0}; }
 Listing List(Kind kind) { return g_book.list ? g_book.list(kind) : Listing{}; }
 uint32_t Mark() { return g_book.mark ? g_book.mark() : 0; }
 void Answered(Kind kind, bool yes, uint32_t upTo) {
