@@ -11,6 +11,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
+#include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/roster_ledger.h"
 #include "coop/props/prop_drive_host.h"
@@ -20,6 +21,7 @@
 #include "coop/props/prop_act_lines.h"
 #include "coop/props/prop_act_request.h"
 #include "coop/props/prop_act_state.h"
+#include "coop/props/prop_drive_host.h"
 #include "coop/props/prop_hold.h"
 #include "coop/props/remote_prop.h"
 #include "coop/requester_feedback/requester_feedback.h"
@@ -272,10 +274,23 @@ std::optional<Tally> UseTraits(void* actor, internal::ActTraits& t) {
     return std::nullopt;
 }
 
-// Does the act the request names fit `actor`, by the game's own conditions for that verb? The trash lanes own the
-// trash actors, so no verb takes them. Nothing is tallied here: `why` gets the first term that refuses, when one is
-// named.
-bool FitCensus(void* actor, uint8_t family, std::optional<Tally>& why) {
+// Is `actor` under the asker's own client row? Its push, throw or vacuum pull parks the host's copy, physics off, and its
+// take must fit. Only the asker's: the hold check reads no rows, so any row would let a second peer take that pull.
+bool AskersRow(void* actor, uint8_t slot) {
+    // [dev] the vacuum drill's red arms
+    static const bool s_off = coop::config::ResolveFlag(::coop::config_registry::rows::prop_act_parked_off);
+    static const bool s_any = coop::config::ResolveFlag(::coop::config_registry::rows::prop_act_any_row);
+    if (slot == 0 || s_off || ue_wrap::prop::IsStatic(actor)) return false;  // nothing moves a static prop
+    const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(actor);
+    if (eid == coop::element::kInvalidId) return false;
+    const uint8_t syncer = coop::prop_drive_host::ClientSyncerOf(eid);
+    return s_any ? syncer != 0 : syncer == slot;
+}
+
+// Does the act the request names fit `actor`, by the game's own conditions for that verb, for the client `slot` that asks
+// (0 when none does)? The trash lanes own the trash actors, so no verb takes them. Nothing is tallied here: `why` gets the
+// first term that refuses, when one is named.
+bool FitCensus(void* actor, uint8_t family, uint8_t slot, std::optional<Tally>& why) {
     why.reset();
     if (!internal::IsPropFamily(family)) {   // a registered family judges itself (prop_act_families)
         why = Tally::FitBadFamily;
@@ -295,14 +310,7 @@ bool FitCensus(void* actor, uint8_t family, std::optional<Tally>& why) {
             why = Tally::FitNotProp;
             return false;
         }
-        // A client's row on the prop (a push, a pickup, a vacuum's pull) parks the host's copy, physics off, while that
-        // client drives it: driven too, or the driver's own take of it would be refused as fit_physics.
-        const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(actor);
-        // [dev] the vacuum drill's red leaves the term out.
-        static const bool s_parkedOff = coop::config::ResolveFlag(::coop::config_registry::rows::prop_act_parked_off);
-        t.driven = coop::remote_prop::IsActorDrivenByOtherThan(actor, -1) ||
-                   (!s_parkedOff && eid != coop::element::kInvalidId &&
-                    coop::prop_drive_host::ClientSyncerOf(static_cast<uint32_t>(eid)) != 0);
+        t.driven = coop::remote_prop::IsActorDrivenByOtherThan(actor, -1) || AskersRow(actor, slot);
         if (family == static_cast<uint8_t>(PropActFamily::Pocket)) PocketTraits(actor, t);
         else HoldTraits(actor, t);
     }
@@ -320,10 +328,10 @@ bool FitCensus(void* actor, uint8_t family, std::optional<Tally>& why) {
 // The term that refused the request last judged, for its verdict line.
 std::optional<Tally> g_lastFitWhy;
 
-bool FamilyFits(void* actor, uint8_t family) {
+bool FamilyFits(void* actor, uint8_t family, uint8_t slot) {
     std::optional<Tally> why;
     g_lastFitWhy.reset();
-    if (FitCensus(actor, family, why)) return true;
+    if (FitCensus(actor, family, slot, why)) return true;
     g_lastFitWhy = why;
     if (why && *why != Tally::FitBadFamily) ++g_tally[static_cast<int>(*why)];
     return false;
@@ -364,10 +372,15 @@ bool HostRunSeamsStand(uint8_t slot) {
     return false;
 }
 
+// The hand noted with the request a family is judging now.
+const coop::hand_item::HoldSeen* g_handAtArrival = nullptr;
+
 // A registered family's own conditions, judged after the live, hold and reach steps; the term that refused it is tallied.
 bool RegisteredFits(const coop::prop_act_families::Family& fam, uint8_t slot, const Queued& q, void* actor) {
     if (fam.apply == coop::prop_act_families::Apply::HostRun && !HostRunSeamsStand(slot)) return false;
+    g_handAtArrival = &q.hand;
     const std::optional<Tally> why = fam.judge(*g_session, slot, q.req, actor);
+    g_handAtArrival = nullptr;
     g_fitWait = why && *why == Tally::FitFamilyWait;
     if (why && !g_fitWait) ++g_tally[static_cast<int>(*why)];
     g_fitBudget = why && *why == Tally::FitFamilyBudget;
@@ -400,7 +413,7 @@ void ReadInputs(uint8_t slot, const Queued& q, internal::ActInputs& in, void*& a
     if (!coop::prop_act_judge::ReadTarget(*g_session, slot, q.req, in, actor, dist, allowed)) return;
     // The act's facts are the dear reads, so they come last; MTA's entry tests its cheap conditions first too
     // (trailer, action, occupant, then distance: CGame.cpp:3105-3113).
-    in.familyFits = fam ? RegisteredFits(*fam, slot, q, actor) : FamilyFits(actor, q.req.family);
+    in.familyFits = fam ? RegisteredFits(*fam, slot, q, actor) : FamilyFits(actor, q.req.family, slot);
 }
 
 // The slot's reservation and the verb it was granted for move together: prop_hold keeps at most one reservation per
@@ -471,6 +484,8 @@ coop::net::Served ServeHead(uint8_t slot, const Queued& q) {
     if (v == internal::ActVerdict::Grant && hostRun && fam->replyBytes) fam->replyBytes(slot, reply.detail, reply.count);
     if (!reply.granted) {
         coop::prop_act_lines::HostRefuse(*g_session, slot, q.req.id, reply.reason);   // the hint and cue, ahead of the reply
+        const auto* const asked = coop::prop_act_families::Find(q.req.family);
+        if (asked && asked->onRefused) asked->onRefused(slot, q.req, reply.reason);
         // A refused ask is answered with the state the host holds of its target, whichever family was asked and wherever the refusal
         // came from, so a copy that was wrong is put right (MTA's server sends the value back to the source when it refuses a
         // change, CGame.cpp:2745-2752); a target no state family covers, or not found, has none to send.
@@ -554,14 +569,24 @@ void OnRequest(const coop::net::PropActRequestPayload& p, uint8_t senderSlot) {
             return;
         }
         coop::prop_act_lines::HostRefuse(*g_session, senderSlot, p.id, static_cast<uint8_t>(PropActReason::QueueFull));
+        if (fam && fam->onRefused) fam->onRefused(senderSlot, p, static_cast<uint8_t>(PropActReason::QueueFull));
         Answer(senderSlot, coop::net::PropActReplyPayload{p.id, 0, static_cast<uint8_t>(PropActReason::QueueFull)});
         g_refusals.Note(senderSlot, "queue full", Now());
         return;
     }
     Queued q;
     q.req = p;
+    if (fam && fam->notesHand) {
+        coop::hand_item::ApplyOwedNow(*g_session, senderSlot);
+        q.hand = coop::hand_item::SeeHold(senderSlot);
+    }
     sl.queue.Push(std::move(q), cap);   // room was checked above
     sl.maxDepth = std::max<uint32_t>(sl.maxDepth, static_cast<uint32_t>(sl.queue.size()));
+}
+
+const coop::hand_item::HoldSeen& HandAtArrival() {
+    static const coop::hand_item::HoldSeen kEmpty;
+    return g_handAtArrival ? *g_handAtArrival : kEmpty;
 }
 
 // MTA releases a departed ped's vehicle in the element's destructor (CPed.cpp:92-127); the roster's departure is the
@@ -649,7 +674,7 @@ void SetOnHostRun(void (*fn)(uint8_t slot, const coop::net::PropActRequestPayloa
 
 bool CensusFits(void* actor, uint8_t family, Tally* first) {
     std::optional<Tally> why;
-    const bool fits = FitCensus(actor, family, why);
+    const bool fits = FitCensus(actor, family, 0, why);
     if (first) *first = why.value_or(Tally::kCount);
     return fits;
 }

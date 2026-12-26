@@ -6,7 +6,7 @@
 
 #include "coop/net/lobby_client.h"
 #include "coop/net/master_slots.h"  // which master the update check asks
-#include "coop/net/protocol.h"  // kProtocolVersion (the b<N> build rev)
+#include "coop/net/build_number.h"
 #include "coop/session/shutdown.h"
 #include "coop/version.h"  // kGameTarget
 #include "l10n/l10n.h"

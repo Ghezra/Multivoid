@@ -8,6 +8,7 @@
 
 #include "coop/dev/buildmark_red.h"
 #include "coop/dev/hostile_drill_buildsig.h"
+#include "coop/net/build_number.h"
 #include "coop/net/protocol.h"
 #include "coop/version.h"
 #include "ue_wrap/core/hot_path_guard.h"

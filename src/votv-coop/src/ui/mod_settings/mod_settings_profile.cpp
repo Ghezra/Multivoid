@@ -8,11 +8,13 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/player/file_skin_source.h"
 #include "coop/player/local_body.h"
 #include "coop/player/nick_color.h"
 #include "coop/player/skin_label.h"
 #include "coop/player/skin_preview.h"
 #include "coop/player/skin_registry.h"
+#include "coop/skin_file/skin_library.h"
 #include "coop/text/utf8_codec.h"
 #include "l10n/l10n.h"
 #include "ui/pause_menu_state.h"
@@ -29,6 +31,7 @@
 #include "ue_wrap/engine/widget_click.h"
 #include "ue_wrap/engine/widget_values.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
@@ -42,6 +45,7 @@ namespace {
 
 namespace CF = coop::config;
 namespace CR = coop::config_registry;
+namespace LB = coop::skin_file::library;
 namespace NS = ui::native_screen;
 namespace ST = ui::skin_thumbs;
 namespace SP = coop::skin_preview;
@@ -124,7 +128,8 @@ struct Picker {
     std::string token;                      // the skin the row shows (the staged one, or the one held)
     bool hasPicture = false;                // the image shows the skin's picture, and not a dark tile
     NS::PictureList list;
-    std::vector<std::string> names;         // the open list's rows, by skin name
+    std::vector<std::string> names;         // the open list's rows, by skin name; empty for a row that is no skin
+    std::vector<std::wstring> labels;       // ... and each row's words, which the drill reads
     std::vector<bool> rowHasPicture;        // which of them show their picture
     // What the image was last given: the skin and its texture (none: the dark tile). Drawn again only when either
     // moves.
@@ -138,6 +143,7 @@ Picker* const g_pickers[] = {&g_skinPicker, &g_backupPicker};
 ChangedFn g_changed = nullptr;            // what the watches handed at the build: told when a pick changes a row
 std::string g_wrote;                      // the skin Apply asked the local body for, until the body holds it
 uint32_t g_skinWrites = 0;                // the requests the writer made of the local body
+uint32_t g_filesSerial = 0;               // the skin library's serial the shown rows were filled at
 bool g_skipSkinWrite = false;             // the dev red arm: the writer takes the pick and asks for nothing
 bool g_hideBackupRow = false;             // the dev red arm: the backup skin row never stands
 bool g_skipExpansionBind = false;         // the dev red arm: the area's expansion is left unbound
@@ -181,24 +187,87 @@ void OnPick(int row, void* user) {
     if (g_changed) g_changed(p.row);
 }
 
-// The skins the row offers, each with its picture or none yet, in the kit's list under its button.
+// The player's own skin files that can be picked, in the order of their titles.
+std::vector<LB::Entry> ReadyFiles() {
+    std::vector<LB::Entry> files = LB::Entries();
+    std::erase_if(files, [](const LB::Entry& e) { return e.state != LB::State::Ready; });
+    std::stable_sort(files.begin(), files.end(),
+                     [](const LB::Entry& a, const LB::Entry& b) { return ::_stricmp(a.title.c_str(), b.title.c_str()) < 0; });
+    return files;
+}
+
+// The groups of a skin list, in the order they stand in.
+enum class Group : uint8_t { Game, Scientists, Yours };
+constexpr Group kGroups[] = {Group::Game, Group::Scientists, Group::Yours};
+
+Group GroupOf(const std::string& skin) {
+    const uint8_t number = coop::skins::ShippedNumber(skin);
+    if (!number) return Group::Yours;   // a pak's skin, or a skin file
+    const bool game = coop::skins::BuiltinSkinPath(skin) || number == coop::skins::ShippedNumber(coop::skins::kNativeSkinName);
+    return game ? Group::Game : Group::Scientists;
+}
+
+const char* HeadingOf(Group group) {
+    if (group == Group::Game) return l10n::T("From the game");
+    return group == Group::Scientists ? l10n::T("Scientists") : l10n::T("Your skins");
+}
+
+NS::PictureList::Row Line(const char* utf8, NS::PictureList::Row::Kind kind) {
+    return {coop::text::FromUtf8Lossy(utf8), nullptr, kind};
+}
+
+// What the skin folder holds that cannot be picked, said under the skins that can.
+std::vector<NS::PictureList::Row> FileNotes() {
+    constexpr auto kGrey = NS::PictureList::Row::Kind::Disabled;
+    std::vector<NS::PictureList::Row> notes;
+    for (const LB::Entry& e : LB::Entries()) {
+        if (e.state == LB::State::Ready) continue;
+        char line[512];
+        const char* const form = e.state == LB::State::Checking ? l10n::T("%s: checking...")
+                                                                : l10n::T("%s: damaged or not allowed");
+        if (l10n::Fmt(line, sizeof(line), form, e.file.c_str()) >= 0) notes.push_back(Line(line, kGrey));
+    }
+    if (LB::More()) notes.push_back(Line(l10n::T("Only the first 200 skin files are shown."), kGrey));
+    return notes;
+}
+
+void AskPictures();
+
+// The skins the row offers under their groups' headings, each with its picture or none yet, in the kit's list under its
+// button. A group with nothing in it has no heading.
 void OpenList(Picker& p) {
+    coop::file_skins::Refresh();   // an opened list reads the skin folder again
+    AskPictures();                 // ... and a file's picture that failed is asked again
     std::vector<Option> offered;
     if (p.offer) p.offer(offered);
     p.names.clear();
+    p.labels.clear();
     std::vector<NS::PictureList::Row> rows;
     int selected = -1;
-    for (const Option& o : offered) {
-        if (o.token == p.token) selected = static_cast<int>(p.names.size());
-        p.names.push_back(o.token);
-        rows.push_back({o.label, ST::TextureFor(o.token)});
+    const auto add = [&](NS::PictureList::Row row, const std::string& name) {
+        p.labels.push_back(row.label);
+        rows.push_back(std::move(row));
+        p.names.push_back(name);
+    };
+    for (const Group group : kGroups) {
+        std::vector<NS::PictureList::Row> notes;
+        if (group == Group::Yours && &p == &g_skinPicker) notes = FileNotes();
+        const auto in = [group](const Option& o) { return GroupOf(o.token) == group; };
+        if (notes.empty() && std::none_of(offered.begin(), offered.end(), in)) continue;
+        add(Line(HeadingOf(group), NS::PictureList::Row::Kind::Heading), {});
+        for (const Option& o : offered) {
+            if (!in(o)) continue;
+            if (o.token == p.token) selected = static_cast<int>(rows.size());
+            add({o.label, ST::TextureFor(o.token)}, o.token);
+        }
+        for (NS::PictureList::Row& note : notes) add(std::move(note), {});
     }
     if (rows.empty()) {
         UE_LOGW("%s: the skin list has no skin to show", kTag);
         return;
     }
     p.rowHasPicture.assign(rows.size(), false);
-    for (size_t i = 0; i < rows.size(); ++i) p.rowHasPicture[i] = rows[i].texture != nullptr;
+    for (size_t i = 0; i < rows.size(); ++i) p.rowHasPicture[i] = p.names[i].empty() || rows[i].texture != nullptr;
     if (!p.list.Open(p.button.Get(), rows, selected, &OnPick, &p)) UE_LOGW("%s: the skin list did not open", kTag);
 }
 
@@ -241,11 +310,30 @@ void OnExpansion(void* area, void* params) {
 // The surface that shows the pictures is on screen: the settings screen is up on our page and the Profile area is open.
 bool EvaluateShown() { return ScreenUp() && PageShown() == Page::Ours && g_expanded; }
 
-// The section just came on screen: the baker is asked for the pictures of the catalog's skins; it knows which it has.
-void OnShown() {
+// The baker is asked for the pictures of the catalog's skins and of the skin files; it knows which it has.
+void AskPictures() {
     std::vector<std::string> names;
     for (const coop::skins::SkinEntry& e : coop::skins::Entries()) names.push_back(e.name);
+    for (const LB::Entry& e : ReadyFiles()) names.push_back(e.name);
     ST::Request(names);
+}
+
+// The section just came on screen: the skin folder is read again, and the pictures are asked for.
+void OnShown() {
+    coop::file_skins::Refresh();
+    g_filesSerial = LB::Serial();
+    AskPictures();
+}
+
+// What the folder's reading changed while the section is shown: new pictures are asked for and the rows' labels and
+// pictures filled again. An open list is left as it is.
+void TakeFiles() {
+    const uint32_t serial = LB::Serial();
+    if (serial == g_filesSerial) return;
+    g_filesSerial = serial;
+    AskPictures();
+    for (Picker* const p : g_pickers)
+        if (p->button.Get() && !p->token.empty()) Fill(*p, p->token);
 }
 
 }  // namespace
@@ -290,6 +378,7 @@ coop::config::SetResult BackupWrite(const std::string& token) {
 
 void OptionsSkin(std::vector<Option>& out) {
     for (const coop::skins::SkinEntry& e : coop::skins::Entries()) out.push_back({e.name, LabelOf(e.name)});
+    for (const LB::Entry& e : ReadyFiles()) out.push_back({e.name, LabelOf(e.name)});
 }
 
 void OptionsBackupSkin(std::vector<Option>& out) {
@@ -503,6 +592,7 @@ void Tick() {
     SP::Tick();
     const bool shown = EvaluateShown();
     if (shown && !g_shown) OnShown();
+    else if (shown) TakeFiles();
     if (!shown && g_shown) ST::Hidden();
     g_shown = shown;
     ST::Tick(shown);
@@ -526,6 +616,13 @@ detail::profile::Picker* PickerOf(const coop::config_registry::Row* skinRow) {
     if (skinRow == coop::config_registry::rows::player_skin.row) return &detail::profile::g_skinPicker;
     if (skinRow == coop::config_registry::rows::player_backup_skin.row) return &detail::profile::g_backupPicker;
     return nullptr;
+}
+
+// The open list's row of its i-th skin, past the rows that are no skin; the row count when there is none.
+size_t SkinRow(const detail::profile::Picker& p, size_t i) {
+    for (size_t row = 0; row < p.names.size(); ++row)
+        if (!p.names[row].empty() && i-- == 0) return row;
+    return p.names.size();
 }
 
 }  // namespace
@@ -552,17 +649,34 @@ bool SkinListOpen(const coop::config_registry::Row* skinRow) {
 }
 
 size_t SkinListRows(const coop::config_registry::Row* skinRow) {
-    return SkinListOpen(skinRow) ? PickerOf(skinRow)->names.size() : 0;
+    if (!SkinListOpen(skinRow)) return 0;
+    const std::vector<std::string>& names = PickerOf(skinRow)->names;
+    return static_cast<size_t>(std::count_if(names.begin(), names.end(), [](const std::string& n) { return !n.empty(); }));
 }
 
 std::string SkinListName(const coop::config_registry::Row* skinRow, size_t i) {
     const detail::profile::Picker* const p = PickerOf(skinRow);
-    return p && i < p->names.size() ? p->names[i] : std::string();
+    if (!p) return {};
+    const size_t row = SkinRow(*p, i);
+    return row < p->names.size() ? p->names[row] : std::string();
 }
 
 void* SkinListButton(const coop::config_registry::Row* skinRow, size_t i) {
     detail::profile::Picker* const p = PickerOf(skinRow);
-    return p ? p->list.RowButton(static_cast<int>(i)) : nullptr;
+    return p ? p->list.RowButton(static_cast<int>(SkinRow(*p, i))) : nullptr;
+}
+
+void SkinListReveal(const coop::config_registry::Row* skinRow, size_t i) {
+    detail::profile::Picker* const p = PickerOf(skinRow);
+    if (p) p->list.Reveal(static_cast<int>(SkinRow(*p, i)));
+}
+
+bool SkinListLine(const coop::config_registry::Row* skinRow, size_t line, std::wstring& label, std::string& name) {
+    const detail::profile::Picker* const p = PickerOf(skinRow);
+    if (!p || !p->list.IsOpen() || line >= p->labels.size() || line >= p->names.size()) return false;
+    label = p->labels[line];
+    name = p->names[line];
+    return true;
 }
 
 }  // namespace ui::mod_settings

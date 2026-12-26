@@ -277,3 +277,13 @@
 #include "coop/config/config_registry_rows_dev_skin_list_drill.inc"
 // The living Erie's drill and red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_erie.inc"
+// The drill of the state lanes told by the game's own events: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_state_events.inc"
+// What custom skins cost: its drill and red, their own file, one concept.
+#include "coop/config/config_registry_rows_dev_skin_load.inc"
+// A player's own skin files: the drill and its reds, their own file, one concept.
+#include "coop/config/config_registry_rows_dev_own_skin.inc"
+// The dead player's body drill: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_dead_body.inc"
+// The vacuum drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_vacuum.inc"

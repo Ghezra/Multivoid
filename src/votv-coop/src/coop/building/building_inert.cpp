@@ -35,10 +35,8 @@ UE_FACT_FN(kRowWetTick, "building_inert", L"customWall_wetConcrete_C", L"Receive
 // One literal on one line: the fact-row tools read a row's function name from a single string.
 UE_FACT_FN(kRowOverlap, "building_inert", L"customWall_unfinished_C", L"BndEvt__customWall_unfinished_overlap_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature", Declared);
 UE_FACT_FN(kRowBuildWall, "building_inert", L"customWall_unfinished_C", L"buildWall", Declared);
-UE_FACT_FN(kRowPosterAction, "building_inert", L"poster_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowBuilderUse, "building_inert", L"prop_wallbuilder_C", L"playerHandUse_LMB", Declared);
 UE_FACT_FN(kRowBuilderAdd, "building_inert", L"prop_wallbuilder_C", L"addWall", Declared);
-UE_FACT_FN(kRowPosterPut, "building_inert", L"prop_poster_C", L"put", Declared);
 UE_FACT_FN(kRowNailUse, "building_inert", L"prop_nail_C", L"playerHandUse_LMB", Declared);
 UE_FACT_FN(kRowTryGetNail, "building_inert", L"mainPlayer_C", L"tryGetNail", Declared);
 UE_FACT_FN(kRowPinUse, "building_inert", L"prop_pin_C", L"playerHandUse_RMB", Declared);
@@ -49,17 +47,12 @@ constexpr int kTagFix = 0x42494E31;
 constexpr int kTagWetTick = 0x42494E32;
 constexpr int kTagOverlap = 0x42494E33;
 constexpr int kTagBuildWall = 0x42494E34;
-constexpr int kTagAction = 0x42494E35;
 constexpr int kTagBuilderUse = 0x42494E36;
 constexpr int kTagBuilderAdd = 0x42494E37;
-constexpr int kTagPosterPut = 0x42494E38;
 constexpr int kTagNailUse = 0x42494E39;
 constexpr int kTagTryGetNail = 0x42494E3A;
 constexpr int kTagFixing = 0x42494E3B;
 constexpr int kTagPinUse = 0x42494E3C;
-// The poster's take and its change action (the picker): the two a client may not run.
-constexpr uint8_t kActionTake = 7;
-constexpr uint8_t kActionPicker = 4;
 
 // The hint a player's own act is answered with, and the counters the drill reads.
 constexpr float kHintGapS = 10.f;   // world seconds between two hints said
@@ -68,7 +61,6 @@ float    g_lastHintAt = 0.f;
 bool     g_haveHint = false;
 uint32_t g_cancelled[kActCount];
 uint32_t g_requested[kActCount];
-uint32_t g_hintsAsked = 0;  // every row's requests, counted or not
 
 // The display gate: one hint per kHintGapS of the world's own clock, read where the cancel runs.
 void SayHint(const char* row) {
@@ -89,7 +81,6 @@ void SayHint(const char* row) {
 void RequestHint(const char* row, uint32_t* counter) {
     if (BSD::CurrentArm() == BSD::Arm::BuildHintOff) return;
     if (counter) ++*counter;
-    ++g_hintsAsked;
     SayHint(row);
 }
 
@@ -148,17 +139,6 @@ SG::Verdict OnFixPre(const SG::Call& c) {
     return SG::Verdict::Cancel;
 }
 
-SG::Verdict OnPosterActionPre(const SG::Call& c) {
-    const uint8_t action = TakeOrPickerAction(c);
-    if (action == 0 || !ClientMustCancel()) return SG::Verdict::Run;
-    switch (Ask(action == kActionTake ? AskAct::PosterTake : AskAct::PosterPicker, c)) {
-    case AskAnswer::Run: return SG::Verdict::Run;
-    case AskAnswer::Cancel: return SG::Verdict::Cancel;
-    case AskAnswer::None: break;
-    }
-    return ActVerdict("poster_C::actionOptionIndex");
-}
-
 SG::Verdict OnBuilderUsePre(const SG::Call& c) {
     // [fork] With the hook the press runs: the tool's preview and its release's addWall, which the hook asks of the host.
     if (g_ask && BSD::CurrentArm() == BSD::Arm::Off && MustCancelBuild()) return SG::Verdict::Run;
@@ -183,9 +163,6 @@ SG::Verdict OnBuilderAddPre(const SG::Call& c) {
     return v;
 }
 
-SG::Verdict OnPosterPutPre(const SG::Call& c) {
-    return CancelBuild(dev::Act::PosterPut, "prop_poster_C::put", AskAct::PosterPut, c);
-}
 SG::Verdict OnNailUsePre(const SG::Call& c) {
     return CancelBuild(dev::Act::NailUse, "prop_nail_C::playerHandUse_LMB", AskAct::NailUse, c);
 }
@@ -246,10 +223,8 @@ BW::Row g_rows[] = {
     {&kRowWetTick, kTagWetTick, &OnWetTickPre, nullptr},
     {&kRowOverlap, kTagOverlap, &OnOverlapPre, nullptr},
     {&kRowBuildWall, kTagBuildWall, &OnBuildWallPre, nullptr},
-    {&kRowPosterAction, kTagAction, &OnPosterActionPre, nullptr},
     {&kRowBuilderUse, kTagBuilderUse, &OnBuilderUsePre, nullptr},
     {&kRowBuilderAdd, kTagBuilderAdd, &OnBuilderAddPre, nullptr},
-    {&kRowPosterPut, kTagPosterPut, &OnPosterPutPre, nullptr},
     {&kRowNailUse, kTagNailUse, &OnNailUsePre, nullptr},
     {&kRowTryGetNail, kTagTryGetNail, &OnTryGetNailPre, nullptr},
     {&kRowFixing, kTagFixing, &OnFixingPre, nullptr},
@@ -271,18 +246,7 @@ AskAnswer Ask(AskAct act, const SG::Call& call) {
 namespace dev {
 uint32_t Cancelled(Act a) { return g_cancelled[static_cast<size_t>(a)]; }
 uint32_t HintRequested(Act a) { return g_requested[static_cast<size_t>(a)]; }
-uint32_t HintsAsked() { return g_hintsAsked; }
 }  // namespace dev
-
-uint8_t TakeOrPickerAction(const SG::Call& c) {
-    static R::ParamOffset sActionOff{L"action"};
-    const int32_t off = sActionOff.Of(c.function);
-    if (off < 0 || !c.locals) return 0;
-    const uint8_t action = c.locals[off];
-    return action == kActionTake || action == kActionPicker ? action : 0;
-}
-
-void AskHint(const char* row) { RequestHint(row, nullptr); }
 
 bool ClientMustCancel() {
     if (!coop::building_lifecycle::ActiveSession(coop::net::Role::Client)) return false;

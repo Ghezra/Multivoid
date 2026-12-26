@@ -37,6 +37,7 @@ set(VOTVCOOP_SOURCES
     src/coop/player/local_death_edge.cpp
     src/coop/player/client_model.cpp
     src/coop/player/skin_effects.cpp
+    src/coop/player/file_skin_source.cpp
     src/coop/player/skin_label.cpp
     src/coop/player/skin_registry.cpp
     src/coop/player/skin_registry_selftest.cpp
@@ -47,6 +48,10 @@ set(VOTVCOOP_SOURCES
     src/coop/skin_file/skin_file.cpp
     src/coop/skin_file/skin_file_build.cpp
     src/coop/skin_file/skin_file_selftest.cpp
+    src/coop/skin_file/skin_library.cpp
+    src/coop/skin_file/skin_maker.cpp
+    src/coop/skin_file/skin_source.cpp
+    src/coop/skin_file/skin_worker.cpp
     src/coop/requester_feedback/requester_feedback.cpp
     src/coop/save/save_block.cpp
     src/coop/save/save_button_disable.cpp
@@ -57,6 +62,7 @@ set(VOTVCOOP_SOURCES
     src/coop/player/nameplate.cpp
     src/coop/player/plate_style.cpp
     src/coop/player/plate_style_selftest.cpp
+    src/coop/player/plate_lift.cpp
     src/coop/player/nick_color.cpp
     src/coop/player/plate_right.cpp
     src/coop/player/nickname_arbiter.cpp
@@ -251,6 +257,7 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/creature_show_copy.cpp
     src/coop/creatures/creature_show_host.cpp
     src/coop/creatures/creature_show_looks.cpp
+    src/coop/creatures/creature_show_natives.cpp
     src/coop/creatures/creature_show_table.cpp
     src/coop/creatures/creature_show_wire.cpp
     src/coop/creatures/creature_hit.cpp
@@ -313,7 +320,9 @@ set(VOTVCOOP_SOURCES
     src/coop/building/building_watch.cpp
     src/coop/building/building_apply.cpp
     src/coop/building/building_inert.cpp
-    src/coop/building/building_inert_rug.cpp
+    src/coop/building/roll_act.cpp
+    src/coop/building/roll_ask.cpp
+    src/coop/building/roll_bound.cpp
     src/coop/building/building_nail.cpp
     src/coop/building/hit_target_building.cpp
     src/coop/element/element.cpp

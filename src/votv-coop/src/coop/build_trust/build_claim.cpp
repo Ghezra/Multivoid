@@ -9,7 +9,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/net/protocol.h"  // kProtocolVersion -- the build number a claimed signature must name
+#include "coop/net/build_number.h"  // kProtocolVersion -- the build number a claimed signature must name
 #include "coop/text/utf8_codec.h"
 #include "coop/version.h"
 #include "l10n/l10n.h"

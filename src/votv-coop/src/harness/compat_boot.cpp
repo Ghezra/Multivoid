@@ -5,7 +5,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/game_build/game_build.h"
-#include "coop/net/protocol.h"
+#include "coop/net/build_number.h"
 #include "coop/version.h"
 #include "harness/compat_report.h"
 #include "harness/fingerprint_census.h"

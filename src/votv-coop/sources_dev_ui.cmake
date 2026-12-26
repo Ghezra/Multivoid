@@ -11,6 +11,8 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/nameplate_probe_plates.cpp
     src/coop/dev/nameplate_drill.cpp
     src/coop/dev/nameplate_drill_style.cpp
+    src/coop/dev/nameplate_drill_hold.cpp
+    src/coop/dev/nameplate_drill_skins.cpp
     src/coop/dev/nameplate_drill_layout.cpp
     src/coop/dev/nameplate_stage.cpp
     src/coop/dev/away_drill.cpp
@@ -49,6 +51,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/hs_drill_window.cpp
     src/coop/dev/hs_drill_newsave.cpp
     src/coop/dev/hs_drill_port_busy.cpp
+    src/coop/dev/hs_drill_rows.cpp
     src/coop/dev/menu_key_drill.cpp
     src/coop/dev/keys_drill.cpp
     src/coop/dev/keys_drill_menu.cpp

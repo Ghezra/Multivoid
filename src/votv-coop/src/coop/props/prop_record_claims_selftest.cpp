@@ -97,7 +97,7 @@ bool RunKeepSelftest() {
         ok(table::Resolve(claims, [](const std::wstring&) { return false; }).fields.empty(), "a class no claim covers resolved fields");
 
         // The awaited-record judge: new once, resolved with the class, never beside a whole-class claim.
-        const AcceptFn judge = [](void*, uint8_t, const SR::SaveRecord&) { return false; };
+        const AcceptFn judge = [](void*, uint8_t, const SR::SaveRecord&) { return Judged::Refuse; };
         ok(table::AddFields(claims, L"K", {every_peer}, KeepScope::EveryPeer, judge) == table::Added::Changed, "a judge was not new");
         ok(table::AddFields(claims, L"K", {every_peer}, KeepScope::EveryPeer, judge) == table::Added::Already, "a repeat judge changed the table");
         ok(table::Resolve(claims, covers).accept == judge, "a class's judge did not resolve");

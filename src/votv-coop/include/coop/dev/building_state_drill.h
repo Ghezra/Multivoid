@@ -9,8 +9,8 @@
 // Values: off | green | birth_off (h1) | xform_off (h1) | record_off (h2) | crack_off (h2) | inert_off (h4) | destroy_off
 // (h5) | swap_destroy_off (h7) | replay_state_off (h6) | dupe_on_rejoin (h6) | client_build_off (h8) | build_hint_off (h8),
 // each skipping one step so its leg FAILs; poster (h3 alone, one client, the level's poster class) and its red poster_case_off
-// (names compared letter for letter: no birth written, h3 FAILs). rug (r1..r5: lay, paint, the client's own calls, take up,
-// rejoin) and its reds rug_birth_off (r1), rug_inert_off (r3), rug_replay_off (r5); rug_alone, a host with no guest.
+// (names compared letter for letter: no birth written, h3 FAILs). rug (r1..r5: lay, paint, the client's own calls that ask nothing,
+// take up, rejoin) and its reds rug_birth_off (r1), rug_inert_off (r3), rug_replay_off (r5); rug_alone, a host with no guest.
 // PASS after h6, after h3 in the poster arm, after r5 in the rug arm. Hit and nail arms: below.
 
 #pragma once

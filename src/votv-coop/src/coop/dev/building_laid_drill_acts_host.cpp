@@ -43,8 +43,8 @@ bool Late(const char* why) {
     return true;
 }
 
-bool IsTake() { return CurrentArm() == Arm::Take || CurrentArm() == Arm::TakeCandle; }
-bool IsPut() { return CurrentArm() == Arm::Put || CurrentArm() == Arm::PutCandle || CurrentArm() == Arm::PutLights; }
+bool IsTake() { return CurrentArm() == Arm::TakeCandle; }
+bool IsPut() { return CurrentArm() == Arm::PutCandle || CurrentArm() == Arm::PutLights; }
 
 void OnSent(uint8_t op, uint32_t eid, coop::building_birth::dev::SendOutcome outcome) {
     if (op == coop::net::kBuildingStateDestroy && outcome == coop::building_birth::dev::SendOutcome::Sent) g_destroyedEid = eid;

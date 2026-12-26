@@ -1,13 +1,13 @@
-// coop/dev/building_state_drill_rug_client.cpp -- the rug arm's client judging, and its own lay, take-up and picker calls,
-// each of which must be cancelled; see coop/dev/building_state_drill.h.
+// coop/dev/building_state_drill_rug_client.cpp -- the rug arm's client judging, and its own calls that ask nothing of the
+// host, each of which must be cancelled here: the lays from the hand and on the ground of rolls it does not hold, and a
+// rug's picker, which is hinted; see coop/dev/building_state_drill.h. The calls that ask are the roll drill's.
 // Each mark is judged once the op before it has been applied; the words beside it, written by the host before the mark was
 // sent, carry what the op does not (a rug's class, type and picture file name, the ids of the rolls).
 
 #include "building_state_drill_detail.h"
 
 #include "coop/building/building_adopt.h"
-#include "coop/building/building_inert.h"
-#include "coop/building/building_inert_rug.h"
+#include "coop/building/roll_ask.h"
 #include "coop/element/building.h"
 #include "coop/element/mirror_managers.h"  // BuildingMirrors
 #include "harness/autotest/peer_signal.h"
@@ -30,7 +30,7 @@ namespace {
 namespace PS = harness::autotest::peer_signal;
 namespace R  = ue_wrap::reflection;
 namespace BS = coop::building_state;
-namespace RI = coop::building_inert_rug;
+namespace RA = coop::roll_act;
 using coop::rig_verdict::Outcome;
 
 void* CopyOf(uint32_t eid) {
@@ -72,12 +72,11 @@ bool JudgeRug(const BS::Decoded& op, const std::string& facts, const char* leg) 
     return true;
 }
 
-// r3: one of the client's own calls. The thing it was made on still stands, the world holds as many rugs and rolls, and the
-// row that cancels it answered once, asking for the hint when the call is a player's act and for none when it is not.
-bool Try(const char* what, const char* thing, void* on, RI::RugRow row, bool (*call)(void*)) {
+// r3: one of the client's own calls. The thing it was made on still stands, the world holds as many rugs and rolls, and
+// the call was cancelled once, with nothing asked of the host and `hints` said here.
+bool Try(const char* what, const char* thing, void* on, uint32_t hints, bool (*call)(void*)) {
     const int rugs = CountRugs(), rolls = CountRolls();
-    const uint32_t cancelled = RI::Cancelled(row), hints = coop::building_inert::dev::HintsAsked();
-    const uint32_t asks = row == RI::RugRow::PlaceGround ? 0 : 1;
+    const RA::dev::Counts before = RA::dev::Read();
     if (!on || rugs < 0 || rolls < 0 || !call(on)) {
         End(Outcome::Invalid, "r3: the client could not make its own call (%s)", what);
         return false;
@@ -92,20 +91,20 @@ bool Try(const char* what, const char* thing, void* on, RI::RugRow row, bool (*c
             rugs, rolls);
         return false;
     }
-    if (RI::Cancelled(row) != cancelled + 1) {
-        End(Outcome::Fail, "r3: %s was not cancelled (%u cancels, expected %u)", what, RI::Cancelled(row), cancelled + 1);
+    const RA::dev::Counts now = RA::dev::Read();
+    if (now.cancels != before.cancels + 1) {
+        End(Outcome::Fail, "r3: %s was not cancelled (%u cancels, expected 1)", what, now.cancels - before.cancels);
         return false;
     }
-    if (coop::building_inert::dev::HintsAsked() != hints + asks) {
-        End(Outcome::Fail, "r3: %s asked for %u hint(s), expected %u", what, coop::building_inert::dev::HintsAsked() - hints, asks);
+    if (now.asks != before.asks || now.hints != before.hints + hints) {
+        End(Outcome::Fail, "r3: %s sent %u ask(s) and said %u hint(s), expected 0 and %u", what, now.asks - before.asks,
+            now.hints - before.hints, hints);
         return false;
     }
     UE_LOGI("building-state: r3 ok -- %s was cancelled", what);
     return true;
 }
 
-bool LayAction(void* roll) { return CallAction(roll, 4); }
-bool TakeAction(void* rug) { return CallAction(rug, 7); }
 bool PickerAction(void* rug) { return CallAction(rug, 4); }
 bool SetActive(void* roll) { return ue_wrap::prop::CallSetPropProps(roll, false, false, true, false); }
 bool LayFromHand(void* roll) {
@@ -114,12 +113,12 @@ bool LayFromHand(void* roll) {
 }
 
 struct Refused {
-    uint32_t d = 0, e = 0, b = 0, c = 0;  // the plain and the custom roll, the rug to take up and the painted one
+    uint32_t d = 0, e = 0, c = 0;  // the plain and the custom roll, and the painted rug
 };
 
 bool Parse(const std::string& words, Refused& out) {
     std::istringstream in(words);
-    return static_cast<bool>(in >> out.d >> out.e >> out.b >> out.c);
+    return static_cast<bool>(in >> out.d >> out.e >> out.c);
 }
 
 void JudgeRefused(const BS::Decoded& op) {
@@ -132,15 +131,13 @@ void JudgeRefused(const BS::Decoded& op) {
     }
     void* const d = PropOf(ids.d);
     void* const e = PropOf(ids.e);
-    void* const b = CopyOf(ids.b);
     void* const c = CopyOf(ids.c);
-    if (Try("the lay action on the plain roll", "roll", d, RI::RugRow::RollAct, &LayAction) &&
-        Try("the plain roll set active", "roll", d, RI::RugRow::PlaceGround, &SetActive) &&
-        Try("the custom roll set active", "roll", e, RI::RugRow::PlaceGround, &SetActive) &&
-        Try("the plain roll laid from the hand", "roll", d, RI::RugRow::PlaceHand, &LayFromHand) &&
-        Try("the custom roll laid from the hand", "roll", e, RI::RugRow::PlaceHand, &LayFromHand) &&
-        Try("the take-up of a rug", "rug", b, RI::RugRow::TakeUp, &TakeAction) &&
-        Try("the picker of a rug", "rug", c, RI::RugRow::Picker, &PickerAction))
+    // Neither roll is in this client's hand, so its hand lays send no ask.
+    if (Try("the plain roll set active", "roll", d, 0, &SetActive) &&
+        Try("the custom roll set active", "roll", e, 0, &SetActive) &&
+        Try("the plain roll laid from the hand", "roll", d, 0, &LayFromHand) &&
+        Try("the custom roll laid from the hand", "roll", e, 0, &LayFromHand) &&
+        Try("the picker of a rug", "rug", c, 1, &PickerAction))
         PS::Mark(Named("bsd-rugok3").c_str());
 }
 
@@ -189,7 +186,7 @@ bool ClientWaits(const BS::Decoded& op) {
     if (!Words(op, words)) return false;  // the judge says what is wrong
     if (op.mark.step == kStepRefuse) {
         Refused ids;
-        return Parse(words, ids) && (!PropOf(ids.d) || !PropOf(ids.e) || !CopyOf(ids.b) || !CopyOf(ids.c));
+        return Parse(words, ids) && (!PropOf(ids.d) || !PropOf(ids.e) || !CopyOf(ids.c));
     }
     if (op.mark.step == kStepTaken || op.mark.step == kStepJoinGone) {
         uint32_t roll = 0;

@@ -29,6 +29,7 @@ namespace WC = ue_wrap::widget_click;
 using ue_wrap::FLinearColor;
 
 constexpr float kRowH = PictureList::kPicturePx + 8.f;   // a row: the picture and a margin of 4 above and below
+constexpr float kLineH = 30.f;         // a heading or a disabled row: a line of text
 constexpr float kGapPx = 3.f;          // between rows (kListGapPx)
 constexpr float kBorderPx = 2.f;
 constexpr float kPadPx = kNativeRingPx + 2.f;   // the list's inset inside the frame, clear of its inner band
@@ -39,6 +40,24 @@ std::atomic<bool> g_worldChanged{false};
 
 // Game thread, inside the world identity's refresh: only the flag is stored.
 void OnWorldChange() noexcept { g_worldChanged.store(true, std::memory_order_release); }
+
+float RowHeight(const PictureList::Row& row) { return row.kind == PictureList::Row::Kind::Normal ? kRowH : kLineH; }
+
+// A row that cannot be picked: a line of text, a heading in the section header's colour, a disabled one greyed.
+void* AddLine(void* list, const PictureList::Row& row) {
+    const bool heading = row.kind == PictureList::Row::Kind::Heading;
+    void* const box = Spawn(L"SizeBox", list);
+    void* const ovl = box ? Spawn(L"Overlay", box) : nullptr;
+    // No fill weight: that writes a horizontal box's slot, and this text's slot is an overlay's.
+    void* const text = ovl ? AddText(ovl, row.label.c_str(), heading ? 15 : 17, heading ? Accent() : Dim(), kJustLeft, 0.f)
+                           : nullptr;
+    if (!text) return nullptr;
+    U::SetSizeBoxHeight(box, kLineH);
+    E::SetWidgetVisibility(box, 0);
+    U::SetSlotAlign(SlotOf(text), P::off::UOverlaySlot_HAlign, P::off::UOverlaySlot_VAlign, kLeft, kCenter);
+    SetSlotPadding(SlotOf(text), P::off::UOverlaySlot_Padding, heading ? 6.f : 10.f, 0.f, 6.f, 0.f);
+    return U::SetContent(box, ovl) ? box : nullptr;
+}
 
 }  // namespace
 
@@ -80,6 +99,7 @@ void PictureList::OnCatcher(void*, void*) {
 void PictureList::Paint(int row) {
     if (row < 0 || row >= static_cast<int>(parts_.size())) return;
     const Part& p = parts_[static_cast<size_t>(row)];
+    if (!p.btn) return;   // a heading or a disabled row keeps its colour
     const bool hovered = hovered_ == row, selected = selected_ == row;
     ApplySelectableSkin(p.face, p.edge, hovered, selected);
     E::SetTextBlockColorDispatch(p.label, selected ? Amber() : PointerLit(hovered, selected) ? Hover() : Text());
@@ -124,6 +144,13 @@ bool PictureList::Build(const std::vector<Row>& rows, float widthSlate, float xS
     parts.reserve(rows.size());
     for (size_t i = 0; i < rows.size(); ++i) {
         Part p;
+        if (rows[i].kind != Row::Kind::Normal) {
+            void* const line = AddLine(list, rows[i]);
+            if (!line) return false;
+            if (void* s = U::AddChild(list, line)) U::SetSlotPaddingLive(s, 0.f, 0.f, 0.f, i + 1 < rows.size() ? kGapPx : 0.f);
+            parts.push_back(p);
+            continue;
+        }
         void* const rowBox = Spawn(L"SizeBox", list);
         void* const btn = rowBox ? Spawn(L"Button", rowBox) : nullptr;
         void* const ovl2 = btn ? AddFramedBox(btn, RowBg(), kBorderPx) : nullptr;
@@ -201,7 +228,8 @@ bool PictureList::OpenAt(const ue_wrap::FVector2D& topLeft, const ue_wrap::FVect
         return false;
     }
     const int visible = std::min(static_cast<int>(rows.size()), kMaxVisibleRows);
-    const float height = visible * kRowH + (visible - 1) * kGapPx + 2.f * kPadPx;
+    float height = (visible - 1) * kGapPx + 2.f * kPadPx;
+    for (int i = 0; i < visible; ++i) height += RowHeight(rows[static_cast<size_t>(i)]);
     const float width = std::max(size.X / scale, kMinWidthPx);
     const float x = topLeft.X / scale;
     const float below = (topLeft.Y + size.Y) / scale;
@@ -223,8 +251,9 @@ bool PictureList::OpenAt(const ue_wrap::FVector2D& topLeft, const ue_wrap::FVect
     escape_.Reset();
     bool bound = WC::BindClicked(catcher_, &OnCatcher);
     for (const Part& p : parts_)
-        bound = bound && WC::BindClicked(p.btn, &OnClicked) && WC::BindDelegate(p.btn, L"OnHovered", &OnHovered) &&
-                WC::BindDelegate(p.btn, L"OnUnhovered", &OnUnhovered);
+        if (p.btn)
+            bound = bound && WC::BindClicked(p.btn, &OnClicked) && WC::BindDelegate(p.btn, L"OnHovered", &OnHovered) &&
+                    WC::BindDelegate(p.btn, L"OnUnhovered", &OnUnhovered);
     if (!bound) {
         UE_LOGW("native_screen: a picture list's events could not be bound");
         Close();
@@ -240,6 +269,7 @@ bool PictureList::OpenAt(const ue_wrap::FVector2D& topLeft, const ue_wrap::FVect
 void PictureList::SetTexture(int row, void* texture) {
     if (!open_ || row < 0 || row >= static_cast<int>(parts_.size())) return;
     void* const image = parts_[static_cast<size_t>(row)].image;
+    if (!image) return;
     if (texture) {
         U::SetImageTint(image, FLinearColor{1.f, 1.f, 1.f, 1.f});
         U::SetImageTexture(image, texture);
@@ -251,7 +281,8 @@ void PictureList::SetTexture(int row, void* texture) {
 void PictureList::Close() {
     if (!open_) return;
     if (catcher_) WC::Unbind(catcher_);
-    for (const Part& p : parts_) WC::Unbind(p.btn);
+    for (const Part& p : parts_)
+        if (p.btn) WC::Unbind(p.btn);
     if (root_.Held() && R::IsLiveByIndex(root_.Raw(), rootIdx_)) E::RemoveWidgetFromViewport(root_.Raw());
     root_.Release();
     rootIdx_ = -1;
@@ -280,6 +311,11 @@ void PictureList::Tick() {
     }
     uint32_t pressId = 0;
     if (closeAsked_ || escape_.Take(pressId)) Close();
+}
+
+void PictureList::Reveal(int row) {
+    void* const btn = RowButton(row);
+    if (scroll_ && btn) U::ScrollWidgetIntoView(scroll_, btn);
 }
 
 void* PictureList::RowButton(int row) const {

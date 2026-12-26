@@ -46,12 +46,12 @@
 // The [net] section.
 CFG_FLAG(net_online_services, "net.online_services", "net", true, "VOTVCOOP_NET_ONLINE_SERVICES",
     L10N_MARK("When on, Multivoid contacts its server list for public games and for update and credits checks, and its relay for "
-    "joining across the internet without port forwarding. It lists your hosted game; a game you hide still registers your address, "
+    "joining across the internet without port forwarding. It lists your hosted game; a game you hide still registers your IP, "
     "the game's name and version, and how many are playing (not who). When off, no new "
-    "contact starts: play on your own network, with Join by IP, or over a VPN LAN such as Radmin. A game already "
-    "in progress keeps its connections until it ends."))
+    "contact starts: play on your own network or over a VPN LAN such as Radmin, with Join by IP, or host with Port forwarding "
+    "(UDP) with Show in the server browser unticked. A game already in progress keeps its connections until it ends."))
 CFG_ROWFLAGS(net_online_services, kRowLive)
-CFG_LABEL(net_online_services, L10N_MARK("Online services: server list, hosting list, relay"))
+CFG_LABEL(net_online_services, L10N_MARK("Master server and relay"))
 CFG_SCOPE(net_online_services, Machine)
 CFG_PLACE(net_online_services, Settings)
 CFG_STRING(net_nick, "net.nick", "net", kMyNameDefault, "VOTVCOOP_NET_NICK", true,
@@ -101,8 +101,8 @@ CFG_STRING(net_join_password, "net.join_password", "net", "", "VOTVCOOP_NET_JOIN
 CFG_SCOPE(net_join_password, Machine)
 CFG_FILE_ONLY(net_join_password, "a script's or a screenless join's: Join a game asks for the password")
 // The host window's other answers, remembered like the password: the name friends see and whether the game shows in the server
-// browser; and how friends reach it, which is a setting of its own. Read where the window opens and where a host starts, so a
-// set is followed.
+// browser; and beside them the player limit and how friends reach it, which are Settings rows. Read where the window opens and
+// where a host starts, so a set is followed.
 CFG_STRING(net_lobby_name, "net.lobby_name", "net", "", "VOTVCOOP_NET_LOBBY_NAME", false,
     "The name of the sessions you host, as the server browser lists it. Empty means your display name plus 's game, or "
     "Multivoid game with Show my name in server lists off.")
@@ -110,14 +110,15 @@ CFG_SCOPE(net_lobby_name, Host)
 CFG_PLACE(net_lobby_name, HostWindow)
 CFG_ROWFLAGS(net_lobby_name, kRowLive | kRowPersonText)
 CFG_FLAG(net_lobby_listed, "net.lobby_listed", "net", true, "VOTVCOOP_NET_LOBBY_LISTED",
-    "Whether a game you host shows in the server browser. A game that is not shown is found by its join code only. It still registers your address, the game's name and version, and how many "
+    "Whether a game you host shows in the server browser. A game that is not shown is found by its join code only. "
+    "It still registers your IP, the game's name and version, and how many "
     "are playing (not who) with the server list; that is how its join code works.")
 CFG_SCOPE(net_lobby_listed, Host)
 CFG_PLACE(net_lobby_listed, HostWindow)
 CFG_ROWFLAGS(net_lobby_listed, kRowLive)
 CFG_ENUM(net_lobby_hosting, "net.lobby_hosting", "net", "auto", "auto|direct", "VOTVCOOP_NET_LOBBY_HOSTING",
-    "How the games you host are reached: auto = the server list introduces your friends to you (no setup), direct = an open "
-    "port friends connect to straight (you forward the port).")
+    "How the games you host are reached (Connection type): auto = NAT traversal / relay (no port to open), direct = port "
+    "forwarding (UDP): friends connect to your IP, and you forward the port.")
 CFG_SCOPE(net_lobby_hosting, Host)
 CFG_PLACE(net_lobby_hosting, Settings)
 CFG_STRING(net_server, "net.server", "net", "", "VOTVCOOP_NET_SERVER", false,
@@ -127,9 +128,9 @@ CFG_SCOPE(net_server, Host)
 CFG_FILE_ONLY(net_server, "the mod writes it itself")
 CFG_ROWFLAGS(net_server, kRowPersonText)
 CFG_INT(net_port, "net.port", "net", ::coop::net::kDefaultPort, 1, 65535, "VOTVCOOP_NET_PORT",
-    L10N_MARK("The port an Open port game listens on. Friends outside your network can join only when it is forwarded to this "
-              "PC in your router. A number from 1 to 65535; anything else is not taken. Applies to the next game you host. "
-              "The default is 47621."))
+    L10N_MARK("The UDP port your game listens on with Port forwarding. Friends outside your network can join only when it is "
+              "forwarded to this PC in your router. A number from 1 to 65535; anything else is not taken. Applies to the next "
+              "game you host. The default is 47621."))
 CFG_SCOPE(net_port, Host)
 CFG_PLACE(net_port, Settings)
 CFG_ROWFLAGS(net_port, kRowServer)
@@ -201,11 +202,11 @@ CFG_STRING(net_turn_pass, "net.turn_pass", "net", "", "VOTVCOOP_NET_TURN_PASS", 
 CFG_SCOPE(net_turn_pass, Machine)
 CFG_FILE_ONLY(net_turn_pass, "a self-hoster's or a script's: the official flow needs no value here")
 CFG_ENUM_FAILCLOSED(net_ice, "net.ice", "net", "all", "all|relay", nullptr, "VOTVCOOP_NET_ICE",
-    "What other players see of your address. all = every path, direct first; relay = only "
-    "through a TURN relay (the lobby master's, or net.turn), so peers see the relay's address "
-    "instead of yours, and joining a direct lobby or by address is refused, since that would "
-    "show the host yours (hosting DIRECT still publishes your address). Any other value, or a "
-    "multivoid.ini that cannot be read, refuses automatic sessions and every direct join until "
+    "What other players see of your IP (Route (ICE)). all = every path, direct first; relay = only "
+    "through a TURN relay (the lobby master's, or net.turn), so peers see the relay's IP "
+    "instead of yours, and joining a port forwarding game or by IP is refused, since that would "
+    "show the host yours (hosting with port forwarding still publishes your IP). Any other value, or a "
+    "multivoid.ini that cannot be read, refuses NAT traversal sessions and every direct join until "
     "it is fixed.")
 CFG_SCOPE(net_ice, Machine)
 CFG_PLACE(net_ice, Settings)
@@ -357,32 +358,37 @@ CFG_FLOAT(ui_chat_size, "ui.chat.size", "ui", 1.0f, 0.75, 2.0, nullptr,
 CFG_SCOPE(ui_chat_size, Machine)
 CFG_PLACE(ui_chat_size, Settings)
 // Which system lines this player sees, and where: popup = the game's own popup (the chat while the game's popups setting is off),
-// chat = the chat feed, off = not shown. coop/notice/hint_feed's wiring reads them; a host's chat.* row can silence a kind.
-CFG_ENUM(ui_messages_connecting, "ui.messages.connecting", "ui", "popup", "popup|chat|off", nullptr,
+// chat = the chat feed, off = not shown. By default a popup is about this player (an answer to what they did, a thing they must
+// know) and the chat is about the others. coop/notice/hint_feed's wiring reads them; a host's chat.* row can silence a kind.
+CFG_ENUM(ui_messages_connecting, "ui.messages.connecting", "ui", "chat", "popup|chat|off", nullptr,
     "Where the line saying somebody is connecting goes; only the host gets it.")
 CFG_SCOPE(ui_messages_connecting, Machine)
 CFG_PLACE(ui_messages_connecting, Settings)
-CFG_ENUM(ui_messages_joins, "ui.messages.joins", "ui", "popup", "popup|chat|off", nullptr,
+CFG_ENUM(ui_messages_joins, "ui.messages.joins", "ui", "chat", "popup|chat|off", nullptr,
     "Where the lines of players joining and leaving go.")
 CFG_SCOPE(ui_messages_joins, Machine)
 CFG_PLACE(ui_messages_joins, Settings)
-CFG_ENUM(ui_messages_skins, "ui.messages.skins", "ui", "popup", "popup|chat|off", nullptr,
+CFG_ENUM(ui_messages_skins, "ui.messages.skins", "ui", "chat", "popup|chat|off", nullptr,
     "Where the line of a player changing their skin goes.")
 CFG_SCOPE(ui_messages_skins, Machine)
 CFG_PLACE(ui_messages_skins, Settings)
-CFG_ENUM(ui_messages_shared_work, "ui.messages.shared_work", "ui", "popup", "popup|chat|off", nullptr,
+CFG_ENUM(ui_messages_shared_work, "ui.messages.shared_work", "ui", "chat", "popup|chat|off", nullptr,
     "Where the lines of a deleted email or a caught signal go.")
 CFG_SCOPE(ui_messages_shared_work, Machine)
 CFG_PLACE(ui_messages_shared_work, Settings)
-CFG_ENUM(ui_messages_host_rest, "ui.messages.host_rest", "ui", "popup", "popup|chat|off", nullptr,
+CFG_ENUM(ui_messages_host_rest, "ui.messages.host_rest", "ui", "chat", "popup|chat|off", nullptr,
     "Where the lines of the host sleeping or saving go; a save that failed is not one.")
 CFG_SCOPE(ui_messages_host_rest, Machine)
 CFG_PLACE(ui_messages_host_rest, Settings)
+CFG_ENUM(ui_messages_content, "ui.messages.content", "ui", "chat", "popup|chat|off", nullptr,
+    "Where the line saying the host added custom content this player has not downloaded goes.")
+CFG_SCOPE(ui_messages_content, Machine)
+CFG_PLACE(ui_messages_content, Settings)
 CFG_ENUM(ui_messages_rules, "ui.messages.rules", "ui", "popup", "popup|chat|off", nullptr,
     "Where the lines of a changed co-op rule go.")
 CFG_SCOPE(ui_messages_rules, Machine)
 CFG_PLACE(ui_messages_rules, Settings)
-CFG_ENUM(ui_messages_cheats, "ui.messages.cheats", "ui", "popup", "popup|chat|off", nullptr,
+CFG_ENUM(ui_messages_cheats, "ui.messages.cheats", "ui", "chat", "popup|chat|off", nullptr,
     "Where the lines of cheats players use go.")
 CFG_SCOPE(ui_messages_cheats, Machine)
 CFG_PLACE(ui_messages_cheats, Settings)
@@ -558,7 +564,7 @@ CFG_SCOPE(chat_joins, Server)
 CFG_PLACE(chat_joins, Settings)
 CFG_ROWFLAGS(chat_joins, kRowServer | kRowReplicated | kRowLive | kRowNotify)
 CFG_LABEL(chat_joins, L10N_MARK("Tell everyone when someone joins or leaves"))
-CFG_FLAG(chat_skin_changes, "chat.skin_changes", "ui", true, nullptr,
+CFG_FLAG(chat_skin_changes, "chat.skin_changes", "ui", false, nullptr,
     L10N_MARK("Off: nobody in your game sees them, you included."))
 CFG_SCOPE(chat_skin_changes, Server)
 CFG_PLACE(chat_skin_changes, Settings)
@@ -650,8 +656,8 @@ CFG_STRING(world_holidays_today, "world.holidays_today", "world", "auto", nullpt
 CFG_SCOPE(world_holidays_today, Server)
 CFG_ROWFLAGS(world_holidays_today, kRowServer | kRowReplicated | kRowLive | kRowResult)
 CFG_FLAG(net_hunger_shared, "net.hunger_shared", "net", false, "VOTVCOOP_NET_HUNGER_SHARED",
-    L10N_MARK("The more players, the slower everyone gets hungry: about three quarters of the usual speed with two, just "
-              "over half with four."))
+    L10N_MARK("The more players, the slower everyone gets hungry: 0.74 of the usual speed with two, 0.54 with four, 0.40 "
+              "with eight."))
 CFG_SCOPE(net_hunger_shared, Server)
 CFG_PLACE(net_hunger_shared, Settings)
 CFG_ROWFLAGS(net_hunger_shared, kRowServer | kRowReplicated | kRowLive | kRowNotify)
@@ -725,7 +731,7 @@ CFG_ENUM_FAILCLOSED(content_keep, "content.keep", "content", "1024", "off|256|10
 CFG_SCOPE(content_keep, Machine)
 CFG_PLACE(content_keep, Settings)
 CFG_ROWFLAGS(content_keep, kRowLive)
-CFG_LABEL(content_keep, L10N_MARK("Keep downloads on this PC"))
+CFG_LABEL(content_keep, L10N_MARK("Content cache"))
 
 // The [dev] section, its own file: it grows with every drill, and the rows above are the product's. A row between this
 // line and CFG_DEV_END that says no scope is Dev; a row after CFG_DEV_END must say its scope.

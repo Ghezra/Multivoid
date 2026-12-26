@@ -1,7 +1,8 @@
 // coop/dev/printer_model_drill_client.h (the src tree, private) -- what the guest's half of the printer model drill shares:
 // printer_model_drill_client (its steps' state, the offer window and what it reads of the host's objects),
 // printer_model_drill_client_print (the print arm: the job and its mirror, the held and the flying box, the rejoin) and
-// printer_model_drill_client_arms (join, off, bad) and printer_model_drill_client_late (late). Nothing outside coop/dev includes it.
+// printer_model_drill_client_arms (join, off, bad), printer_model_drill_client_late (late) and printer_model_drill_client_noyes
+// (noyes). Nothing outside coop/dev includes it.
 
 #pragma once
 
@@ -22,7 +23,8 @@ enum class C {
     Window, Applied, JoinMirror, Models, Reopened, Nothing, // join
     OffA, OffBox, OffBack, OffB,                            // off
     Six, Refused,                                           // bad
-    Quiet, First, Shown, Second, NotNow, Third, Denied, Hands   // late
+    Quiet, First, Pair, PairYes, Shown, Later, LaterPic, LaterNo, Denied, Hands,   // late
+    NoOffer, NoBox, NoLater, NoMenu, NoPlayers, NoPage, NoContent, NoAgain, NoShown   // noyes
 };
 
 constexpr size_t kPictures = static_cast<size_t>(coop::content_policy::Kind::Pictures);
@@ -43,7 +45,12 @@ bool IsBox(const Shape& s);
 bool ListsUp(coop::content_policy::offer_prompt::Snapshot& snap, bool pictures);
 // Download, as the dialog's click posts it: a tick per kind, "moved" where it ends elsewhere than it started.
 void Download(const coop::content_policy::offer_prompt::Snapshot& snap, bool pictures, bool models);
+// Not now, as the dialog's click posts it: every tick left as it started.
+void NotNow(const coop::content_policy::offer_prompt::Snapshot& snap);
 bool StartsTicked(const coop::content_policy::offer_prompt::Snapshot& snap, size_t kind);
+// The lines of new custom content this guest was told so far, and its connection to the host as this step found it.
+uint64_t ContentLines();
+uint32_t HostConnection();
 uint32_t Landed(coop::content_policy::Kind kind);
 
 // The running job's mirror on this guest's printer. JobSaid takes the host's two lines of the job, MirrorShows judges the
@@ -62,5 +69,7 @@ void ArmsCleanup();
 void ArmsReset();
 bool LateStep(C c);
 void LateReset();
+bool NoyesStep(C c);
+void NoyesReset();
 
 }  // namespace coop::dev::printer_model_drill::detail::guest

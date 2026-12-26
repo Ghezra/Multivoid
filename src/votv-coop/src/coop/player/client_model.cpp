@@ -120,6 +120,7 @@ void* GetSkinMesh(const std::string& name) {
     // A dressed skin's body is its base's; the dress is coop/player/skin_effects'.
     if (coop::skins::OutfitOf(name) != coop::skins::Outfit::None)
         return coop::skins::IsValidAppearance(name) ? GetSkinMesh(coop::skins::BaseSkin(name)) : nullptr;
+    if (coop::skins::IsFileSkin(name)) return coop::file_skins::Ask(name).mesh;
     // A name the installed list does not hold is refused before any load: no cache row, no path built.
     if (IsNativeSkin(name) || !coop::skins::FindEntry(name)) return nullptr;
     // Builtin kerfur skins are the game's own kerfurOmegaV1_Skeleton bodies (no pak; materials ship with the mesh).
@@ -127,19 +128,23 @@ void* GetSkinMesh(const std::string& name) {
 }
 
 void* GetSkinTexture(const std::string& name) {
+    if (coop::skins::IsFileSkin(name)) return coop::file_skins::Ask(name).texture;
     if (IsNativeSkin(name) || !coop::skins::FindEntry(name)) return nullptr;
     if (coop::skins::BuiltinSkinPath(name)) return nullptr;  // builtins carry their own materials
     return ResolveCached(g_texCache, name, &TexturePathOf, "texture");
 }
 
-bool CanWearSkin(const std::string& name) {
+Wearable CanWear(const std::string& name) {
     // Ships with the game: no pak to be missing.
-    if (IsNativeSkin(name) || coop::skins::BuiltinSkinPath(name)) return true;
+    if (IsNativeSkin(name) || coop::skins::BuiltinSkinPath(name)) return Wearable::Yes;
+    if (coop::skins::IsFileSkin(name)) return coop::file_skins::Ask(name).state;
     // THE ATOMIC PAIR the apply insists on -- see ApplySkinToBody: a pak skin's mesh without
     // its atlas renders in the kel material, so the apply defers, and a gate that stopped at
     // the mesh would promise something the apply refuses.
-    return GetSkinMesh(name) && GetSkinTexture(name);
+    return GetSkinMesh(name) && GetSkinTexture(name) ? Wearable::Yes : Wearable::No;
 }
+
+bool CanWearSkin(const std::string& name) { return CanWear(name) == Wearable::Yes; }
 
 void ForgetMisses() {
     for (std::map<std::string, CachedAsset>* cache : {&g_meshCache, &g_texCache})
@@ -203,9 +208,12 @@ bool ApplySkinToBody(void* mainPlayerActor, const std::string& key, void* native
     // over the builtin's material.
     int bound = 0;
     void* tex = GetSkinTexture(name);
+    const bool file = coop::skins::IsFileSkin(name);
     for (void* comp : comps) {
         if (!comp) continue;
         if (tex) {
+            // A file skin's instance is made of its mesh's own material, not of a previous skin's override.
+            if (file) E::SetComponentMaterial(comp, 0, nullptr);
             void* mid = E::CreateDynamicMaterialInstance(comp, 0);
             if (mid && E::SetTextureParameterValue(mid, L"tex", tex)) ++bound;
         } else {

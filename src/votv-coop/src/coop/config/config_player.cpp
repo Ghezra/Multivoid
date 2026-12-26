@@ -15,6 +15,7 @@
 #include "ue_wrap/core/log.h"
 
 #include <atomic>
+#include <cctype>
 #include <string>
 
 namespace coop::config {
@@ -77,6 +78,9 @@ std::string ReadPlayerSkin() {
                     persisted ? "persisted to multivoid.ini" : "SESSION-ONLY -- ini write failed");
         }
     }
+    // A skin file's name is compared and listed in lower case, however the line was typed.
+    if (coop::skins::IsFileSkin(skin))
+        for (char& c : skin) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return skin;
 }
 

@@ -4,11 +4,13 @@
 // The facts come from coop::nameplate (its Update projects each puppet's head, the distance fade and scale, the
 // occlusion, the vitals, the ping, the voice icon, the nick colour); this module is the view of them. What a plate is made of
 // is the viewer's style (coop/player/plate_style, the plate style rows), composed by ui/nameplate_compose; this module owns
-// the lifecycle: a plate is built the first time its slot is on screen (a build that fails is tried again after two seconds, and
-// a slot stops after three in a row until the style or the world changes), built again, two a tick, when a style row or the plate
-// size row changes to another value (the old plate draws until then), written only where a value changed (the position when it moved half
-// a pixel), collapsed when it has nothing to show, and dropped with the world it was built in, which the world identity
-// announces. GAME THREAD only.
+// the lifecycle: a plate is built the first time its slot is on screen (a build that fails is tried again after two
+// seconds, and a slot stops after three in a row until the style or the world changes), built again, two a tick, when a
+// style row or the plate size row changes to another value (the old plate draws until then), written only where a value
+// changed (the position when its point is more than 0.6 px from the pixel it stands on, the distance scale in steps),
+// collapsed when it has nothing to show, and dropped with the world it was built in, which the world identity
+// announces. The screen's edges hold the plate by its body; a chat bubble holds itself, moved sideways or under the
+// body, and never moves the plate. GAME THREAD only.
 
 #pragma once
 
@@ -17,6 +19,9 @@
 #include <cstdint>
 
 namespace ui::nameplate_widget {
+
+// The room a plate and its bubble keep from the viewport's edges, in window pixels, like the positions it holds.
+inline constexpr float kMarginPx = 6.f;
 
 // Brings every plate to the snapshot coop::nameplate::Update just published. Called from the frame tail right after Update.
 void Tick();
@@ -30,6 +35,8 @@ void Place();
 // `shownTicks` counts the ticks the plate has been placed and visible since it was built.
 struct Parts {
     void*    root = nullptr;
+    void*    body = nullptr;         // every line but the chat bubble
+    void*    bubble = nullptr;       // the chat bubble's holder, collapsed while there is none
     void*    nick = nullptr;
     void*    ping = nullptr;
     void*    backdrop = nullptr;
@@ -47,15 +54,25 @@ struct Parts {
     void*    sleepText = nullptr;
     coop::plate_style::PlateSpec spec;   // the spec the plate was built from
     int      healthApplied = -1;
+    float    scale = -1.f;           // the render scale last written
     uint32_t shownTicks = 0;
 };
 // False when the slot has no live plate. Game thread.
 bool PartsOf(int slot, Parts& out);
 
+// [dev] A head point and distance scale of the nameplate drill's own for one slot's plate, in place of what the snapshot
+// projected: the plate is drawn as if the head stood there, in view. The caller owns the value and may move it while it is set;
+// nullptr gives the plate back to the snapshot. Game thread.
+struct DevHead {
+    int   slot = -1;
+    float x = 0.f, y = 0.f, scale = 1.f;
+};
+void DevSetHead(const DevHead* head);
+
 // [dev] Where a slot's plate was last put, for the tick probe to set beside the head it projects now.
 struct Placement {
     float writtenX = 0.f, writtenY = 0.f;  // the position last written, in viewport pixels
-    float heldX = 0.f, heldY = 0.f;        // the asked point after the hold that keeps a plate on the screen
+    float heldX = 0.f, heldY = 0.f;        // the asked point after the hold that keeps a plate on the screen, rounded as written
     bool  shown = false;                   // on the viewport and visible
 };
 // `x`, `y` are a head's projection. False when the slot has no live plate, none was placed yet or the viewport's size is

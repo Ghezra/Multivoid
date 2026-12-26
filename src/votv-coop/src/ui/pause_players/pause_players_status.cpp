@@ -1,6 +1,7 @@
 // ui/pause_players/pause_players_status.cpp -- the Players page's status lines under the band. See ui/pause_players/pause_players.h.
 //
-// Line 1: the player count and, for the host, the "Show in server browser" toggle. Line 2, host only: the join code, masked by
+// Line 1: the player count and, for the host, the "Show in server browser" toggle; under it, a guest only, how many of the
+// host's files this PC does not have, while any (ShowMissingFiles). Line 2, host only: the join code, masked by
 // default, with Show, Copy and New code. Line 3, host only, while the game runs: the password, masked, with Show and Copy
 // while there is one, and Change (ui/host_access_window). Line 4, a host whose game listens on a port: the port to open in the
 // router, with Copy. The code and the port are one stored value (SetJoinCode) applied at each build and open; the password is
@@ -62,6 +63,7 @@ bool         g_showPass = false;    // the password in plain text, for this sess
 
 struct Widgets {
     void* count = nullptr;
+    void* missing = nullptr;       // the files line, a guest's page only; collapsed while this PC lacks none
     void* listedBox = nullptr;
     void* listed      = nullptr;   // the check button (the kit's)
     void* listedImage = nullptr;   // what SetCheck paints
@@ -226,7 +228,8 @@ void SetTip(void* btn, const std::wstring& tip) {
 std::string Sentence(const JoinCodeView& v) {
     switch (v.state) {
     case CodeState::Getting:     return l10n::T("Getting a code...");
-    case CodeState::ServicesOff: return l10n::T("No code: Online services are off");
+    case CodeState::ServicesOff: return l10n::T("No code: Master server and relay are off. With Port forwarding (UDP), "
+                                                  "friends use Join by IP.");
     case CodeState::Unreachable: return l10n::T("No code yet: the server list is unreachable (retrying)");
     case CodeState::Unsupported: return l10n::T("No code: this server list does not support codes");
     case CodeState::Insecure:    return l10n::T("No code: this server list is not on a secure connection");
@@ -245,7 +248,7 @@ std::string Sentence(const JoinCodeView& v) {
 
 namespace detail {
 
-bool BuildStatus(void* column, void* donorBtn) {
+bool BuildStatus(void* column, void* donorBtn, bool host) {
     g_w = Widgets{};
     // Line 1: the count at the left, the listed toggle at the right.
     void* const line1 = NS::Spawn(L"HorizontalBox", column);
@@ -263,6 +266,16 @@ bool BuildStatus(void* column, void* donorBtn) {
     if (!g_w.listed || !WC::BindClicked(g_w.listed, &OnListedClicked)) {
         UE_LOGE("pause_players: the listed toggle did not build or bind");
         return false;
+    }
+
+    // A guest's line under the count: what this PC lacks of the host's custom content. Collapsed until ShowMissingFiles.
+    if (!host) {
+        g_w.missing = NS::AddText(column, L"", 12, NS::Text(), NS::kJustLeft, 0.f);
+        if (!g_w.missing) return false;
+        U::SetAutoWrapText(g_w.missing, true);
+        if (void* s = NS::SlotOf(g_w.missing))
+            NS::SetSlotPadding(s, P::off::UVerticalBoxSlot_Padding, sizes::kLineInsetPx, 6.f, sizes::kLineInsetPx, 0.f);
+        E::SetWidgetVisibility(g_w.missing, 1);   // ESlateVisibility Collapsed
     }
 
     // Line 2: the join code (host only).
@@ -294,7 +307,7 @@ bool BuildStatus(void* column, void* donorBtn) {
         return false;
     }
     // The tip tells what a code lets a stranger do; it sits on the three buttons, the only part of the line that takes a pointer.
-    const std::wstring tip = Wide(l10n::T("Anyone with this code can find your game, and for an Open-port game, its address. "
+    const std::wstring tip = Wide(l10n::T("Anyone with this code can find your game, and for a port forwarding game, its IP. "
                                           "Give it only to friends."));
     for (void* b : {g_w.showBtn, g_w.copyBtn, g_w.newBtn}) SetTip(b, tip);
 
@@ -321,7 +334,7 @@ bool BuildStatus(void* column, void* donorBtn) {
     if (!g_w.portRow) return false;
     if (void* s = NS::AddVFill(column, g_w.portRow, 0.f, NS::kFill, NS::kTop))
         NS::SetSlotPadding(s, P::off::UVerticalBoxSlot_Padding, sizes::kLineInsetPx, 6.f, 0.f, 0.f);
-    NS::AddText(g_w.portRow, Wide(l10n::T("Port to open:")).c_str(), 12, NS::Text(), NS::kJustLeft, 0.f);
+    NS::AddText(g_w.portRow, Wide(l10n::T("Port to forward:")).c_str(), 12, NS::Text(), NS::kJustLeft, 0.f);
     g_w.portText = NS::AddText(g_w.portRow, L"", 12, NS::Value(), NS::kJustLeft, 0.f);
     if (!g_w.portText) return false;
     NS::SetSlotPadding(NS::SlotOf(g_w.portText), P::off::UHorizontalBoxSlot_Padding, 6.f, 0.f, 0.f, 0.f);
@@ -384,10 +397,25 @@ void StatusRefresh() {
         U::SetWidgetEnabled(g_w.newBtn, !g_view.renewBusy);   // one New code in flight at a time
         E::SetWidgetText(g_w.codeText, Shown().c_str());
         SetLabelOf(g_w.showBtn, g_show ? l10n::T("Hide") : l10n::T("Show"));
-        E::SetWidgetText(g_w.until, Wide(l10n::T("Code works until this game ends (Online services are off)")).c_str());
+        E::SetWidgetText(g_w.until, Wide(l10n::T("Code works until this game ends (Master server and relay are off)")).c_str());
     } else {
         E::SetWidgetText(g_w.message, Wide(Sentence(g_view).c_str()).c_str());
     }
+}
+
+void ShowMissingFiles(uint32_t files) {
+    if (!g_w.missing) return;
+    E::SetWidgetVisibility(g_w.missing, files != 0 ? 0 : 1);
+    if (files == 0) return;
+    char line[256];
+    if (l10n::Fmt(line, sizeof(line),
+                  l10n::Tn("The host has %d file you have not downloaded. Without it, models are plain boxes and pictures "
+                           "are not shown.",
+                           "The host has %d files you have not downloaded. Without them, models are plain boxes and pictures "
+                           "are not shown.",
+                           files),
+                  static_cast<int>(files)) >= 0)
+        E::SetWidgetText(g_w.missing, Wide(line).c_str());
 }
 
 void* ListedButtonNow() { return g_w.listed; }
@@ -417,6 +445,13 @@ std::wstring PortTextNow() {
     std::wstring out;
     if (g_w.portRow && ue_wrap::umg::WidgetVisibility(g_w.portRow) == uint8_t{0})
         ui::mod_settings::calls::GetText(g_w.portText, L"TextBlock", L"GetText", out);
+    return out;
+}
+
+std::wstring FilesTextNow() {
+    std::wstring out;
+    if (g_w.missing && ue_wrap::umg::WidgetVisibility(g_w.missing) == uint8_t{0})
+        ui::mod_settings::calls::GetText(g_w.missing, L"TextBlock", L"GetText", out);
     return out;
 }
 

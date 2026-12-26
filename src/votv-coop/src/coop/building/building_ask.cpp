@@ -1,10 +1,8 @@
 // coop/building/building_ask.cpp -- see coop/building/building_ask.h.
 //
 // 0.9.0n. prop_wallbuilder_C::addWall spawns `actorbuild` at the `rot` component's world transform with `shape` and
-// `material` set between the begin and the finish, and a cheat builder's runs its buildWall(true). prop_poster_C::put
-// spawns `posterClass` at the decal's world transform with type, filename and custom, when the holder's hitResult blocks
-// on what does not simulate, and ends the item. poster_C's action 7 spawns its item, puts it into the player's hand and
-// ends the poster. Every nail a player makes ends in the new nail's own nailNail(false) or attach(false), which trace
+// `material` set between the begin and the finish, and a cheat builder's runs its buildWall(true).
+// Every nail a player makes ends in the new nail's own nailNail(false) or attach(false), which trace
 // along the nail from its transform for the ends: the nailgun's projectile (nailtype, `length` 30, nailNail), the
 // hammer's swing (tryGetNail's class at the hit plus its normal, nailNail), the hand nail (its nailclass there, attach)
 // and the pin (nail_pin_C at the hit facing into it, nailNail). nail_C's addDamage ends a nail with a second end, else
@@ -14,7 +12,6 @@
 #include "coop/building/building_ask.h"
 
 #include "coop/building/building_inert.h"
-#include "coop/building/building_laid_ask.h"  // a rug's put and take
 #include "coop/building/building_join.h"  // DestroyPiece: a nail gone with no drop
 #include "coop/building/building_state.h"
 #include "coop/config/config.h"
@@ -81,11 +78,11 @@ UE_FACT_FN(kRowNailAttach, "building_ask", L"nail_C", L"attach", Declared);
 constexpr int kTagWallHit = 0x42415348;  // 'BASH'
 constexpr int kTagNailMake = 0x4241534E;  // 'BASN'
 
-enum Op : uint8_t { kWall = 1, kPosterPut = 2, kPosterTake = 3, kNail = 4, kNailHit = 5, kWallHit = 6, kWallFix = 7 };
+enum Op : uint8_t { kWall = 1, kNail = 4, kNailHit = 5, kWallHit = 6, kWallFix = 7 };
 enum NailFn : int32_t { kNailNail = 0, kNailAttach = 1 };
 
 // Each verb's own reach (patterns #7): a wall builder aims its wall far off, a nailgun's projectile flies until it hits; a
-// poster, a hand nail, a pin, a hit and a fix are the hand's.
+// hand nail, a pin, a hit and a fix are the hand's.
 constexpr float kFarCm = 3000.f;
 constexpr float kNearCm = 800.f;
 constexpr float kMaxDamage = 100000.f;
@@ -124,22 +121,14 @@ bool GetFlag(void* obj, R::BoolOffset& f) {
     uint8_t mask = 0;
     return obj && f.Of(obj, off, mask) && (static_cast<const uint8_t*>(obj)[off] & mask) != 0;
 }
-void PutFlag(void* obj, R::BoolOffset& f, bool on) {
-    int32_t off = -1;
-    uint8_t mask = 0;
-    if (!obj || !f.Of(obj, off, mask)) return;
-    uint8_t& b = static_cast<uint8_t*>(obj)[off];
-    b = on ? static_cast<uint8_t>(b | mask) : static_cast<uint8_t>(b & ~mask);
-}
 void* LiveObj(void* obj, R::InstanceOffset& f) {
     void* v = nullptr;
     return Get(obj, f, v) && v && R::IsLive(v) ? v : nullptr;
 }
 
 R::InstanceOffset g_cube{L"cube"}, g_actorbuild{L"actorbuild"}, g_rot{L"rot"}, g_shape{L"shape"}, g_material{L"material"};
-R::InstanceOffset g_holder{L"holdingPlayer"}, g_posterClass{L"posterClass"}, g_decal{L"decal"}, g_type{L"type"};
-R::InstanceOffset g_filename{L"filename"}, g_health{L"health"}, g_maxHealth{L"maxHealth"}, g_length{L"length"};
-R::BoolOffset g_cheat{L"cheat"}, g_custom{L"custom"};
+R::InstanceOffset g_health{L"health"}, g_maxHealth{L"maxHealth"}, g_length{L"length"};
+R::BoolOffset g_cheat{L"cheat"};
 R::ParamOffset g_damageOff{L"damage"}, g_actorOff{L"actor"}, g_isFineOff{L"isFine"}, g_failOff{L"fail"};
 
 bool Finite(const FVector& v) { return std::isfinite(v.X) && std::isfinite(v.Y) && std::isfinite(v.Z); }
@@ -196,7 +185,7 @@ std::vector<uint8_t> Encode(const Ask& k) {
 
 bool Decode(const std::vector<uint8_t>& b, Ask& k) {
     size_t o = 0;
-    if (!W::RdU8(b, o, k.op) || k.op < kWall || k.op > kWallFix || !W::RdU32(b, o, k.eid) || !W::RdU32(b, o, k.eid2) ||
+    if (!W::RdU8(b, o, k.op) || k.op < kWall || k.op > kWallFix || (k.op > kWall && k.op < kNail) || !W::RdU32(b, o, k.eid) || !W::RdU32(b, o, k.eid2) ||
         !W::RdWStr(b, o, k.cls) || k.cls.size() > 64 || !RdX(b, o, k.x) || !W::RdI32(b, o, k.a) || !W::RdI32(b, o, k.b) ||
         !W::RdU8(b, o, k.flags) || !W::RdWStr(b, o, k.name) || k.name.size() > 128 || !W::RdF32(b, o, k.amount) ||
         !std::isfinite(k.amount) || std::fabs(k.amount) > kMaxDamage)
@@ -240,35 +229,6 @@ BI::AskAnswer AskWall(void* tool) {
     return BI::AskAnswer::Cancel;
 }
 
-BI::AskAnswer AskPosterPut(void* item) {
-    void* const player = LiveObj(item, g_holder);
-    ue_wrap::hit_result::Hit hit;
-    if (!player || !ue_wrap::hit_result::ReadField(player, L"hitResult", &hit)) return BI::AskAnswer::None;
-    // The put's own refusals: no blocking hit, or a hit on what simulates.
-    if (!hit.blocking || (hit.component && E::IsComponentSimulatingPhysics(hit.component))) return BI::AskAnswer::Cancel;
-    void* cls = nullptr;
-    R::FName file{};
-    Ask k;
-    k.op = kPosterPut;
-    if (!Get(item, g_posterClass, cls) || !cls || !XformOf(LiveObj(item, g_decal), k.x) || !Get(item, g_type, k.a))
-        return BI::AskAnswer::None;
-    Get(item, g_filename, file);
-    k.cls = R::ToString(R::NameOf(cls));
-    k.name = R::ToString(file);
-    k.flags = GetFlag(item, g_custom) ? 1 : 0;
-    k.eid2 = EidOf(item);
-    Send(k, "a poster put up");
-    return BI::AskAnswer::Cancel;
-}
-
-BI::AskAnswer AskPosterTake(void* poster) {
-    Ask k;
-    k.op = kPosterTake;
-    k.eid = EidOf(poster);
-    if (!k.eid || !Send(k, "a poster taken down")) return BI::AskAnswer::None;
-    return BI::AskAnswer::Run;   // the take runs here: this hand takes the item, this copy goes
-}
-
 BI::AskAnswer AskNailHit(const SG::Call& c) {
     const int32_t off = g_damageOff.Of(c.function);
     Ask k;
@@ -298,17 +258,12 @@ BI::AskAnswer OnAct(BI::AskAct act, const SG::Call& c) {
     if (!IsClient() || !c.object) return BI::AskAnswer::None;
     switch (act) {
     case BI::AskAct::BuilderAdd: return AskWall(c.object);
-    case BI::AskAct::PosterPut: return AskPosterPut(c.object);
-    case BI::AskAct::PosterTake: return AskPosterTake(c.object);
-    case BI::AskAct::PosterPicker: return BI::AskAnswer::Run;
     // The tool runs as the game has it (a pocket nail or the held nail spent, a projectile flown); its nail is made by the
     // host from the new nail's own nailNail or attach (OnNailMakePre).
     case BI::AskAct::NailUse:
     case BI::AskAct::TryGetNail: return BI::AskAnswer::Run;
     case BI::AskAct::WallFix: return AskFix(c);
     case BI::AskAct::NailHit: return AskNailHit(c);
-    case BI::AskAct::RugTake:
-    case BI::AskAct::RugPut: return coop::building_laid_ask::AskRug(act == BI::AskAct::RugPut, c);
     }
     return BI::AskAnswer::None;
 }
@@ -388,7 +343,6 @@ std::wstring FamilyName(const std::wstring& name) {
         if (const wchar_t* f = BS::FamilyName(i); f && _wcsicmp(f, name.c_str()) == 0) return f;
     return {};
 }
-bool IsPoster(const std::wstring& family) { return family.rfind(L"poster", 0) == 0; }
 
 // Whether the slot's hand holds, or last held (a hand nail ends as it is used), one of the tools that make a nail.
 bool HoldsNailTool(uint8_t slot) {
@@ -431,7 +385,7 @@ Reach AtPiece(uint8_t slot, uint32_t eid, float reach, void*& actor) {
 
 N::Served DoWall(uint8_t slot, const Ask& k) {
     const std::wstring fam = FamilyName(k.cls);
-    if (fam.empty() || BS::IsNailName(fam) || IsPoster(fam)) return Refuse(slot, "a wall ask names no wall");
+    if (fam.empty() || BS::IsNailName(fam) || fam.rfind(L"poster", 0) == 0) return Refuse(slot, "a wall ask names no wall");
     if (!HI::HeldClassIsA(slot, L"prop_wallbuilder_C")) return Refuse(slot, "a wall ask without a wall builder held");
     switch (AtPoint(slot, k.x.at, kFarCm)) {
     case Reach::Wait: return N::Served::Wait;
@@ -453,50 +407,6 @@ N::Served DoWall(uint8_t slot, const Ask& k) {
         }
     }
     ++g_done;
-    return N::Served::Done;
-}
-
-// HOST: the held posters a put spent, by element id. A put ends its poster, but the destroy lands at the frame's end, and
-// every click a client makes inside one round trip asks again for the same poster: each of those finds it spent here.
-std::unordered_map<uint32_t, void*> g_spentPosters;   // id -> the poster it named, so a reused id is a new poster
-
-N::Served DoPosterPut(uint8_t slot, const Ask& k) {
-    const std::wstring fam = FamilyName(k.cls);
-    if (!IsPoster(fam)) return Refuse(slot, "a poster ask names no poster");
-    switch (AtPoint(slot, k.x.at, kNearCm)) {
-    case Reach::Wait: return N::Served::Wait;
-    case Reach::No: return Refuse(slot, "a poster out of reach");
-    case Reach::Ok: break;
-    }
-    // A put spends the held poster, as the game's does: no live poster, or one a put already spent, puts nothing up
-    // (Ghezra/Multivoid issue 77: a client's clicks inside one round trip each put up a poster from one held poster).
-    void* const item = k.eid2 ? EL::LiveActorOfType(static_cast<EL::ElementId>(k.eid2), EL::ElementType::Prop) : nullptr;
-    const auto spent = g_spentPosters.find(k.eid2);
-    if (!item) return Refuse(slot, "a poster put naming no live poster item");
-    if (spent != g_spentPosters.end() && spent->second == item) return Refuse(slot, "a poster put of a poster already spent");
-    if (!HI::LastHeldClassIsA(slot, L"prop_poster_C")) return Refuse(slot, "a poster put without a poster held");
-    void* const cls = ClassOf(fam);
-    void* const p = cls ? E::BeginDeferredSpawn(cls, k.x.at, k.x.rot, 1, &k.x.scale) : nullptr;
-    if (!p) return Refuse(slot, "a poster's class did not spawn");
-    Put(p, g_type, k.a);
-    Put(p, g_filename, ue_wrap::fname_utils::StringToFName(k.name));
-    PutFlag(p, g_custom, (k.flags & 1) != 0);
-    if (!E::FinishDeferredSpawn(p, k.x.at, k.x.rot, &k.x.scale)) return Refuse(slot, "a poster's spawn did not finish");
-    if (g_spentPosters.size() > 256) g_spentPosters.clear();   // ids long since ended; a live poster is never reused
-    g_spentPosters[k.eid2] = item;
-    E::DestroyActor(item);   // the put ends the held poster, as the game's does
-    ++g_done;
-    return N::Served::Done;
-}
-
-N::Served DoPosterTake(uint8_t slot, const Ask& k) {
-    void* poster = nullptr;
-    switch (AtPiece(slot, k.eid, kNearCm, poster)) {
-    case Reach::Wait: return N::Served::Wait;
-    case Reach::No: return Refuse(slot, "a poster take of no poster in reach");
-    case Reach::Ok: break;
-    }
-    if (E::DestroyActor(poster)) ++g_done;
     return N::Served::Done;
 }
 
@@ -597,8 +507,6 @@ N::Served Execute(uint8_t slot, const Ask& k) {
         return Refuse(slot, "an ask from a dead player");
     switch (k.op) {
     case kWall: return DoWall(slot, k);
-    case kPosterPut: return DoPosterPut(slot, k);
-    case kPosterTake: return DoPosterTake(slot, k);
     case kNail: return DoNail(slot, k);
     case kNailHit: return DoNailHit(slot, k);
     case kWallHit: return DoWallHit(slot, k);

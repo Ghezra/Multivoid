@@ -21,6 +21,7 @@
 #include "coop/dev/drive_deny_drill.h"
 #include "coop/dev/roach_drill.h"
 #include "coop/dev/npc_rest_drill.h"
+#include "coop/dev/roll_drill.h"
 #include "coop/dev/rows_drill.h"
 #include "coop/dev/access_drill.h"
 #include "coop/dev/a1_drill.h"
@@ -28,6 +29,7 @@
 #include "coop/dev/show_census.h"
 #include "coop/dev/show_drill.h"
 #include "coop/dev/backup_skin_drill.h"
+#include "coop/dev/own_skin_drill.h"
 #include "coop/dev/wisp_drill.h"
 #include "coop/dev/dish_server_drill.h"
 #include "coop/dev/lobby_facts_drill.h"
@@ -200,7 +202,7 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     // shots go from 1 to 0 through the native overlap dispatch.
     SpawnIf("VOTVCOOP_RUN_EVENTFORCE_TEST", "event force-NOW smoke", &EventForceTestThread, role);
 
-    // The base radar alarm test: the host forces the trigger on, then off; the poll must broadcast
+    // The base radar alarm test: the host forces the trigger on, then off; the lane must broadcast
     // both edges and the client must log its replay applies.
     SpawnIf("VOTVCOOP_RUN_ALARMFORCE_TEST", "alarm lane e2e driver", &AlarmForceTestThread, role);
 
@@ -400,6 +402,8 @@ void SpawnEnvGatedTests(coop::net::Role role) {
         UE_LOGI("harness: rows_drill set (%s) -- spawning rows drill thread", RoleStr(role));
         if (HANDLE h = ::CreateThread(nullptr, 0, &coop::dev::rows_drill::Thread, nullptr, 0, nullptr)) ::CloseHandle(h);
     }
+    // A guest's lay and take-up of rugs and posters: the host leads and judges.
+    SpawnIfEnum(coop::config_registry::rows::roll_drill, "roll drill", &coop::dev::roll_drill::Thread, role);
     // A password changed while the game runs: who the host admits, who stays, what the list says.
     SpawnIfRow(coop::config_registry::rows::access_drill, "access drill", &coop::dev::access_drill::Thread, role);
     // What creatures show: the host raises them beside the guest and counts.
@@ -409,6 +413,8 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     // The backup skin: who sees the pak, who sees the shipped skin chosen behind it.
     SpawnIfEnum(coop::config_registry::rows::backup_skin_drill, "backup skin drill",
                 &coop::dev::backup_skin_drill::Thread, role);
+    // A player's own skin file: worn, seen by nobody else, and its list.
+    SpawnIfEnum(coop::config_registry::rows::own_skin_drill, "own skin drill", &coop::dev::own_skin_drill::Thread, role);
     // The earth teleport: the host's black hole reaches a client's sky, and a joiner's at its ready edge.
     SpawnIfEnum(coop::config_registry::rows::sky_tp_drill, "sky tp drill", &SkyTpDrillThread, role);
     // The robot cleaner: the host runs it, a client's press is asked of the host, its copies follow the drive.
@@ -454,6 +460,9 @@ void SpawnMenuDrills() {
                 coop::net::Role::Client);
     // The Settings file dialog's drill: a solo peer at the main menu reviews a file the drill writes and answers the dialog.
     SpawnIfEnum(coop::config_registry::rows::settings_check_drill, "settings check drill", &coop::dev::settings_check_drill::Thread,
+                coop::net::Role::Client);
+    // The own skin drill's menu arm: the list and its pictures at the main menu.
+    SpawnIfEnum(coop::config_registry::rows::own_skin_drill, "own skin drill", &coop::dev::own_skin_drill::Thread,
                 coop::net::Role::Client);
 }
 

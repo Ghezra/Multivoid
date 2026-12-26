@@ -71,7 +71,7 @@ Drill `coop/dev/basedmove_drill`; red `basedmove_base_off`. `[?]`
 
 ### Ragdoll and faint
 
-A state bit says the sender is ragdolled: fainted, knocked out, dropped on purpose or dead.
+A state bit says the sender is ragdolled: fainted, knocked out, dropped on purpose or dead; a dead player's stays set until it wakes (drill `coop/dev/dead_body_drill`; red `dead_body_drill=red`). `[?]`
 The receiver shows the fall in one of two displays (`coop/player/peer_ragdoll`), chosen at the bit's rising edge from the host's setting `world.ragdoll_plush` and kept to the fall's end. Off, the default: the puppet's own mesh is detached and simulates on the game's kerfur physics asset, patched in memory (`coop/player/peer_ragdoll_asset`), pulled toward the sender's streamed pelvis, and placed over it when it lies farther than the warp row (`ragdoll_follow_warp_cm`) from it. A puppet carried by an ATV seat is let go at the rise and seated again at the end. A skin change during a fall needs no second rise: the engine keeps every physics body of the mesh simulating through the swap, and the physics asset is patched in place. The body is a physics-body type that blocks WorldStatic and WorldDynamic and ignores every other channel, pawns included (the plush's own table also blocks custom channels, which held a body above the ground in a field run), so it pushes nobody by contact: the push a player standing in its way feels, on that player's own screen, is the fallen puppet's capsule, which keeps colliding during the fall as it does under the plush display. `[?]`
 On: the game's own plushie ragdoll body is spawned at that pelvis, the puppet's meshes are hidden and its pelvis velocity is slaved to the streamed pose; the puppet stays attached as the anchor for the nameplate and the recovery hand-off.
 The rise completes on the first ragdoll pose after the edge; none within 2 s leaves the puppet standing, said once. The body's rise is placed by its cause. A joiner's first pose of a puppet already carries the bit: the puppet stands at a placeholder, so its mesh is moved onto the streamed pelvis with its feet just above that pelvis's height. A rise after a standing pose is live: the puppet is where the sender stood and the mesh keeps its height; only a puppet over 150 cm behind is moved, in XY. `[?]`
@@ -209,8 +209,13 @@ Where a pak cannot be worn, its player shows their backup, by design, and nothin
 from another peer. Each machine decides it for itself: for the other players' bodies in
 `coop/player/skin_shown`, the same code on host and guest, and for its own body in
 `coop/player/local_body`, by the same order: the pick, the backup, the stock body.
+A player's own skin file (`.mvskin` in `skins/` of the mod's data folder; `coop/skin_file`) is worn by that player
+alone: its name, `file-` and 40 hex digits of the file's id, never crosses the wire, and peers see the backup. The
+folder is read and checked on its own thread when the profile or a skin list is opened; a picked file is built into a
+pak, mounted, loaded and removed (`coop/skin_file/skin_maker`), and the body wears the backup until it is made. [?]
 The Settings > Multiplayer: Profile section lists the skins with a picture of each, shot from a live mannequin
-(`coop/player/skin_preview`, `ui/skin_thumbs`). While the skin picked is one another install may not have, a
+(`coop/player/skin_preview`, `ui/skin_thumbs`), in three groups, the game's bodies, the scientists and the
+player's own (pak skins and skin files; a file still being read, or refused, stands greyed). While the skin picked is one another install may not have, a
 second row under it, "Backup skin", picks the shipped skin seen by players who lack the picked one; a shipped pick
 becomes the backup, and a hidden row keeps its value (`ui/mod_settings/mod_settings_profile`). On the Players
 page a card's picture is the skin on that player's body here and "Skin" names what they wear; while that is a
@@ -516,7 +521,7 @@ unless `[dev] sub_level_block`; a host with nobody seated or knocking (`coop/net
 | the local player's outbound streams | `coop/player/local_streams`, `coop/player/movement_ledger` |
 | identity and the roster | `coop/player/players_registry`, `coop/player/roster_ledger`, `coop/player/roster`, `coop/player/nickname_arbiter` |
 | name, colour, nameplate | `coop/player/nameplate`, `coop/player/nick_color`, `ui/nameplate_widget` |
-| skins | `coop/player/client_model`, `coop/player/skin_registry`, `coop/player/skin_shown`, `coop/net/skin_record`, `coop/player/skin_effects`, `coop/player/local_body`, `coop/player/skin_preview`, `ui/skin_thumbs`, `ui/mod_settings/mod_settings_profile`, `assets/paks/` |
+| skins | `coop/player/client_model`, `coop/player/skin_registry`, `coop/skin_file/`, `coop/player/file_skin_source`, `coop/player/skin_shown`, `coop/net/skin_record`, `coop/player/skin_effects`, `coop/player/local_body`, `coop/player/skin_preview`, `ui/skin_thumbs`, `ui/mod_settings/mod_settings_profile`, `assets/paks/` |
 | held and toggled items | `coop/player/hand_item`, `coop/player/item_activate`, `coop/player/flashlight_click_sound` |
 | a held item's record on its mirrors, and what the host counts of the player's items | `coop/player/hand_record_sync`, `coop/items/item_contents` ([fuel-machines.md](fuel-machines.md)), `coop/player/player_profile_store` (the amender) |
 | an extinguisher's foam | `coop/props/fireext_sync`, `coop/props/fireext_thrust_sync`, `coop/props/fireext_runaway_ask` |

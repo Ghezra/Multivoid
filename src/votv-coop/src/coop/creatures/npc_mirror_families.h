@@ -29,7 +29,9 @@ struct Look {
     // it is told again when it starts or stops, as the copy's own timeline runs on by itself.
     // Player crosses as the slot of the player whose body the property holds, or -1 for none and for any other body; the
     // copy's holds that player's body here.
-    enum class Kind : uint8_t { Bool, Int, ActorHidden, Float, Asset, ActorSolid, Timeline, Player };
+    // PropMesh is a static mesh component the property names: it crosses as a hash of the name of the list_props row
+    // whose mesh it shows (ue_wrap/actors/prop_gather), 0 for nothing shown.
+    enum class Kind : uint8_t { Bool, Int, ActorHidden, Float, Asset, ActorSolid, Timeline, Player, PropMesh };
     Where where;
     const wchar_t* property;  // unused for ActorHidden and ActorSolid
     Kind kind;
@@ -37,6 +39,9 @@ struct Look {
     const wchar_t* after;     // a plain function of the class, called on the actor after the write; null for none
     // What an Asset look holds; a value of another kind is never read or written.
     coop::creature_show_table::AssetKind asset = coop::creature_show_table::AssetKind::None;
+    // Called on the copy after a write that changed what it holds, for a step the value alone does not make; null for
+    // none. An Asset look cannot be read back there, so it is called on each of its writes.
+    void (*shown)(void* actor, int32_t value) = nullptr;
 };
 
 // The longest place a Timeline look carries, ms.
@@ -77,6 +82,13 @@ struct Family {
     // no component and null for a class whose BeginPlay sets neither.
     MeshParent     meshParent{};
     const wchar_t* animClass = nullptr;
+    // The class's graph turns its mesh apart from the actor, so the host streams the mesh's world yaw and the copy's
+    // mesh takes it (kEntityPoseBitHasBodyYaw); an element of the class keeps this word from its bind.
+    bool           meshTurns = false;
+    // The class's sound with no place (PlaySound2D) is heard by everyone, so the host sends it. False elsewhere: in the
+    // other parked classes that sound belongs to the one player touched (eyer's bite, krampus's stab, the slap of the
+    // antibreather and the follower, a wisp's teleport and pain), and sent, every guest would hear another's hurt.
+    bool           flatForAll = false;
 };
 
 // What the refused BeginPlay would have shown, set up on the mirror `actor` by its family's row, in its order: the
@@ -89,7 +101,7 @@ inline bool HasPresentation(const Family& family) {
     return family.meshParent.component || family.animClass || family.setUp;
 }
 
-inline constexpr size_t kFamilyCount = 30;
+inline constexpr size_t kFamilyCount = 31;
 extern const Family kFamilies[];  // kFamilyCount rows
 
 // Resolve every row's class name to an FName; true once they all are. Install asks for it, and the lookups below ask
@@ -106,6 +118,10 @@ bool ChainHasFamily(void* cls, const Family& family);
 // The nearest row up `cls`'s chain, `cls` first, whose brain is parked (a row with a graph); null when none. The chain
 // stops after 16 hops. Game thread.
 const Family* ParkedFamilyOf(void* cls);
+
+// Whether `cls`, by its row or else by the nearest parked row up its chain, turns its mesh apart from the actor. Asked
+// once, at an element's bind. Game thread.
+bool MeshTurns(void* cls);
 
 // The row of exactly `cls`, parked or not (a subclass is no row's); null when none. When the names could not be made
 // the class is told by its rendered name instead (said once), so a class that has a row gets it either way. Game

@@ -15,8 +15,8 @@ disagrees with the source tree, so a stale build cannot reach a game copy.
 Both halves of the pair come out of the source at configure time — the game
 target from `VOTVCOOP_GAME_TARGET` in `src/votv-coop/CMakeLists.txt`, the
 build number parsed out of `kProtocolVersion` in
-`include/coop/net/protocol.h`. The configure re-runs automatically when
-`protocol.h` changes.
+`include/coop/net/build_number.h`. The configure re-runs automatically when
+that header changes.
 
 ## Building via GitHub Actions (no local toolchain)
 

@@ -1,6 +1,6 @@
-// coop/dev/building_laid_drill_acts_client.cpp -- the client's steps of the laid pieces drill's act arms: a held rug or candle
+// coop/dev/building_laid_drill_acts_client.cpp -- the client's steps of the laid pieces drill's act arms: a held candle
 // made here and put on the floor ahead as the player's press does (its holder's hit written as the use trace writes it), the
-// host's rug or candle taken up by its action, a put named 20 m away, and a done no grant names. See coop/dev/building_laid_drill.h.
+// host's candle taken up by its action, a put named 20 m away, and a done no grant names. See coop/dev/building_laid_drill.h.
 
 #include "building_laid_drill_detail.h"
 
@@ -63,8 +63,7 @@ bool MayStart() {
            coop::join_membership_sweep::HasLoadTailQuiesced();
 }
 
-bool IsTake() { return CurrentArm() == Arm::Take || CurrentArm() == Arm::TakeCandle; }
-bool IsCandle() { return CurrentArm() == Arm::PutCandle || CurrentArm() == Arm::TakeCandle; }
+bool IsTake() { return CurrentArm() == Arm::TakeCandle; }
 
 void* Me() { return coop::players::Registry::Get().Local(); }
 
@@ -77,37 +76,21 @@ bool Ahead(float dist, ue_wrap::FVector& out) {
     return true;
 }
 
-bool WriteObject(void* obj, const wchar_t* field, void* value) {
-    const int32_t off = obj ? R::FindPropertyOffset(R::ClassOf(obj), field) : -1;
-    if (off < 0) return false;
-    std::memcpy(static_cast<uint8_t*>(obj) + off, &value, sizeof(value));
-    return true;
-}
-
 // The put as the player's press makes it: a held item at the place, its holder's hit on the place, the item's own entry.
 void Put() {
     ue_wrap::FVector at{};
     if (!Ahead(CurrentArm() == Arm::Refused ? kFarCm : kAheadCm, at)) return Invalid("this client's place does not read");
-    void* const item = MakeActor(IsCandle() ? L"prop_candle_C" : L"prop_rug_C", ue_wrap::FVector{at.X, at.Y, at.Z + 20.f});
+    void* const item = MakeActor(L"prop_candle_C", ue_wrap::FVector{at.X, at.Y, at.Z + 20.f});
     if (!item) return Invalid("the held item was not made here");
     g_item.Set(item);
     void* const me = Me();
-    if (!IsCandle() && !WriteObject(item, L"holdingPlayer", me)) return Invalid("the rug's holder does not write");
-    // A held rug's tick lays its spawnLoc (a component placed in world space) on the floor its holder looks at; this one is
-    // not held, so it is laid there here.
-    if (!IsCandle()) {
-        const int32_t off = R::FindPropertyOffset(R::ClassOf(item), L"spawnLoc");
-        void* const loc = off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(item) + off) : nullptr;
-        if (!loc || !E::SetComponentRelativeLocation(loc, at))
-            return Invalid("the rug's spawnLoc does not write");
-    }
     if (!ue_wrap::hit_result::WriteField(me, L"hitResult", nullptr, nullptr, at)) return Invalid("the player's hit does not write");
     g_base = BA::Read();
-    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(item), IsCandle() ? L"playerHandUse_LMB" : L"placeFromHand"));
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(item), L"playerHandUse_LMB"));
     if (!f.valid()) return Invalid("the put's entry does not resolve");
-    if (IsCandle()) f.Set<void*>(L"player", me);
+    f.Set<void*>(L"player", me);
     ue_wrap::Call(item, f);
-    Fact("put a held %ls at (%.0f, %.0f, %.0f) as the press does", IsCandle() ? L"candle" : L"rug", at.X, at.Y, at.Z);
+    Fact("put a held candle at (%.0f, %.0f, %.0f) as the press does", at.X, at.Y, at.Z);
     Go(CSt::WaitRun);
 }
 
@@ -168,13 +151,13 @@ void LightsClick() {
 
 void Forge(coop::net::Session& s) {
     ue_wrap::FVector at{};
-    void* const rug = Ahead(kAheadCm, at) ? MakeActor(L"rug_C", at) : nullptr;
-    if (!rug) return Invalid("the rug to forge from was not made here");
-    const bool sent = BA::dev::SendForgedDone(rug);
-    E::DestroyActor(rug);
+    void* const candle = Ahead(kAheadCm, at) ? MakeActor(L"candle_C", at) : nullptr;
+    if (!candle) return Invalid("the candle to forge from was not made here");
+    const bool sent = BA::dev::SendForgedDone(candle);
+    E::DestroyActor(candle);
     if (!sent) return Invalid("the forged done could not be sent");
     DM::Send(s, DM::Tag::kLaid, kActed);
-    Fact("sent a done no grant names, with a rug's record");
+    Fact("sent a done no grant names, with a candle's record");
     Go(CSt::Finished);
 }
 
@@ -214,13 +197,13 @@ void ActsClientTick(coop::net::Session& s) {
         const BA::Counts c = BA::Read();
         const bool asked = c.asked > g_base.asked;
         if (CurrentArm() == Arm::Refused) {
-            if (c.ran > g_base.ran) return Fail("the put 20 m away was granted and ran: its held rug is spent (%d)", g_item.Get() ? 0 : 1);
+            if (c.ran > g_base.ran) return Fail("the put 20 m away was granted and ran: its held candle is spent (%d)", g_item.Get() ? 0 : 1);
             if (c.denied == g_base.denied) {
                 Late("the host never answered the put 20 m away");
                 return;
             }
-            if (!g_item.Get()) return Fail("the refused put spent its held rug");
-            return Pass("the host refused the put 20 m away and the held rug is whole");
+            if (!g_item.Get()) return Fail("the refused put spent its held candle");
+            return Pass("the host refused the put 20 m away and the held candle is whole");
         }
         if (asked && c.ran == g_base.ran && c.denied == g_base.denied) {
             Late("the host never answered the act");

@@ -12,7 +12,7 @@ namespace coop::net { class Session; }
 
 namespace coop::dev::voice_engine_drill::detail {
 
-enum class Arm : uint8_t { Off, Near, Latency, Far, Return, Mute, Switch, Camcorder,
+enum class Arm : uint8_t { Off, Near, Latency, Far, Return, Mute, Switch, Camcorder, RadioIndoor, Echo,
                            Radio, RadioFar, RadioJam, JamEnds, JamProximity, HostRadio };
 Arm ArmOf();
 const char* ArmName();
@@ -42,6 +42,9 @@ void Fail(const char* fmt, ...);
 void Invalid(const char* fmt, ...);
 bool Over();
 void Rearm();
+
+// The game's Master volume is a factor of every engine voice's gain: an arm that reads one says INVALID when it is not full. False with that said.
+bool MasterFull(std::string& why);
 
 // ---- the host's walk (voice_engine_drill_walk.cpp) ----
 
@@ -75,6 +78,21 @@ void RadioHostTick(coop::net::Session& session);
 void RadioClientTick(coop::net::Session& session);
 void RadioRestore();
 void RadioReset();
+
+// ---- the radio_indoor arm (voice_engine_drill_indoor.cpp) ----
+
+void IndoorHostTick(coop::net::Session& session);
+void IndoorRestore();
+void IndoorReset();
+
+// ---- the echo arm (voice_engine_drill_echo.cpp) ----
+
+// EchoBegin: the game's no-reverb effect goes on, before the baseline; false when it does not. EchoStep: one tick after a reference spurt's
+// middle, whose level is `ref`; Again asks for another reference spurt, Done has said the verdict.
+enum class Echo { Running, Again, Done };
+bool EchoBegin(void* player);
+Echo EchoStep(void* player, bool have, double m, double ref, double nowMs);
+void EchoRestore();
 
 // ---- the host (voice_engine_drill_host.cpp) ----
 

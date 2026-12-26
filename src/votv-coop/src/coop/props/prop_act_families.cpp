@@ -100,6 +100,7 @@ bool IsComplete(const Family& f) {
         if (f.watchCount != 0 && !f.watches) return false;
         if (!f.read || !f.write || !f.valid || !f.snapshotVisit) return false;
         if (f.judge || f.wanted || f.ignoresReservation || f.ignoresHold || f.onReply || f.replyBytes || f.onReplyBytes) return false;
+        if (f.reachPoint || f.onRefused) return false;
         return !f.runVerb && !f.commitWord && !f.applyAtGrant && !f.applyAtCommit && !f.aborted && !f.applyHostRun;
     }
     if (f.snapshotVisit) return false;   // a class family's snapshot is the class sweep
@@ -108,6 +109,7 @@ bool IsComplete(const Family& f) {
         if (f.stateKind == 0 || !f.stateClasses || !f.stateClasses[0] || !f.read || !f.write || !f.valid) return false;
         if (NameCount(NamesOf(f)) > kMaxStateClasses) return false;
         if (f.judge || f.wanted || f.ignoresReservation || f.ignoresHold || f.onReply || f.replyBytes || f.onReplyBytes) return false;
+        if (f.reachPoint || f.onRefused) return false;
         return !f.runVerb && !f.commitWord && !f.applyAtGrant && !f.applyAtCommit && !f.aborted && !f.applyHostRun;
     }
     if (!f.judge || (f.watchCount != 0 && !f.watches)) return false;

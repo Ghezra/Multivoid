@@ -635,7 +635,8 @@ void Tick(coop::net::Session* session) {
         // The prop's own save record behind the intent, same lane, same FIFO: the host respawns
         // this prop from the intent and would otherwise author a class-default copy -- a blank
         // tape, an empty disc -- and broadcast that as truth.
-        coop::prop_save_data::Publish(session, e.actor, key);
+        static const bool s_recordWithheld = coop::config::ResolveFlag(coop::config_registry::rows::drop_record_withheld);
+        if (!s_recordWithheld) coop::prop_save_data::Publish(session, e.actor, key);   // [dev] the row: the intent alone
         // And a container's contents, which its record does not carry, once the host's echo binds it.
         coop::props::container_birth::NoteAuthoredBirth(e.actor);
         if (parked) UnparkKey(key);   // consume from BOTH the set AND the FIFO (mirror invariant)
@@ -660,7 +661,8 @@ void Tick(coop::net::Session* session) {
                 WireToWide(p.propName.len, p.propName.data, sizeof(p.propName.data)).c_str(),
                 p.locX, p.locY, p.locZ,
                 std::sqrt(p.linVel[0] * p.linVel[0] + p.linVel[1] * p.linVel[1] + p.linVel[2] * p.linVel[2]),
-                static_cast<unsigned>(p.throwSeq), coop::prop_save_data::Covers(e.actor) ? " +record" : "");
+                static_cast<unsigned>(p.throwSeq),
+                !coop::prop_save_data::Covers(e.actor) ? "" : s_recordWithheld ? " record withheld" : " +record");
     }
     g_pending.swap(keep);
 }

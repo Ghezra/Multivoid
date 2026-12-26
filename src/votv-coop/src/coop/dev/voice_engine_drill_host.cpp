@@ -38,7 +38,7 @@ constexpr double   kRangeCm = 1500.0;            // the voice range the arm sets
 constexpr double   kStepBoundMs = 300000.0;      // a phase that has not ended in this long says INVALID
 constexpr double   kStageFraction = 0.6;         // within this of the range the host is already inside
 constexpr int      kBaselineReads = 8;
-constexpr double   kBaselineSettleMs = 200.0;    // after a spurt's end the tail of its tone plays out
+constexpr double   kBaselineSettleMs = 300.0;    // after a spurt's end the tail of its tone plays out (235 ms at most in the runs)
 constexpr double   kThresholdFactor = 4.0;
 constexpr double   kThresholdFloor = 1e-6;
 constexpr uint64_t kRefFromFrame = 25, kRefToFrame = 75;
@@ -62,12 +62,12 @@ enum class Phase : int {
     RetOut, RetSettle, RetIn,
     MuteAwait, MuteWatch, MuteHeard,
     SwitchApplied, SwitchAwait, SwitchWatch,
-    Camcorder,
+    Camcorder, EchoTail,
 };
 const char* PhaseName(Phase p) {
     static const char* const names[] = {"Wait", "Plan", "Stage", "Baseline", "Await", "RefOpen", "RefCollect", "RefClose", "FarWalk", "FarAwait",
                                         "FarWatch", "RetOut", "RetSettle", "RetIn", "MuteAwait", "MuteWatch", "MuteHeard", "SwitchApplied",
-                                        "SwitchAwait", "SwitchWatch", "Camcorder"};
+                                        "SwitchAwait", "SwitchWatch", "Camcorder", "EchoTail"};
     return names[static_cast<int>(p)];
 }
 
@@ -139,6 +139,8 @@ void Restore() {
     if (g.throughSet) coop::config::ResetValue(::coop::config_registry::rows::voice_through_game);
     g.rangeSet = g.throughSet = false;
     RadioRestore();
+    IndoorRestore();
+    EchoRestore();
     if (g.analysing) {
         if (void* const player = coop::players::Registry::Get().Local()) E::StopMasterAnalysis(player);
         g.analysing = false;
@@ -159,6 +161,10 @@ void HostTick(coop::net::Session& session) {
     coop::RemotePlayer* const rp = reg.Puppet(kSpeakerSlot);
     void* const emitter = rp ? rp->GetActor() : nullptr;
     const bool here = player && ue_wrap::reflection::IsLive(player) && emitter && ue_wrap::reflection::IsLive(emitter);
+    // From the first tick after the tones agree: a spurt that ended while the arm still waited has its tail in the baseline's first readings else.
+    const VE::SlotStatus st = VE::StatusOf(kSpeakerSlot);
+    if (g.prevOpen && !st.open) g.closedAtMs = now;
+    g.prevOpen = st.open;
 
     if (g.phase == Phase::Wait) {
         if (!here || !VC::Enabled()) return;
@@ -180,6 +186,7 @@ void HostTick(coop::net::Session& session) {
             Invalid("the master submix's spectral analysis did not start");
             return;
         }
+        if (ArmOf() == Arm::Echo && !EchoBegin(player)) return;
         Info("arm %s: the speaker is slot %d, range %.0f cm, reading the master mix at %.0f Hz", ArmName(), kSpeakerSlot, g.range, ToneHz());
         Go(Phase::Plan, now);
         return;
@@ -193,9 +200,6 @@ void HostTick(coop::net::Session& session) {
         return;
     }
 
-    const VE::SlotStatus st = VE::StatusOf(kSpeakerSlot);
-    if (g.prevOpen && !st.open) g.closedAtMs = now;
-    g.prevOpen = st.open;
     float magnitude = 0.f;
     const bool have = E::ReadMasterMagnitude(player, ToneHz(), magnitude);
     const double m = magnitude, readAt = NowMs();
@@ -287,6 +291,8 @@ void HostTick(coop::net::Session& session) {
         if (ArmOf() == Arm::Return) {
             WalkStart(g.plan.out);
             Go(Phase::RetOut, now);
+        } else if (ArmOf() == Arm::Echo) {
+            Go(Phase::EchoTail, now);
         } else {
             Go(Phase::RefClose, now);
         }
@@ -472,6 +478,12 @@ void HostTick(coop::net::Session& session) {
         }
         return;
     }
+
+    case Phase::EchoTail:
+        if (EchoStep(player, have, m, g.ref, readAt) != Echo::Again) return;
+        g.spurtId = st.spurtsOpened + 1;   // the next spurt lets the effect settle, the one after it is measured
+        Go(Phase::RefOpen, now);
+        return;
 
     case Phase::Camcorder: {
         const bool opened = AdoptNewSpurt(st);

@@ -52,6 +52,8 @@ constexpr uint8_t kDodecFamily = static_cast<uint8_t>(coop::net::PropActFamily::
 constexpr uint8_t kFireFamily = static_cast<uint8_t>(coop::net::PropActFamily::Fire);
 constexpr uint8_t kCrateFamily = static_cast<uint8_t>(coop::net::PropActFamily::Crate);
 constexpr uint8_t kPictureFamily = static_cast<uint8_t>(coop::net::PropActFamily::PictureName);
+constexpr uint8_t kRollFamily = static_cast<uint8_t>(coop::net::PropActFamily::Roll);
+constexpr uint8_t kPieceFamily = static_cast<uint8_t>(coop::net::PropActFamily::Piece);
 
 // An act the game would perform: every read passed and every term of the three fits holds.
 H::ActTraits Fitting() {
@@ -340,6 +342,39 @@ void RunSelftest() {
           "family: the picture name is registered, and a pick is a verb");
     check(!H::KnownFamily(kNestFamily) && !H::KnownFamily(kDodecFamily) && !H::KnownFamily(kFireFamily),
           "family: a state-only family (the wasp nest, the dodecahedron, the fire aspect) is no verb a peer may ask");
+    check(coop::prop_act_families::Find(kRollFamily) != nullptr && coop::prop_act_families::Find(kPieceFamily) != nullptr &&
+              H::KnownFamily(kRollFamily) && H::KnownFamily(kPieceFamily),
+          "family: the roll and the laid piece are registered, and their asks are verbs");
+    // A judged family's place of reach and its word of a refusal: a family with a judge takes them, a state with no verb neither.
+    {
+        namespace PF = coop::prop_act_families;
+        static const wchar_t* const kClassOne[] = {L"prop_place_selftest_C", nullptr};
+        PF::Family judged{};
+        judged.id = 202;
+        judged.name = "selftest judged";
+        judged.apply = PF::Apply::HostRun;
+        judged.judge = [](coop::net::Session&, uint8_t, const coop::net::PropActRequestPayload&, void*)
+            -> std::optional<Tally> { return std::nullopt; };
+        judged.applyHostRun = [](coop::net::Session&, uint8_t, const coop::net::PropActRequestPayload&, void*) { return false; };
+        judged.reachPoint = [](const PF::Verb&, ue_wrap::FVector&) { return false; };
+        judged.onRefused = [](uint8_t, const coop::net::PropActRequestPayload&, uint8_t) {};
+        check(PF::IsComplete(judged), "family: a judged family with a place of reach and a refusal hook is complete");
+        PF::Family silent{};
+        silent.id = 203;
+        silent.name = "selftest state";
+        silent.apply = PF::Apply::None;
+        silent.stateKind = 203;
+        silent.stateClasses = kClassOne;
+        silent.read = [](void*, uint8_t*, uint8_t&) { return false; };
+        silent.write = [](void*, const uint8_t*, uint8_t, bool) { return false; };
+        silent.valid = [](const uint8_t*, uint8_t) { return true; };
+        PF::Family placed = silent;
+        placed.reachPoint = judged.reachPoint;
+        PF::Family told = silent;
+        told.onRefused = judged.onRefused;
+        check(PF::IsComplete(silent) && !PF::IsComplete(placed) && !PF::IsComplete(told),
+              "family: a state with no verb takes neither a place of reach nor a refusal hook");
+    }
     // An aspect (a state of any element beside its class's own family) and the registrar's refusals of its malformed forms.
     {
         namespace PF = coop::prop_act_families;

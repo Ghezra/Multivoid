@@ -57,6 +57,8 @@ enum class Tag : uint16_t {
     kAway = 40,        // the away drill: the guest's states and the host's answers, each token a word in the top byte and a value
     kOpening = 41,     // the opening drill: the peers' step words and the element ids they name, the word in the top byte
     kErie = 42,          // the Erie drill: the Erie the host names, the verdict's end word
+    kStateEvents = 43,   // the state events drill: each step's word and its value, and both sides' answers
+    kDeadBody = 44,      // the dead body drill: the step words, the word in the low byte and the sender's slot above it
     // Ghezra/Multivoid's drills, above upstream's tags:
     kWire = 64,        // the wire drill: a client's verb sent, the host's words behind its own
     kJoint = 65,       // the joint drill: a client's weld or strut sent, the host's words behind its own

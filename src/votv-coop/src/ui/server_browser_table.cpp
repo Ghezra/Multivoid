@@ -5,6 +5,7 @@
 #include "l10n/l10n.h"
 
 #include "coop/game_build/game_build.h"
+#include "coop/net/build_number.h"
 #include "coop/net/protocol.h"  // BuildTag
 #include "coop/session/session_manager.h"
 #include "coop/text/utf8_codec.h"       // the one owner of text encoding

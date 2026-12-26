@@ -226,27 +226,17 @@ void RefreshClasses() {
         nullptr);
 }
 
-// The ATVs, found at each list refresh: ue_wrap::atv::ForEachAtv walks every class (~1.5 ms), and a horde knocks several
-// props a read, each asking Pushable.
-std::vector<ue_wrap::CachedObjRef> g_atvs;
+struct AtvCtx {
+    FVector at;
+    bool carried = false;
+};
 
-void RefreshAtvs() {
-    g_atvs.clear();
-    ue_wrap::atv::ForEachAtv([](void* ctx, void* atv, int32_t) {
-        static_cast<std::vector<ue_wrap::CachedObjRef>*>(ctx)->emplace_back().Set(atv);
-    }, &g_atvs);
-}
-
-// A driven ATV within kCarryCm of `at`: the prop rides its bed.
-bool CarriedByAtv(const FVector& at) {
-    for (ue_wrap::CachedObjRef& ref : g_atvs) {
-        void* const atv = ref.Get();
-        FVector root{};
-        FRotator rot{};
-        if (!atv || !ue_wrap::atv::IsDriven(atv) || !ue_wrap::atv::GetRootTransform(atv, root, rot)) continue;
-        if (Dist2(root, at) <= kCarryCm * kCarryCm) return true;
-    }
-    return false;
+void EachAtv(void* ctx, void* atv, int32_t) {
+    auto* c = static_cast<AtvCtx*>(ctx);
+    FVector root{};
+    FRotator rot{};
+    if (c->carried || !ue_wrap::atv::IsDriven(atv) || !ue_wrap::atv::GetRootTransform(atv, root, rot)) return;
+    if (Dist2(root, c->at) <= kCarryCm * kCarryCm) c->carried = true;
 }
 
 // A prop this lane may push: a keyed prop under the one-holder rule, not an ATV (its own lane), nobody holding it, and
@@ -255,7 +245,10 @@ bool CarriedByAtv(const FVector& at) {
 bool Pushable(void* actor, const FVector& at) {
     if (!ue_wrap::prop::IsDescendantOfProp(actor) || !coop::prop_hold_claim::IsArbitrated(actor)) return false;
     if (ue_wrap::atv::IsAtv(actor) || coop::prop_drive_host::InAHand(actor)) return false;
-    return !CarriedByAtv(at);
+    ue_wrap::ScopedWalkTimer walk{"body_push:atvs"};
+    AtvCtx atvs{at};
+    ue_wrap::atv::ForEachAtv(&EachAtv, &atvs);
+    return !atvs.carried;
 }
 
 // A prop that moved more down than sideways fell: a hand let go of it, it was born in the air, a shelf gave way. Gravity
@@ -348,7 +341,6 @@ void Tick(coop::net::Session& s, bool isHost) {
             ReadBody(body, isHost);
             read = true;
             RefreshClasses();
-            RefreshAtvs();
             FindRobots();
             ReadRobots(body);
             std::vector<Watched> fresh;
@@ -494,7 +486,6 @@ void OnDisconnect() {
     g_cut = 0;
     for (uint32_t& n : g_skips) n = 0;
     g_list.clear();
-    g_atvs.clear();
     g_classes.clear();
     g_classVersion = ~0ull;
     g_nextList = g_nextRead = Clock::time_point{};

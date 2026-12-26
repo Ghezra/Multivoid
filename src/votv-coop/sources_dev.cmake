@@ -169,6 +169,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/cheat_drill_keybind.cpp
     src/coop/dev/cheat_drill_raw.cpp
     src/coop/dev/ban_drill.cpp
+    src/coop/dev/message_colours_drill.cpp
     src/coop/dev/message_places_drill.cpp
     src/coop/dev/message_places_drill_peers.cpp
     src/coop/dev/hint_row_probe.cpp
@@ -207,6 +208,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/drive_selftest.cpp
     src/coop/dev/rack_birth_drill.cpp
     src/coop/dev/burn_revive_drill.cpp
+    src/coop/dev/dead_body_drill.cpp
     src/coop/dev/cremator_dev_support.cpp
     src/coop/dev/cremator_probe.cpp
     src/coop/dev/cremator_probe_host.cpp
@@ -269,6 +271,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/container_route_drill_client_hand.cpp
     src/coop/dev/container_route_drill_host.cpp
     src/coop/dev/dev_lanes.cpp
+    src/coop/dev/dev_lanes_end.cpp
     src/coop/dev/physmods_drill.cpp
     src/coop/dev/drone_call_drill.cpp
     src/coop/dev/dronesack_drill.cpp
@@ -342,6 +345,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/calib_drill.cpp
     src/coop/dev/drive_drill.cpp
     src/coop/dev/drive_drill_verbs.cpp
+    src/coop/dev/state_events_drill.cpp
     src/coop/dev/download_drill.cpp
     src/coop/dev/laptop_drill.cpp
     src/coop/dev/laptop_power_measure.cpp
@@ -454,13 +458,18 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/body_push_drill_client.cpp
     src/coop/dev/body_push_drill_host.cpp
     src/coop/dev/body_push_drill_hits.cpp
+    src/coop/dev/vacuum_drill.cpp
+    src/coop/dev/vacuum_drill_host.cpp
+    src/coop/dev/vacuum_drill_guest.cpp
     src/coop/dev/setdown_drill.cpp
     src/coop/dev/setdown_drill_client.cpp
     src/coop/dev/setdown_drill_held.cpp
     src/coop/dev/setdown_drill_host.cpp
     src/coop/dev/voice_engine_drill.cpp
     src/coop/dev/voice_engine_drill_camcorder.cpp
+    src/coop/dev/voice_engine_drill_echo.cpp
     src/coop/dev/voice_engine_drill_host.cpp
+    src/coop/dev/voice_engine_drill_indoor.cpp
     src/coop/dev/voice_engine_drill_radio.cpp
     src/coop/dev/voice_engine_drill_walk.cpp
     src/coop/dev/radio_rule_drill.cpp
@@ -498,6 +507,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/frame_gaps.cpp
     src/coop/dev/presented_frame.cpp
     src/coop/dev/frame_uncap.cpp
+    src/coop/dev/frame_window.cpp
     src/coop/dev/perf_probe.cpp
     src/coop/dev/tick_probe.cpp
     src/coop/dev/tick_probe_plate.cpp
@@ -713,7 +723,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/ragdoll_body_drill_join.cpp
     src/coop/dev/ragdoll_body_drill_push.cpp
     src/coop/dev/ragdoll_body_drill_rounds.cpp
-    src/coop/dev/ragdoll_body_drill_stand.cpp
     src/coop/dev/ragdoll_body_drill_view.cpp
     src/coop/dev/sound_drill.cpp
     src/coop/dev/generator_drill.cpp

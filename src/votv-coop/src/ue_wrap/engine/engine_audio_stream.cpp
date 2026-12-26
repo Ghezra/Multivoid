@@ -72,6 +72,14 @@ bool SetStreamingWaveShape(void* wave, int32_t sampleRate, int32_t channels) {
     return rate && chans;
 }
 
+bool SetSoundWaveClass(void* wave, void* soundClass) {
+    static int32_t s_off = -1;
+    if (s_off < 0 && wave) s_off = R::FindPropertyOffset(R::ClassOf(wave), L"SoundClassObject");
+    if (!wave || s_off < 0) return false;
+    *reinterpret_cast<void**>(static_cast<uint8_t*>(wave) + s_off) = soundClass;
+    return true;
+}
+
 bool SetStreamingWaveStopOnPlaybackFinish(void* wave, bool stop) {
     void* fn = InstanceFn(wave, L"SetStopSoundOnPlaybackFinish");
     if (!fn) return false;
@@ -204,6 +212,7 @@ bool SetAudioComponentAttenuationOverride(void* component, const AttenuationOver
     if (member(L"FalloffDistance", at)) { *reinterpret_cast<float*>(base + at) = cfg.falloffCm; note("FalloffDistance", at); } else ok = false;
     ok = flag(L"bAttenuate", cfg.attenuate, "bAttenuate") && ok;
     ok = flag(L"bSpatialize", cfg.spatialize, "bSpatialize") && ok;
+    ok = flag(L"bEnableReverbSend", cfg.reverbSend, "bEnableReverbSend") && ok;
     int32_t overrideAt = -1;
     uint8_t overrideMask = 0;
     if (R::FindBoolProperty(cls, L"bOverrideAttenuation", overrideAt, overrideMask)) {
@@ -238,6 +247,43 @@ AudioPlayState AudioComponentPlayState(void* component) {
     ParamFrame f(fn);
     if (!f.valid() || !Call(component, f)) return AudioPlayState::Unreadable;
     return static_cast<AudioPlayState>(f.Get<uint8_t>(L"ReturnValue"));
+}
+
+bool SetSoundClassVolume(const wchar_t* soundClass, float volume) {
+    static StaticCall s;
+    void* const c = R::FindObject(soundClass, L"SoundClass");
+    if (!c || !s.Resolve(L"LowEntryExtendedStandardLibrary", L"SoundClass_SetVolume")) return false;
+    ParamFrame f(s.fn);
+    return f.valid() && f.Set<void*>(L"SoundClass", c) && f.Set<float>(L"Volume", volume) && Call(s.cdo, f);
+}
+
+bool GetSoundClassVolume(const wchar_t* soundClass, float& volume) {
+    static StaticCall s;
+    void* const c = R::FindObject(soundClass, L"SoundClass");
+    if (!c || !s.Resolve(L"LowEntryExtendedStandardLibrary", L"SoundClass_GetVolume")) return false;
+    ParamFrame f(s.fn);
+    if (!f.valid() || !f.Set<void*>(L"SoundClass", c) || !Call(s.cdo, f)) return false;
+    volume = f.Get<float>(L"ReturnValue");
+    return true;
+}
+
+bool ActivateReverb(void* worldContext, const wchar_t* effect, const wchar_t* tag, float priority) {
+    static StaticCall s;
+    void* const asset = R::FindObject(effect, L"ReverbEffect");
+    if (!worldContext || !asset || !s.Resolve(L"GameplayStatics", L"ActivateReverbEffect")) return false;
+    ParamFrame f(s.fn);
+    const R::FName name = fname_utils::StringToFName(tag);
+    return f.valid() && f.Set<void*>(L"WorldContextObject", worldContext) && f.Set<void*>(L"ReverbEffect", asset) &&
+           f.SetRaw(L"TagName", &name, sizeof(name)) && f.Set<float>(L"Priority", priority) && f.Set<float>(L"Volume", 1.f) &&
+           f.Set<float>(L"FadeTime", 0.1f) && Call(s.cdo, f);
+}
+
+bool DeactivateReverb(void* worldContext, const wchar_t* tag) {
+    static StaticCall s;
+    if (!worldContext || !s.Resolve(L"GameplayStatics", L"DeactivateReverbEffect")) return false;
+    ParamFrame f(s.fn);
+    const R::FName name = fname_utils::StringToFName(tag);
+    return f.valid() && f.Set<void*>(L"WorldContextObject", worldContext) && f.SetRaw(L"TagName", &name, sizeof(name)) && Call(s.cdo, f);
 }
 
 bool StartMasterAnalysis(void* worldContext) {

@@ -55,6 +55,9 @@ FVector GetComponentRelativeLocation(void* component);
 // is null or the call does not dispatch. Game thread.
 bool SetComponentRelativeLocation(void* sceneComponent, const FVector& location);
 
+// USceneComponent::K2_SetRelativeRotation, the same way. Game thread.
+bool SetComponentRelativeRotation(void* sceneComponent, const FRotator& rotation);
+
 // USceneComponent::RelativeRotation, read raw at the sdk_profile.h offset. False on a null component, `out` then zero.
 bool TryGetComponentRelativeRotation(void* component, FRotator& out);
 
@@ -153,6 +156,11 @@ bool SetStaticMesh(void* staticMeshComponent, void* staticMeshAsset);
 // The same call with no mesh, which UE reads as "show nothing" -- the second of those two callers,
 // saying so. Game thread.
 bool ClearStaticMesh(void* staticMeshComponent);
+
+// The StaticMesh a component holds, null for none. False, `mesh` null, when `component` is not a live static mesh
+// component or its layout does not resolve: a caller asks this before it sets a mesh on a component it was handed.
+// Game thread.
+bool ReadStaticMesh(void* component, void*& mesh);
 
 // USceneComponent::SetMobility (0 Static, 1 Stationary, 2 Movable). A runtime-spawned
 // AStaticMeshActor defaults to Static, on which SetStaticMesh and SetActorLocation are silent

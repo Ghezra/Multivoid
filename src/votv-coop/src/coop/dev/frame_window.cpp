@@ -1,23 +1,29 @@
-// coop/dev/ragdoll_body_drill_stand.cpp -- where the drill's landscape rises happen: a stand on the landscape.
-// See coop/dev/ragdoll_body_drill.h. The landing is the shape of cheats/self_teleport's LandNear: the NavMesh point
-// nearest the wanted place, then the game's own teleport, never a raw TeleportTo.
+// coop/dev/frame_window.cpp -- see coop/dev/frame_window.h. The landing is the shape of cheats/self_teleport's LandNear.
 
-#include "ragdoll_body_drill_detail.h"
+#include "frame_window.h"
 
+#include "coop/dev/frame_gaps.h"
 #include "coop/session/teleport_client.h"
+
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/trace.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_cvar.h"
 #include "ue_wrap/engine/engine_nav.h"
+#include "ue_wrap/engine/engine_pawn.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cwchar>
+#include <vector>
 
-namespace coop::dev::ragdoll_body_drill::detail {
+namespace coop::dev::frame_window {
 namespace {
 
 namespace R = ue_wrap::reflection;
 namespace E = ue_wrap::engine;
+namespace FG = coop::dev::frame_gaps;
 using ue_wrap::FVector;
 
 constexpr FVector kNavExtent{150.f, 150.f, 250.f};
@@ -43,7 +49,53 @@ bool FloorIsLandscape(void* ctx, const FVector& floor) {
 
 }  // namespace
 
-bool LandOnLandscape(void* local, FVector* at) {
+bool Collect(uint64_t s0, uint64_t s1, Stats& out, size_t& frames) {
+    std::vector<float> g;
+    const bool got = FG::Read(s0, s1, g);
+    frames = g.size();
+    if (!got || g.size() < kMinFrames) return false;
+    double sum = 0;
+    size_t band = 0;
+    for (const float v : g) {
+        sum += static_cast<double>(v);
+        if (v >= 15.f && v <= 18.5f) ++band;
+    }
+    out.n = g.size();
+    out.mean = sum / static_cast<double>(out.n);
+    out.inBand = static_cast<double>(band) / static_cast<double>(out.n);
+    const auto at = [&g](double q) {
+        const size_t k = static_cast<size_t>(q * static_cast<double>(g.size() - 1) + 0.5);
+        std::nth_element(g.begin(), g.begin() + static_cast<std::ptrdiff_t>(k), g.end());
+        return static_cast<double>(g[k]);
+    };
+    out.median = at(0.5);
+    out.p95 = at(0.95);
+    return true;
+}
+
+bool Capped(const Stats& s) { return s.mean >= 16.0 && s.inBand >= 0.8; }
+
+bool Uncap::Lift() {
+    read = E::ReadConsoleVariableFloat(L"t.MaxFPS", fps) && E::ReadConsoleVariableFloat(L"r.VSync", vsync);
+    lifted = true;  // before the calls: the give-back undoes whatever was tried
+    if (!E::ExecuteConsoleCommand(L"r.VSync 0") || !E::ExecuteConsoleCommand(L"t.MaxFPS 0")) return false;
+    FG::Start();
+    return true;
+}
+
+bool Uncap::GiveBack() {
+    if (!lifted) return true;
+    FG::Stop();
+    lifted = false;
+    if (!read) return false;
+    wchar_t cmd[64];
+    std::swprintf(cmd, 64, L"t.MaxFPS %g", static_cast<double>(fps));
+    const bool fpsBack = E::ExecuteConsoleCommand(cmd);
+    std::swprintf(cmd, 64, L"r.VSync %d", static_cast<int>(std::lround(vsync)));
+    return E::ExecuteConsoleCommand(cmd) && fpsBack;
+}
+
+bool LandOnLandscape(void* local, FVector* at, const char* who) {
     FVector from{};
     const float half = E::GetActorCharacterHalfHeight(local);
     if (!E::TryGetActorLocation(local, from) || !(half > 0.f)) return false;
@@ -67,8 +119,8 @@ bool LandOnLandscape(void* local, FVector* at) {
             args.rotYaw = view.Yaw;
             args.rotRoll = view.Roll;
             if (!coop::teleport_client::ApplyLocally(args)) {
-                UE_LOGW("ragdoll_drill: [stand] the game's teleport to (%.0f, %.0f, %.0f) reported failure", args.locX,
-                        args.locY, args.locZ);
+                UE_LOGW("%s: [stand] the game's teleport to (%.0f, %.0f, %.0f) reported failure", who, args.locX, args.locY,
+                        args.locZ);
                 return false;
             }
             *at = FVector{args.locX, args.locY, args.locZ};
@@ -78,4 +130,4 @@ bool LandOnLandscape(void* local, FVector* at) {
     return false;
 }
 
-}  // namespace coop::dev::ragdoll_body_drill::detail
+}  // namespace coop::dev::frame_window

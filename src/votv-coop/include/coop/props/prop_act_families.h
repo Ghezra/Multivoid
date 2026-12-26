@@ -19,6 +19,7 @@
 #include "coop/props/prop_act_host.h"
 
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/core/types.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <cstddef>
@@ -120,6 +121,10 @@ struct Family {
     // something the answer settles (a coin in the hand, destroyed when granted and kept when refused). Not called for an ask whose
     // wait ran out or a wanted-state ask superseded: no answer reached it.
     void (*onReply)(uint32_t eid, const Verb& verb, bool granted) = nullptr;
+    // HOST: the asker's hand is noted as the request ARRIVES (its owed state applied first) and stays with it in the queue, for the
+    // judge to read by prop_act_host::HandAtArrival: a client that lets the item go behind its ask empties the hand before the
+    // queue is served.
+    bool notesHand = false;
     // HOST apply HostRun: the two bytes the family puts in its grant (PropActReplyPayload::detail and ::count), read right after
     // applyHostRun ran for `slot`; a refusal carries zeros. Null: zeros.
     void (*replyBytes)(uint8_t slot, uint8_t& detail, uint8_t& count) = nullptr;
@@ -159,6 +164,12 @@ struct Family {
     ReportVerdict (*acceptReport)(uint8_t slot, void* prop, uint8_t* buf, uint8_t len) = nullptr;
     // CLIENT: the world under the session changed (prop_act_state::OnClientWorldReady): what the family keeps per element goes.
     void (*onWorldReady)() = nullptr;
+    // HOST, a judged family: the place a request's reach is judged on instead of its target, read from the request's verb;
+    // false when the target's is judged. Null: always the target's.
+    bool (*reachPoint)(const Verb& verb, ue_wrap::FVector& out) = nullptr;
+    // HOST, a judged family: a request of the family's was answered refused, with `reason`, by the engine's steps or by its
+    // own judge; a request that waits has not been decided. Null: the family keeps nothing per request.
+    void (*onRefused)(uint8_t slot, const coop::net::PropActRequestPayload& req, uint8_t reason) = nullptr;
 };
 
 // Registers an entry at static initialisation. A file's entries are registered by one `static const Registrar` each; the

@@ -171,7 +171,7 @@ bool MakeErie(int slot, const ue_wrap::FVector& at, float yaw, bool follow) {
         std::memcpy(static_cast<uint8_t*>(erie) + an, &n, sizeof(n));
     }
     if (!E::FinishDeferredSpawn(erie, at, ue_wrap::FRotator{0.f, yaw, 0.f})) return false;
-    coop::world_actor_sync::HostEnroll(erie);
+    // The living Erie is a creature: the spawn catch's drain (npc_world_enum) enrols this one and tells every client.
     if (c.shown && R::IsLiveByIndex(c.shown, c.shownIdx)) E::DestroyActor(c.shown);
     c = Carry{};
     return true;
@@ -338,7 +338,7 @@ void OnAskChunk(const N::BlobChunkPayload& p, int senderSlot) {
                 made ? "made here" : !carried ? "refused: it carries none" : !near ? "refused: far from its body" : "not made");
         return;
     }
-    void* const erie = ok ? EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::WorldActor) : nullptr;
+    void* const erie = ok ? EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Npc) : nullptr;
     void* const puppet = Puppet(senderSlot);
     const auto reach = EL::IntentTarget::ForClientIntent(*g_session, static_cast<uint8_t>(senderSlot), kReachCm);
     if (!erie || !puppet || !reach.Authorize(erie)) {

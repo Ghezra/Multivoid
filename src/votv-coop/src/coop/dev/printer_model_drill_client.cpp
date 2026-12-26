@@ -1,15 +1,19 @@
 // coop/dev/printer_model_drill_client.cpp -- the guest's half of the printer model drill: it starts an arm, answers the
 // offer window (the click the dialog makes, through offer_prompt::PostAnswer) and reads the host's objects against what the
-// host says it holds. The arms' steps are printer_model_drill_client_print.cpp and _arms.cpp. See
+// host says it holds. The arms' steps are in printer_model_drill_client_<arm>.cpp and _arms.cpp. See
 // coop/dev/printer_model_drill.h.
 
 #include "printer_model_drill_client.h"
 
 #include "printer_drill_detail.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/content_fetch/content_fetch.h"
 #include "coop/content_policy/server_memory.h"
 #include "coop/dev/rig_asset_folder.h"
+#include "coop/net/session.h"
+#include "coop/notice/hint_feed.h"
 #include "coop/player/players_registry.h"
 #include "coop/props/printer_models.h"
 
@@ -36,6 +40,7 @@ C g_step = C::Start;
 int g_ticks = 0;
 uint64_t g_answeredAt = 0;
 bool g_pictureLogged = false;
+uint32_t g_hostConnection = 0;
 
 uint64_t NowMs() {
     return static_cast<uint64_t>(
@@ -53,7 +58,7 @@ void Start() {
         return;
     }
     const Arm arm = ArmOf();
-    const bool asks = arm == Arm::Print || arm == Arm::Join || arm == Arm::Late;
+    const bool asks = arm == Arm::Print || arm == Arm::Join || arm == Arm::Late || arm == Arm::NoYes;
     if (CP::CurrentMode() != (asks ? CP::Mode::Ask : CP::Mode::All)) {
         Invalid("the arm needs content.custom=%s on the guest", asks ? "ask" : "all");
         return;
@@ -64,12 +69,22 @@ void Start() {
         Invalid("this host was already answered on this PC -- forgotten now, run again");
         return;
     }
+    // Both arms hang a picture: one a guest kept from an earlier run would get no line and show without a yes.
+    std::string keep;
+    if ((arm == Arm::Late || arm == Arm::NoYes) &&
+        (coop::config::ResolveFailClosed(coop::config_registry::rows::content_keep, keep) !=
+             coop::config::FailClosedRead::Value ||
+         keep != "off")) {
+        Invalid("the arm needs content.keep=off on the guest: a picture kept from an earlier run gets no line");
+        return;
+    }
     switch (arm) {
     case Arm::Print: CGo(Life() == 2 ? C::Kept : C::Job); return;
     case Arm::Join: CGo(C::Window); return;
     case Arm::Off: CGo(C::OffA); return;
     case Arm::Bad: CGo(C::Six); return;
     case Arm::Late: CGo(C::Quiet); return;
+    case Arm::NoYes: CGo(C::NoOffer); return;
     default: return;
     }
 }
@@ -114,6 +129,27 @@ bool ListsUp(OP::Snapshot& snap, bool pictures) {
     return ND::IsShown() && OP::Read(snap) && snap.present[kModels] && (!pictures || snap.present[kPictures]);
 }
 
+void NotNow(const OP::Snapshot& snap) {
+    CP::answer_rule::Click click;
+    click.button = CP::answer_rule::Button::NotNow;
+    for (size_t i = 0; i < CP::kKindCount; ++i)
+        if (snap.present[i]) click.kind[i] = {SM::Answer::No, false};
+    click.remember = OP::RememberStarts(snap);
+    click.rememberMoved = false;
+    Fact("Not now (the window lists %u picture(s) and %u model(s))",
+         snap.present[kPictures] ? snap.entry[kPictures].listing.count : 0,
+         snap.present[kModels] ? snap.entry[kModels].listing.count : 0);
+    OP::PostAnswer(snap, click);
+    ND::Close();
+}
+
+uint64_t ContentLines() {
+    const auto t = coop::hint_feed::Read().byKind[static_cast<size_t>(coop::hint_feed::Kind::Content)];
+    return t.popup + t.chat;
+}
+
+uint32_t HostConnection() { return g_hostConnection; }
+
 bool StartsTicked(const OP::Snapshot& snap, size_t kind) {
     return CP::answer_rule::TickStarts(snap.entry[kind].inForce);
 }
@@ -140,14 +176,15 @@ uint32_t Landed(CP::Kind kind) { return CF::CountsOf(static_cast<uint8_t>(kind))
 
 }  // namespace guest
 
-void ClientStep() {
+void ClientStep(coop::net::Session& s) {
     using namespace guest;
+    g_hostConnection = s.PeerConnectionOf(0);
     if (g_answeredAt && !g_pictureLogged && Landed(CP::Kind::Pictures) > 0) {
         g_pictureLogged = true;
         Fact("a picture named meanwhile waited %llu ms after the yes", static_cast<unsigned long long>(NowMs() - g_answeredAt));
     }
     if (g_step == C::Start) Start();
-    else if (!PrintStep(g_step) && !ArmsStep(g_step)) LateStep(g_step);
+    else if (!PrintStep(g_step) && !ArmsStep(g_step) && !LateStep(g_step)) NoyesStep(g_step);
 }
 
 void ClientCleanup() {
@@ -164,9 +201,11 @@ void ResetClient() {
     guest::g_ticks = 0;
     guest::g_answeredAt = 0;
     guest::g_pictureLogged = false;
+    guest::g_hostConnection = 0;
     guest::PrintReset();
     guest::ArmsReset();
     guest::LateReset();
+    guest::NoyesReset();
 }
 
 }  // namespace coop::dev::printer_model_drill::detail

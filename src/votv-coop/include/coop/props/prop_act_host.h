@@ -12,6 +12,7 @@
 
 #include "coop/element/intent_authority.h"
 #include "coop/net/protocol.h"
+#include "coop/player/hand_item.h"
 
 #include <cstdint>
 #include <optional>
@@ -25,6 +26,8 @@ void Tick();                                      // serves every slot's queue; 
 void OnDisconnect();                              // the session ended: tallies, refusals and reservations cleared
 void OnPeerGone(uint8_t slot);                    // the DisconnectSlot fan-out; host only, self-gated
 void OnRequest(const coop::net::PropActRequestPayload& p, uint8_t senderSlot);
+// What the asker held when the request being judged arrived; inside the judge of a family with `notesHand`, else an empty hand.
+const coop::hand_item::HoldSeen& HandAtArrival();
 void OnCommit(const coop::net::PropActCommitPayload& p, uint8_t senderSlot);
 void NoteBadSender();                             // the dispatcher saw a sender outside 1..kMaxPeers-1
 void NoteShortPayload(uint8_t senderSlot);        // the dispatcher saw a payload of the wrong length
@@ -99,8 +102,8 @@ uint32_t UnpacksRolled();                                   // unpacks (an MRE's
 uint32_t ConversionsRun();                                  // conversions of kConverts' classes run for a client
 
 namespace dev {   // called only from src/coop/dev/ (the act drills); compiled always, inert unless called
-// Would the judge accept `family` on `actor`? FamilyFits' path with no tally bumped. `*first` is the term that
-// refuses, Tally::kCount when the act fits. Game thread.
+// Would the judge accept `family` on `actor`? FamilyFits' path with no tally bumped and no asker, so no client's row counts
+// as driven. `*first` is the term that refuses, Tally::kCount when the act fits. Game thread.
 bool CensusFits(void* actor, uint8_t family, Tally* first);
 // Called from OnPeerGone with the leaver's slot and the eid it held, after its reservation is released; null by default. The
 // departure's own event: the session-wide tally the same tick's DisconnectAll clears is not a place to read it from.

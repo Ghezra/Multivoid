@@ -11,6 +11,7 @@
 // speaker), which is accepted. Mutex discipline: no two locks are held at once
 // (voiceInboxMutex_ here, the gate's own inside the hook).
 
+#include "coop/net/packet_header.h"
 #include "coop/net/session.h"
 
 #include "ue_wrap/core/log.h"

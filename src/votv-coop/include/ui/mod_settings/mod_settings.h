@@ -77,6 +77,8 @@ void RefreshStates();
 
 // The host's rows whose values reach every player, once each, in the order of the screen, whichever section holds them.
 std::vector<const coop::config_registry::Row*> ReplicatedRows();
+// The rows of the Co-op rules section that are config rows, once each, in the order of the screen.
+std::vector<const coop::config_registry::Row*> CoopRuleRows();
 
 // Whether a surface shows this row while the cheats switch reads `cheatsOn`; true for a row that is not about cheats. With
 // cheats off nothing speaks of them: neither the switch's line nor the rows about the players' cheats (the guests' cheat
@@ -177,9 +179,13 @@ bool        ProfileAreaExpanded();           // the area's own bIsExpanded, read
 void*       ProfileHeader();                 // the area's header widget, the part a player presses to fold or open it; null when absent
 // The kit's picture list of the skin row `skinRow` (the skin's or the backup skin's); another row has none.
 bool        SkinListOpen(const coop::config_registry::Row* skinRow);              // it is open under the row
-size_t      SkinListRows(const coop::config_registry::Row* skinRow);              // rows it lists, 0 when not open
+size_t      SkinListRows(const coop::config_registry::Row* skinRow);              // skins it lists, 0 when not open
 std::string SkinListName(const coop::config_registry::Row* skinRow, size_t i);    // the skin its i-th picks, or empty
 void*       SkinListButton(const coop::config_registry::Row* skinRow, size_t i);  // its button, or null
+void        SkinListReveal(const coop::config_registry::Row* skinRow, size_t i);  // its i-th skin scrolled into the list
+// Every row of the open list as it stands, a heading and a disabled row too: its words, and the skin it picks (empty for
+// those two). False past the last row or when the list is not open.
+bool        SkinListLine(const coop::config_registry::Row* skinRow, size_t line, std::wstring& label, std::string& name);
 
 // ---- the Binds screen's key rows, for the drill ----
 
@@ -222,7 +228,7 @@ void DevBindsCheatRowsStay(bool on);
 
 // The health element of the preview plate as built: 0 none, 1 a number, 2 sticks, 3 a bar; -1 while no preview is built.
 int   NameplatePreviewHealth();
-// The Copy to Custom row and its button, or null.
+// The Customize row and its button, or null.
 void* NameplateCopyRow();
 void* NameplateCopyButton();
 // The preview's box, the last widget of the section, or null.

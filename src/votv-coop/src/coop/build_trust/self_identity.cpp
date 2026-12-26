@@ -10,7 +10,7 @@
 
 #include "self_identity_detail.h"
 
-#include "coop/net/protocol.h"  // kProtocolVersion -- the build number a signature must name
+#include "coop/net/build_number.h"  // kProtocolVersion -- the build number a signature must name
 #include "coop/version.h"
 #include "ue_wrap/core/log.h"
 

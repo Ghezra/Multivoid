@@ -103,6 +103,12 @@ bool ClaimOff() {
     return s;
 }
 
+// Its red of a guest's own name of a host picture (a developer knob, off): the host refuses a record that names one.
+bool NameRecordOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::mv_name_record_off);
+    return s;
+}
+
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
 
@@ -319,6 +325,13 @@ void OnApplyPost(const sg::Call& c) {
 
 // ---- the host's judge and run ----
 
+// The first row the host announced in `list` whose id starts with `prefix`, or null.
+const host::Announced* RowByPrefix(const std::vector<host::Announced>& rows, names::List list, Key prefix) {
+    for (const host::Announced& a : rows)
+        if (a.row.list == list && PrefixOf(a.row.id) == prefix) return &a;
+    return nullptr;
+}
+
 // The name the request shows on `piece`: empty for the clear, else the host's own row of the prefix in the piece's list (the first row
 // with it, as the client's FindByPrefix reads, so one id under two names writes the first). A client names only what the host shows
 // (MTA's server keeps a whitelist of what a client may change, CGame.cpp:2740-2750). The term that refuses, none when it fits.
@@ -332,13 +345,10 @@ std::optional<Tally> ResolveRequest(const N::PropActRequestPayload& req, bool li
         if (req.verb[i] != 0) return Tally::FitFamilyArg;
     if (op == kOpClear) return std::nullopt;
     if (!listed) return Tally::FitFamilyRule;
-    const Key prefix = PrefixOfVerb(req.verb + 1);
-    for (const host::Announced& a : rows) {
-        if (a.row.list != list || PrefixOf(a.row.id) != prefix) continue;
-        want = a.row.name;
-        return std::nullopt;
-    }
-    return Tally::FitFamilyArg;
+    const host::Announced* const a = RowByPrefix(rows, list, PrefixOfVerb(req.verb + 1));
+    if (!a) return Tally::FitFamilyArg;
+    want = a->row.name;
+    return std::nullopt;
 }
 
 std::optional<Tally> NameOfRequest(const N::PropActRequestPayload& req, void* piece, std::wstring& want) {
@@ -387,23 +397,51 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req
 // The fields of the pieces' record the name owns, on every peer: the piece's `filename` rides strings[1][0]. The family's state is the
 // only writer of it (a record that births a copy leaves the class default); a record a client authors that the host applies (the
 // awaited birth, the hand mirror) is judged here.
-// The core is pure: `announced` answers whether the host shows `name` in the piece's list (the host's table, in play), and a
-// record with no string at the claimed field is refused, since it names nothing to judge.
+// The core is pure: `announced` answers whether the host shows `name` in the piece's list and `rows` is the host's table (both the
+// host's own, in play). A record with no string at the claimed field is refused, since it names nothing to judge. A guest lists a
+// host picture it holds under `mv_` and the 16 hex digits of its id: such a record is Own, `mine` the host's name for it.
+using Judged = coop::prop_record_claims::Judged;
 using AnnouncedFn = bool (*)(const std::wstring& name, void* ctx);
-bool AcceptRecordName(const ue_wrap::save_record::SaveRecord& rec, bool listed, AnnouncedFn announced, void* ctx) {
-    if (rec.strings.size() < 2 || rec.strings[1].empty()) return false;
+Judged JudgeRecordName(const ue_wrap::save_record::SaveRecord& rec, bool listed, names::List list,
+                       const std::vector<host::Announced>& rows, AnnouncedFn announced, void* ctx, std::wstring& mine) {
+    mine.clear();
+    if (rec.strings.size() < 2 || rec.strings[1].empty()) return Judged::Refuse;
     const std::wstring& name = rec.strings[1][0];
-    if (name.empty() || name == L"None") return true;
-    return listed && announced(name, ctx);
+    if (name.empty() || name == L"None") return Judged::Take;
+    if (!listed) return Judged::Refuse;
+    if (announced(name, ctx)) return Judged::Take;
+    Key prefix = 0;
+    if (!names::ParseMvName(name, prefix)) return Judged::Refuse;
+    const host::Announced* const a = RowByPrefix(rows, list, prefix);
+    if (!a) return Judged::Refuse;
+    mine = a->row.name;
+    return Judged::Own;
 }
 
-bool AcceptClientRecord(void* actor, uint8_t, const ue_wrap::save_record::SaveRecord& rec) {
-    PP::Piece kind = PP::Piece::Poster;
+Judged AcceptClientRecord(void* actor, uint8_t slot, const ue_wrap::save_record::SaveRecord& rec) {
+    PP::Piece piece = PP::Piece::Poster;
     names::List list = names::List::Posters;
-    const bool listed = PP::PieceOf(actor, kind) && PP::ListOf(actor, kind, list);
-    return AcceptRecordName(rec, listed, [](const std::wstring& name, void* ctx) {
+    const bool listed = PP::PieceOf(actor, piece) && PP::ListOf(actor, piece, list);
+    std::wstring mine;
+    const Judged judged = JudgeRecordName(rec, listed, list, host::Rows(), [](const std::wstring& name, void* ctx) {
         return host::IsAnnounced(*static_cast<names::List*>(ctx), name);
-    }, &list);
+    }, &list, mine);
+    if (judged != Judged::Own) return judged;
+    const int kind = KindOf(actor);
+    R::FName* const field = NameField(actor);
+    if (NameRecordOff() || kind < 0 || !field) return Judged::Refuse;
+    // Painted here, inside the judge: the record lands right after with the field kept, so whatever waits for the record reads
+    // the piece under the host's name.
+    const R::FName previous = *field;
+    std::wstring have;
+    const bool ran = Apply(actor, kind, mine);
+    if (!ran || !ReadName(actor, have) || have != mine) {
+        if (!ran) *field = previous;
+        return Judged::Refuse;
+    }
+    UE_LOGI("custom_picture: HOST slot %u's record names the host's '%s' by the client's own name -- painted on the %s",
+            static_cast<unsigned>(slot), ue_wrap::log::Text(mine).c_str(), kKinds[kind].name);
+    return Judged::Own;
 }
 
 const PF::WatchDef kWatches[] = {
@@ -529,20 +567,30 @@ ue_wrap::save_record::SaveRecord RecordNamed(const wchar_t* name) {
     return rec;
 }
 
-// The awaited and hand records' judge, with the host's table stood in for by `OnlyShown`.
+// The awaited and hand records' judge, with the host's table stood in for by `OnlyShown` and one row of the posters' list.
 void TestAccept(const std::function<void(bool, const char*)>& check) {
-    check(AcceptRecordName(RecordNamed(L""), true, &OnlyShown, nullptr), "a record with an empty name is accepted");
-    check(AcceptRecordName(RecordNamed(L"None"), true, &OnlyShown, nullptr), "a record naming None is accepted");
-    check(AcceptRecordName(RecordNamed(L"shown.png"), true, &OnlyShown, nullptr), "a record naming an announced picture is accepted");
-    check(!AcceptRecordName(RecordNamed(L"hidden.png"), true, &OnlyShown, nullptr), "a record naming an unannounced picture is refused");
-    check(!AcceptRecordName(RecordNamed(L"\x00e9t\x00e9.png"), true, &OnlyShown, nullptr), "a record naming a non-ASCII name is refused");
-    check(!AcceptRecordName(RecordNamed(std::wstring(61, L'a').append(L".png").c_str()), true, &OnlyShown, nullptr),
+    const std::vector<host::Announced> rows = {RowFor(names::List::Posters, L"shown.png", 0x11)};
+    std::wstring mine;
+    const auto judge = [&](const ue_wrap::save_record::SaveRecord& rec, bool listed) {
+        return JudgeRecordName(rec, listed, names::List::Posters, rows, &OnlyShown, nullptr, mine);
+    };
+    check(judge(RecordNamed(L""), true) == Judged::Take, "a record with an empty name is taken");
+    check(judge(RecordNamed(L"None"), true) == Judged::Take, "a record naming None is taken");
+    check(judge(RecordNamed(L"shown.png"), true) == Judged::Take, "a record naming an announced picture is taken");
+    check(judge(RecordNamed(L"mv_110000000000005a"), true) == Judged::Own && mine == L"shown.png",
+          "a record naming a row by its mv_ name is the host's own, under the row's name");
+    check(judge(RecordNamed(L"mv_220000000000005a"), true) == Judged::Refuse && mine.empty(),
+          "a record naming an mv_ name no row has is refused");
+    check(judge(RecordNamed(L"mv_110000000000005a"), false) == Judged::Refuse, "an mv_ name on a piece of no list is refused");
+    check(judge(RecordNamed(L"hidden.png"), true) == Judged::Refuse, "a record naming an unannounced picture is refused");
+    check(judge(RecordNamed(L"\x00e9t\x00e9.png"), true) == Judged::Refuse, "a record naming a non-ASCII name is refused");
+    check(judge(RecordNamed(std::wstring(61, L'a').append(L".png").c_str()), true) == Judged::Refuse,
           "a record naming a name over 60 units is refused");
-    check(!AcceptRecordName(RecordNamed(L"shown.png"), false, &OnlyShown, nullptr), "a record of a piece of no list is refused");
+    check(judge(RecordNamed(L"shown.png"), false) == Judged::Refuse, "a record of a piece of no list is refused");
     ue_wrap::save_record::SaveRecord bare;
-    check(!AcceptRecordName(bare, true, &OnlyShown, nullptr), "a record with no string group is refused");
+    check(judge(bare, true) == Judged::Refuse, "a record with no string group is refused");
     bare.strings.resize(2);
-    check(!AcceptRecordName(bare, true, &OnlyShown, nullptr), "a record whose name group is empty is refused");
+    check(judge(bare, true) == Judged::Refuse, "a record whose name group is empty is refused");
 }
 
 // The held names a table's eviction must keep: a held map seeded at boot, read through ForEachHeld, then emptied again.

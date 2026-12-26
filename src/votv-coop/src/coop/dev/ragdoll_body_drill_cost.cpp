@@ -11,6 +11,8 @@
 
 #include "ragdoll_body_drill_detail.h"
 
+#include "frame_window.h"
+
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/dev/frame_gaps.h"
@@ -24,17 +26,13 @@
 #include "ue_wrap/core/trace.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_bones.h"
-#include "ue_wrap/engine/engine_cvar.h"
 #include "ue_wrap/engine/engine_pawn.h"
 #include "ue_wrap/engine/engine_skel_physics.h"
 
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cwchar>
-#include <vector>
 
 namespace coop::dev::ragdoll_body_drill::detail {
 namespace {
@@ -43,35 +41,33 @@ namespace E = ue_wrap::engine;
 namespace R = ue_wrap::reflection;
 namespace Pup = ue_wrap::puppet;
 namespace FG = coop::dev::frame_gaps;
+namespace FW = coop::dev::frame_window;
 using ue_wrap::FVector;
 
 constexpr int kBodies = 14;
 constexpr float kFirstCm = 400.f, kSpacingCm = 300.f, kLiftCm = 150.f, kLandedCm = 100.f;
 constexpr uint64_t kReadyBoundMs = 300000, kStepBoundMs = 60000;
 constexpr uint64_t kBaselineMs = 10000, kStandMs = 10000, kFallMs = 3000, kRestWinMs = 10000, kRestWaitMs = 20000, kPollMs = 250;
-constexpr uint64_t kWarmFrames = 60, kMinFrames = 30, kRiseSettleFrames = 3;
+constexpr uint64_t kRiseSettleFrames = 3;
 constexpr double kFallBoundMs = 2.0, kRestBoundMs = 0.5;
 constexpr uint8_t kNoSlot = 255;  // no registered peer: the seat owner's release finds nothing to let go
 
 enum class Step { Ready, Land, Uncap, Warm, Baseline, Spawn, StandSettle, Standing, Rise, Settle, Fall, RestWait, RestWin, Done };
 
-struct Stats {
-    size_t n = 0;
-    double mean = 0, median = 0, p95 = 0, inBand = 0;  // inBand: the share of frames 15 to 18.5 ms long, a 60 Hz frame
-};
 struct Window {
     uint64_t s0 = 0, t0 = 0;  // the frame serial and the clock at its start
 };
 
 Step g_step = Step::Ready;
 uint64_t g_startMs = 0, g_stepMs = 0, g_riseMs = 0, g_pollMs = 0, g_serial0 = 0, g_riseSerial = 0, g_spawnSerial = 0;
-bool g_landTried = false, g_uncapped = false, g_cvarsRead = false;
-float g_origFps = 0.f, g_origVsync = 0.f, g_yaw = 0.f, g_half = 0.f;
+bool g_landTried = false;
+float g_yaw = 0.f, g_half = 0.f;
+FW::Uncap g_cap;
 double g_riseTickMs = 0;
 int g_spawned = 0, g_asleepStart = 0, g_asleepEnd = 0;
 FVector g_landAt{}, g_stand{};
 Window g_win;
-Stats g_base, g_standing, g_fall, g_rest;
+FW::Stats g_base, g_standing, g_fall, g_rest;
 ue_wrap::CachedObjRef g_actor[kBodies];
 coop::PeerRagdoll g_rag[kBodies];
 
@@ -80,30 +76,12 @@ void Next(Step s, uint64_t now) {
     g_stepMs = now;
 }
 
-// The frames of [s0, s1) summarised; false when fewer than kMinFrames (or none: the ring wrapped) were read.
-bool Collect(uint64_t s0, uint64_t s1, Stats& out) {
-    std::vector<float> g;
-    if (!FG::Read(s0, s1, g) || g.size() < kMinFrames) {
-        Invalid("cost: a window held %zu presented frames of the %llu it needs", g.size(), static_cast<unsigned long long>(kMinFrames));
-        return false;
-    }
-    double sum = 0;
-    size_t band = 0;
-    for (const float v : g) {
-        sum += static_cast<double>(v);
-        if (v >= 15.f && v <= 18.5f) ++band;
-    }
-    out.n = g.size();
-    out.mean = sum / static_cast<double>(out.n);
-    out.inBand = static_cast<double>(band) / static_cast<double>(out.n);
-    const auto at = [&g](double q) {
-        const size_t k = static_cast<size_t>(q * static_cast<double>(g.size() - 1) + 0.5);
-        std::nth_element(g.begin(), g.begin() + static_cast<std::ptrdiff_t>(k), g.end());
-        return static_cast<double>(g[k]);
-    };
-    out.median = at(0.5);
-    out.p95 = at(0.95);
-    return true;
+// The frames of [s0, s1) summarised; false, the arm INVALID, when too few were read.
+bool Collect(uint64_t s0, uint64_t s1, FW::Stats& out) {
+    size_t frames = 0;
+    if (FW::Collect(s0, s1, out, frames)) return true;
+    Invalid("cost: a window held %zu presented frames of the %llu it needs", frames, static_cast<unsigned long long>(FW::kMinFrames));
+    return false;
 }
 
 bool SpawnOne(int i) {
@@ -151,18 +129,11 @@ bool Cleanup() {
     }
     g_spawned = 0;
     // Every session's end comes here, and the frame clock is every drill's: only the uncap starts it for this one.
-    if (!g_uncapped) return true;
-    FG::Stop();
-    g_uncapped = false;
-    if (!g_cvarsRead) {
+    const bool uncapped = g_cap.lifted;
+    const bool restored = g_cap.GiveBack();
+    if (uncapped && !g_cap.read)
         Fact("the console variables were not read before the uncap: t.MaxFPS and r.VSync stay as the uncap left them");
-        return false;
-    }
-    wchar_t cmd[64];
-    std::swprintf(cmd, 64, L"t.MaxFPS %g", static_cast<double>(g_origFps));
-    const bool fps = E::ExecuteConsoleCommand(cmd);
-    std::swprintf(cmd, 64, L"r.VSync %d", static_cast<int>(std::lround(g_origVsync)));
-    return E::ExecuteConsoleCommand(cmd) && fps;
+    return restored;
 }
 
 void Finish() {
@@ -217,7 +188,7 @@ void CostTick() {
         if (!local) return;
         if (!g_landTried) {
             g_landTried = true;
-            if (!LandOnLandscape(local, &g_landAt)) {
+            if (!FW::LandOnLandscape(local, &g_landAt, "ragdoll_drill")) {
                 Invalid("cost: no stand on the landscape was found");
                 return;
             }
@@ -238,29 +209,25 @@ void CostTick() {
         return;
     }
     case Step::Uncap: {
-        g_cvarsRead = E::ReadConsoleVariableFloat(L"t.MaxFPS", g_origFps) && E::ReadConsoleVariableFloat(L"r.VSync", g_origVsync);
-        g_uncapped = true;  // before the calls: the cleanup gives back whatever was tried
-        if (!E::ExecuteConsoleCommand(L"r.VSync 0") || !E::ExecuteConsoleCommand(L"t.MaxFPS 0")) {
+        if (!g_cap.Lift()) {
             Invalid("cost: the console did not take the uncap");
             return;
         }
-        FG::Start();
         g_serial0 = FG::Serial();
-        Fact("uncapped (t.MaxFPS was %s%.0f, r.VSync %s%.0f); the frame clock runs", g_cvarsRead ? "" : "unread ", static_cast<double>(g_origFps),
-             g_cvarsRead ? "" : "unread ", static_cast<double>(g_origVsync));
+        Fact("uncapped (t.MaxFPS was %s%.0f, r.VSync %s%.0f); the frame clock runs", g_cap.read ? "" : "unread ", static_cast<double>(g_cap.fps),
+             g_cap.read ? "" : "unread ", static_cast<double>(g_cap.vsync));
         Next(Step::Warm, now);
         return;
     }
     case Step::Warm:
-        if (FG::Serial() < g_serial0 + kWarmFrames) return;  // frames after the uncap, counted: the cap lifts at the next frame
+        if (FG::Serial() < g_serial0 + FW::kWarmFrames) return;  // frames after the uncap, counted: the cap lifts at the next frame
         g_win = {FG::Serial(), now};
         Next(Step::Baseline, now);
         return;
     case Step::Baseline: {
         if (now - g_win.t0 < kBaselineMs) return;
         if (!Collect(g_win.s0, FG::Serial(), g_base)) return;
-        // A frame that is 60 Hz and 16 ms or longer is the cap's own, not a workload: the uncap did not take.
-        if (g_base.mean >= 16.0 && g_base.inBand >= 0.8) {
+        if (FW::Capped(g_base)) {
             Invalid("cost: the frame rate stayed capped: baseline mean %.2f ms with %.0f%% of its frames 15 to 18.5 ms long", g_base.mean,
                     g_base.inBand * 100.0);
             return;
@@ -358,11 +325,12 @@ void CostReset() {
     Cleanup();
     g_step = Step::Ready;
     g_startMs = g_stepMs = g_riseMs = g_pollMs = g_serial0 = g_riseSerial = g_spawnSerial = 0;
-    g_landTried = g_cvarsRead = false;
+    g_landTried = false;
+    g_cap = {};
     g_riseTickMs = 0;
     g_asleepStart = g_asleepEnd = 0;
     g_win = Window{};
-    g_base = g_standing = g_fall = g_rest = Stats{};
+    g_base = g_standing = g_fall = g_rest = FW::Stats{};
 }
 
 }  // namespace coop::dev::ragdoll_body_drill::detail

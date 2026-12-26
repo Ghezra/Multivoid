@@ -4,11 +4,11 @@
 // counted by the kinds themselves. The window opens by itself once as the player joins: the first time the world is up,
 // the join cover has lifted, the host has said that every file it offers is announced and the kept files are known, under
 // `ask`, when a kind this host has no answer for has a file named. It lists what the host names then, and a yes to it
-// covers those files alone unless it came with Remember. Afterwards the kind decides (AsksAgain). A printer model no window
-// has listed opens the window again, for the models alone: until a yes its print stands as a box. Any other file opens
-// none: one row of the game's hint feed names the Players page's button, which shows the window again with what the host
-// names now. A kind answered No, or yes with Remember, asks nothing more. Minecraft's server resource pack is the
-// precedent for the prompt after joining.
+// covers those files alone unless it came with Remember. No window opens in play for a file named afterwards: a line of the
+// game's hint feed (Kind::Content) names the Players page's button, which shows the window again with what the host names
+// now. A file no window has listed and no line has told gets one, a picture or a model; those named close together share
+// it, with their number (Machine). A kind answered No, or yes with Remember, gets none. Minecraft's server resource pack
+// is the precedent for the prompt after joining.
 //
 // THREAD: the game thread (the dialog's click too: SubmitAnswer posts the answer as a game-thread task).
 
@@ -39,7 +39,8 @@ struct Book {
     Listing (*list)(Kind kind) = nullptr;    // marks what it counts: an answer to this list covers those files alone
     uint32_t (*mark)() = nullptr;            // the newest naming; a window keeps it with its list
     uint32_t (*pending)(Kind kind) = nullptr;   // named, not allowed to be downloaded, not on this PC
-    uint32_t (*unlisted)(Kind kind) = nullptr;  // of the pending, those no window has listed since they were named
+    uint32_t (*untold)(Kind kind) = nullptr;    // of the pending, those no window has listed and no line has told
+    void (*tell)(Kind kind) = nullptr;          // a line told them
     // An answer given to the window of `upTo`: yes lets what it listed be downloaded, no lets nothing of the kind.
     void (*answered)(Kind kind, bool yes, uint32_t upTo) = nullptr;
 };
@@ -70,7 +71,7 @@ void OnListEnd();
 void OnWorldChange();
 void OnDisconnect();
 
-// Each tick on a client: the window, the hint row and the button follow the book and the policy when either moved.
+// Each tick on a client: the window, the line and the button follow the book and the policy when either moved.
 void Tick();
 
 // The Players page's Custom content button: the window again, for every kind with a named file, as a REOPENED one: its ticks
@@ -80,8 +81,9 @@ bool Reopen();
 // A reopened window left with Back, from the dialog: no answer. `token` as SubmitAnswer's. Game thread.
 void LeaveReopened(uint64_t token);
 
-// What the button shows: whether Reopen() would show the window (a client under `ask` with a file named), and how many
-// named files are not downloaded for want of a yes, over the kinds not answered No. Game thread.
+// What the button shows: whether Reopen() would show the window (a client under `ask` with a file named), and how many of
+// the host's named files this PC does not have because the player has not said yes: a kind answered No counts, one a yes
+// covers whole does not. 0 while `shown` is false. Game thread.
 struct Reopenable {
     bool     shown = false;
     uint32_t pending = 0;
@@ -109,11 +111,18 @@ void SubmitAnswer(uint64_t token, const std::string& hostKey, const std::string&
                   uint32_t upTo);
 
 // [dev] What the picture drill reads of the window: whether this connection's chance is spent, and how many windows were armed
-// and hint rows said since the process began. Game thread.
+// and lines said since the process began. Game thread.
+// The longest a file waits for its line, from the first of those the line tells.
+inline constexpr double kLineLongestMs = 15000.0;
+
 struct Counts {
     bool     chanceSpent = false;
     uint32_t armed = 0;
     uint32_t lines = 0;
+    uint32_t modelsTold = 0;   // the models the lines told
+    uint32_t gathered = 0;     // the files a line is about to tell
+    uint32_t modelsNamed = 0;  // the models the host names now
+    uint32_t picturesNamed = 0;  // and the pictures
 };
 Counts ReadCounts();
 

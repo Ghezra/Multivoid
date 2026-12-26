@@ -38,7 +38,7 @@ bool Encode(const Message& m, std::vector<uint8_t>& out);
 // record of the kind's class with a finite transform and a key a piece can carry, and no byte left over.
 bool Decode(const std::vector<uint8_t>& blob, Message& out, const char*& why);
 
-// Whether a laid class name is the kind's (rug_C or rug_c_C for a rug).
+// Whether a laid class name is the kind's (candle_C for a candle).
 bool ClassOfKind(const std::wstring& cls, coop::building_laid::Kind kind);
 
 // HOST: the queued asks and the dones; per tick and per message.

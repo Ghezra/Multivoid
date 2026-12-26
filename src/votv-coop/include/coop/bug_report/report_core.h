@@ -33,7 +33,7 @@ struct RedactContext {
 
 // One count per replacement, by class.
 struct RedactCounts {
-    unsigned profile = 0, players = 0, keys = 0, addresses = 0, codes = 0, names = 0, texts = 0, users = 0;
+    unsigned profile = 0, players = 0, keys = 0, addresses = 0, codes = 0, names = 0, texts = 0, users = 0, skins = 0;
 };
 
 // Deterministic per bundle: a token means the same thing everywhere in one zip. Learn is pass 1
@@ -59,6 +59,7 @@ private:
     std::string NameToken(std::string_view value);
     std::string TextToken(std::string_view value);
     std::string UserToken(std::string_view segment);
+    std::string SkinToken(std::string_view hex40);
     // A mark opening at `at`: its replacement is appended to `out`, `at` moves past it; false when
     // `at` opens none. A mark with no close drops the rest of the line (`at` = its end).
     bool ApplyMark(std::string_view line, size_t& at, std::string& out);
@@ -72,7 +73,7 @@ private:
     std::unordered_set<std::string> selfNames_; // the reporter's own names, as a mark holds them
     bool pathNameTextOff_ = false;
     std::unordered_set<std::string> learned8_;  // the first 8 of every 32-hex id Learn saw
-    std::unordered_map<std::string, int> players_, keys_, addresses_, names_, texts_, users_;
+    std::unordered_map<std::string, int> players_, keys_, addresses_, names_, texts_, users_, skins_;
     RedactCounts counts_;
 };
 

@@ -9,6 +9,7 @@
 #include "ue_wrap/core/reflected_offset.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/world/votv_lib.h"
 
 #include <cmath>
 #include <cstring>
@@ -155,19 +156,11 @@ bool Powered(void* actor) {
     return (static_cast<const uint8_t*>(actor)[off] & mask) != 0;
 }
 
-// The rule openLink tests, read without the hint its own test shows.
-bool CustomContentAllowed(void* actor) {
-    void* const lib = R::FindClassDefaultObject(L"lib_C");
-    void* const fn = lib ? R::FindDispatchFunctionCached(R::ClassOf(lib), L"isCustom") : nullptr;
-    if (!fn) return false;
-    ParamFrame f(fn);
-    return f.valid() && f.Set<void*>(L"__WorldContext", actor) && Call(lib, f) && f.Get<bool>(L"isCustom");
-}
-
 // The catalog row of `track` this peer can open, or null: not in its catalog, or its Custom Content rule is off.
 const uint8_t* FindRow(void* actor, uint64_t track) {
     const uint8_t* found = nullptr;
-    if (CustomContentAllowed(actor)) ForEachRow(actor, [&](const uint8_t* row) {
+    // The rule openLink tests, read without the hint its own test shows.
+    if (ue_wrap::votv_lib::CustomContent(actor, false)) ForEachRow(actor, [&](const uint8_t* row) {
         if (RowTrack(row) != track) return false;
         found = row;
         return true;

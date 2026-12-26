@@ -20,7 +20,7 @@
 #include "coop/config/config_report.h"
 #include "coop/mod_environment/mod_environment.h"
 #include "coop/net/peer_identity.h"
-#include "coop/net/protocol.h"
+#include "coop/net/build_number.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/roster.h"
 #include "coop/player/roster_ledger.h"
@@ -495,7 +495,8 @@ Status Build(const Form& form, const Capture& cap) {
     const RedactCounts& counts = redactor.Counts();
     meta["redactions"] = {{"profile", counts.profile}, {"players", counts.players},
                           {"keys", counts.keys}, {"addresses", counts.addresses}, {"codes", counts.codes},
-                          {"names", counts.names}, {"texts", counts.texts}, {"users", counts.users}};
+                          {"names", counts.names}, {"texts", counts.texts}, {"users", counts.users},
+                          {"skins", counts.skins}};
     Json leftOut = Json::object();
     for (const Entry& e : entries)
         if (!e.leftOut.empty()) leftOut[e.name] = e.leftOut;

@@ -79,8 +79,7 @@ void JointsReport();                         // at the body verdict: the joints 
 void JointsReset();
 void SayAssetSettings();                     // once: the asset's projection settings and the bodies' solver iteration counts
 
-// ---- the sender's side (ragdoll_body_drill_drive.cpp, _stand.cpp) -------------------------------------------------------------
-bool LandOnLandscape(void* local, ue_wrap::FVector* at);
+// ---- the sender's side (ragdoll_body_drill_drive.cpp) -----------------------------------------------------------------------
 bool LocalRagdolling();
 
 // A skin's outfit on `body`, judged where the skin wears one (ragdoll_body_drill_outfit.cpp); true for every other skin. False

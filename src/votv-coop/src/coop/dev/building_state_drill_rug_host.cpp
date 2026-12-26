@@ -418,8 +418,7 @@ void HostTick(coop::net::Session& session) {
         }
         g_rugsBefore = CountRugs();
         g_rollsBefore = CountRolls();
-        const std::string words = std::to_string(d) + " " + std::to_string(e) + " " + std::to_string(g_rugEid[1]) + " " +
-                                  std::to_string(g_rugEid[2]);
+        const std::string words = std::to_string(d) + " " + std::to_string(e) + " " + std::to_string(g_rugEid[2]);
         void* const b = g_rugs[1].Get();
         if (!b) {
             End(Outcome::Invalid, "r3: the host's rug to take up is gone before the client's calls");
@@ -472,7 +471,7 @@ void HostTick(coop::net::Session& session) {
         std::string text;
         if (PS::Peek("bsd-rug-joined", text)) {
             End(Outcome::Pass, "the host's rugs are laid, painted and taken up on the client and after a rejoin, and a client's "
-                               "own lay, take-up and picker are cancelled");
+                               "own hand and ground lays and picker are cancelled");
             return;
         }
         Bounded(now, "r5: no word of the rejoined client judging the marks");

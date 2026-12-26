@@ -6,6 +6,8 @@
 
 #include "ragdoll_body_drill_detail.h"
 
+#include "frame_window.h"
+
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 
@@ -150,7 +152,7 @@ bool Prepare(int r) {
     if (ArmOf() != Arm::Body || r <= kBoothRounds || g_landed) return true;
     if (!g_landTried) {
         g_landTried = true;
-        if (!local || !LandOnLandscape(local, &g_landAt)) {
+        if (!local || !coop::dev::frame_window::LandOnLandscape(local, &g_landAt, "ragdoll_drill")) {
             Invalid("no stand on the landscape was found 15 to 20 m from the booth");
             return false;
         }

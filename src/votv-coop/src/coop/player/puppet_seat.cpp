@@ -138,7 +138,8 @@ void Apply(int slot) {
         return;
     }
     if (s.seatedBody != body) s.seatedBody = s.atvAttached = nullptr;  // a new body starts from the engine's own state
-    if (p->IsRagdollDisplayed()) return;  // every ragdoll stop (the end, a death under it, a failed or timed-out rise) calls OnBodyChanged
+    // Any ragdoll stop (the end, a lost display, a failed or timed-out rise) calls OnBodyChanged
+    if (p->IsRagdollDisplayed()) return;
     if (s.hasTarget) Seat(slot, s, *p, body);
     else if (s.seatedBody == body) Release(slot, s, *p, body);
 }

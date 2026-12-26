@@ -1,10 +1,9 @@
 // coop/building/building_laid_ask.cpp -- see coop/building/building_laid_ask.h. The wire, the seams and the client's side; the
 // host's judge is building_laid_judge.cpp.
 //
-// 0.9.0n. prop_rug_C::placeFromHand spawns the rug class at its spawnLoc component when the holder's hitResult blocks and ends
-// the held rug (prop_rug_c_C's override calls it). prop_candle_C's, prop_faucet_C's and prop_stickers_C's playerHandUse_LMB
+// 0.9.0n. prop_candle_C's, prop_faucet_C's and prop_stickers_C's playerHandUse_LMB
 // spawn candle_C, faucet_C (above water) and sticker_C at the holder's hit; the candle and the faucet kit end themselves, the
-// sticker sheet is kept. A laid rug's, faucet's and sticker's action 7 takes it up (a rug's item spawned into the hand, a
+// sticker sheet is kept. A laid faucet's and sticker's action 7 takes it up (a
 // faucet's kit and its hose's coil, a sticker peeled off); a candle's and a string of lights' every action does. MTA's
 // server judges a client's change and sends the value back when it refuses
 // (reference/mtasa-blue/Server/mods/deathmatch/logic/CGame.cpp:2715-2790); the judge is the project's own, as
@@ -130,6 +129,7 @@ bool Decode(const std::vector<uint8_t>& b, Message& m, const char*& why) {
     if (!W::RdU8(b, o, op) || !W::RdU32(b, o, m.seq) || !W::RdU8(b, o, act) || !W::RdU8(b, o, kind)) return why = "cut short", false;
     if (op < 1 || op > 2 || act < 1 || act > 4 || kind < 1 || kind > static_cast<uint8_t>(BL::Kind::Candle))
         return why = "an op, act or kind out of range", false;
+    if (static_cast<BL::Kind>(kind) == BL::Kind::Rug) return why = "a rug, which coop/building/roll_ask asks", false;
     m.op = static_cast<Op>(op);
     m.act = static_cast<Act>(act);
     m.kind = static_cast<BL::Kind>(kind);
@@ -190,14 +190,12 @@ struct Seam {
     BL::Kind kind;
     int action;  // a take's action menu number, -1 for any
 };
-// A watch row's tag is its seam's index here; the two rug seams are entered from building_inert_rug's rows (AskRug).
+// A watch row's tag is its seam's index here.
 const Seam kSeams[] = {
-    {Act::Put, BL::Kind::Rug, -1},     {Act::Put, BL::Kind::Candle, -1},   {Act::Put, BL::Kind::Faucet, -1},
-    {Act::Put, BL::Kind::Sticker, -1}, {Act::Take, BL::Kind::Rug, 7},     {Act::Take, BL::Kind::Candle, -1},
-    {Act::Take, BL::Kind::Faucet, 7},  {Act::Take, BL::Kind::Sticker, 7}, {Act::Take, BL::Kind::Lights, -1},
-    {Act::Lay, BL::Kind::Lights, -1},  {Act::Finish, BL::Kind::Lights, -1},
+    {Act::Put, BL::Kind::Candle, -1},  {Act::Put, BL::Kind::Faucet, -1},   {Act::Put, BL::Kind::Sticker, -1},
+    {Act::Take, BL::Kind::Candle, -1}, {Act::Take, BL::Kind::Faucet, 7},   {Act::Take, BL::Kind::Sticker, 7},
+    {Act::Take, BL::Kind::Lights, -1}, {Act::Lay, BL::Kind::Lights, -1},   {Act::Finish, BL::Kind::Lights, -1},
 };
-constexpr int kSeamRugPut = 0, kSeamRugTake = 4;
 constexpr int kTagBase = 0x424C4100;  // 'BLA' + the seam's index
 
 N::Session* g_session = nullptr;
@@ -282,7 +280,7 @@ SG::Verdict OnSeamPre(const SG::Call& c) { return AskSeam(c.tag - kTagBase, c); 
 // (the object index lists a birth only at its next drain, after the run).
 void Pieces(BL::Kind kind, std::vector<void*>& out) {
     out.clear();
-    for (const wchar_t* cls : {L"rug_C", L"rug_c_C", L"candle_C", L"faucet_C", L"sticker_C"}) {
+    for (const wchar_t* cls : {L"candle_C", L"faucet_C", L"sticker_C"}) {
         if (BL::KindOfName(cls) != kind) continue;
         for (void* obj : ue_wrap::object_index::InstancesOf(cls))
             if (obj && R::IsLive(obj) && !R::NameStartsWith(R::NameOf(obj), L"Default__")) out.push_back(obj);
@@ -336,12 +334,12 @@ void RunGranted() {
 }
 
 coop::building_watch::Row g_rows[] = {
-    {&kRowCandlePut, kTagBase + 1, &OnSeamPre, nullptr},
-    {&kRowFaucetPut, kTagBase + 2, &OnSeamPre, nullptr},  {&kRowStickerPut, kTagBase + 3, &OnSeamPre, nullptr},
-    {&kRowCandleTake, kTagBase + 5, &OnSeamPre, nullptr},
-    {&kRowFaucetTake, kTagBase + 6, &OnSeamPre, nullptr}, {&kRowStickerTake, kTagBase + 7, &OnSeamPre, nullptr},
-    {&kRowLightsTake, kTagBase + 8, &OnSeamPre, nullptr}, {&kRowLightsLay, kTagBase + 9, &OnSeamPre, nullptr},
-    {&kRowLightsFinish, kTagBase + 10, &OnSeamPre, nullptr},
+    {&kRowCandlePut, kTagBase + 0, &OnSeamPre, nullptr},
+    {&kRowFaucetPut, kTagBase + 1, &OnSeamPre, nullptr},  {&kRowStickerPut, kTagBase + 2, &OnSeamPre, nullptr},
+    {&kRowCandleTake, kTagBase + 3, &OnSeamPre, nullptr},
+    {&kRowFaucetTake, kTagBase + 4, &OnSeamPre, nullptr}, {&kRowStickerTake, kTagBase + 5, &OnSeamPre, nullptr},
+    {&kRowLightsTake, kTagBase + 6, &OnSeamPre, nullptr}, {&kRowLightsLay, kTagBase + 7, &OnSeamPre, nullptr},
+    {&kRowLightsFinish, kTagBase + 8, &OnSeamPre, nullptr},
 };
 coop::building_watch::Set g_set{g_rows, sizeof(g_rows) / sizeof(g_rows[0]), "building_laid_ask"};
 
@@ -350,11 +348,6 @@ coop::building_watch::Set g_set{g_rows, sizeof(g_rows) / sizeof(g_rows[0]), "bui
 void Install(N::Session* session) {
     g_session = session;
     coop::building_watch::Register(g_set);  // once: a watch is settled when it registers
-}
-
-coop::building_inert::AskAnswer AskRug(bool put, const SG::Call& c) {
-    const SG::Verdict v = AskSeam(put ? kSeamRugPut : kSeamRugTake, c);
-    return v == SG::Verdict::Run ? coop::building_inert::AskAnswer::Run : coop::building_inert::AskAnswer::Cancel;
 }
 
 void Tick() {

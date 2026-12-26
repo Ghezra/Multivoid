@@ -2,7 +2,7 @@
 // and its red. Included by config_registry_rows_dev_siblings.inc after the switch rows, so each row keeps its place in every
 // expansion of the list. The entry forms are config_registry_rows.inc's.
 
-CFG_ENUM(building_laid_drill, "building_laid_drill", "dev", "off", "off|rug|sticker|candle|faucet|lights|gone|join|put|put_candle|take|take_candle|refused|forged|put_lights",
+CFG_ENUM(building_laid_drill, "building_laid_drill", "dev", "off", "off|rug|sticker|candle|faucet|lights|gone|join|put_candle|take_candle|refused|forged|put_lights",
     "VOTVCOOP_BUILDING_LAID_DRILL",
     "Drill (BOTH peers, the same value; one client): a rug, sticker, candle, faucet or string of lights is the host's building "
     "piece on every peer. rug, sticker, candle, faucet, lights: once the client's join is over, the host makes the piece in "
@@ -11,18 +11,18 @@ CFG_ENUM(building_laid_drill, "building_laid_drill", "dev", "off", "off|rug|stic
     "class (a string of lights with the host's point count), FAIL when no copy and no op of it is here or it differs. gone: the "
     "host makes a rug, the client says it holds the copy, the host destroys its rug, and the client says PASS when its copy is "
     "gone at the host's word, FAIL when it stands. join: the host makes a rug, a sticker, a candle and a faucet before the client "
-    "joins; the joiner judges each as above. put, put_candle: the client lays a held rug (placeFromHand) or candle (its LMB) on "
+    "joins; the joiner judges each as above. put_candle: the client lays a held candle (its LMB) on "
     "the floor ahead; the put is asked of the host, granted, run on the client and laid on the host from its record; the host "
     "says FAIL when no ask came before the client's word or the granted put was not laid, the client PASS when its item is spent "
-    "and the host's piece is bound here. take, take_candle: the client takes up the host's rug or candle by its action; the host "
+    "and the host's piece is bound here. take_candle: the client takes up the host's candle by its action; the host "
     "says FAIL when the granted take did not end its piece, the client PASS when its copy is gone at the host's word. refused: the "
-    "client's put names a place 20 m away; the client says PASS when the host refused it and its held rug is still whole, FAIL when "
+    "client's put names a place 20 m away; the client says PASS when the host refused it and its held candle is still whole, FAIL when "
     "it was spent. put_lights: the client takes a spool into its hand by the game's pickup, clicks two lights and finishes the string; "
     "each click and the finish are asked, granted and run, and the host lays and finishes its own string; the host says FAIL when "
     "it laid no string, the client PASS when the host's string is bound here with the host's point count. forged: the client sends a done no grant names; the host says PASS when it was refused and nothing was laid. "
     "'rig: VERDICT building-laid PASS|FAIL|INVALID'; a bound passing says INVALID. Reds: building_laid_family_off (rug..join), "
-    "building_laid_commit_off (put, take, put_lights), building_laid_reach_off (refused), building_laid_grant_off (forged) on the host, "
-    "building_laid_ask_off (put) on the client.")
+    "building_laid_commit_off (put_candle, take_candle, put_lights), building_laid_reach_off (refused), building_laid_grant_off (forged) on the host, "
+    "building_laid_ask_off (put_candle) on the client.")
 CFG_FLAG(building_laid_family_off, "building_laid_family_off", "dev", false, "VOTVCOOP_BUILDING_LAID_FAMILY_OFF",
     "Developer red arm of the laid pieces drill (the HOST): never set. A laid piece's birth (rug_C, rug_c_C, sticker_C, "
     "xmaslight_C, faucet_C, candle_C) and its join op are not sent, so no client holds a copy and the drill must say FAIL.")

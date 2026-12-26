@@ -85,9 +85,10 @@ std::wstring BandLabelNow(int which);  // [dev] a band button's label as the wid
 void ReplyOpen();             // registers the reply observer (per open)
 void ReplyClose();
 
-// ui/pause_players/pause_players_status.cpp: the count line, the listed toggle, the join code line, the password line, the
-// port line.
-bool BuildStatus(void* column, void* donorBtn);
+// ui/pause_players/pause_players_status.cpp: the count line, the listed toggle, a guest's files line, the join code line, the
+// password line, the port line.
+bool BuildStatus(void* column, void* donorBtn, bool host);
+void ShowMissingFiles(uint32_t files);   // the files line says `files`; collapsed at 0 and on a host's page
 void StatusRefresh();
 void StatusClose();           // the close work: the Copy label is restored
 void StatusSessionEnd();      // the stored code clears and the mask returns
@@ -112,6 +113,7 @@ void* PortCopyButtonNow();            // [dev]
 void* PasswordChangeButtonNow();      // [dev]
 void* PasswordShowButtonNow();        // [dev]
 std::wstring PasswordTextNow();       // [dev] the password line's value as the widget holds it, empty while it is not shown
+std::wstring FilesTextNow();          // [dev] a guest's files line as the widget holds it, empty while it is collapsed
 std::wstring CountTextNow();          // [dev] the count line as the widget holds it
 
 // ui/pause_players/pause_players_details.cpp: the details column's content, the voice volume and mute.

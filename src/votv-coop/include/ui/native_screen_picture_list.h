@@ -1,6 +1,7 @@
 // ui/native_screen_picture_list.h -- the kit's list of pictures that opens under a widget: an overlay popup of rows, each a
 // 52x52 picture and a label, over a full-screen catcher that closes it. It knows nothing of what the pictures are: a row is a
-// label and a UTexture2D (or none, which draws a dark tile), the pick is a callback.
+// label and a UTexture2D (or none, which draws a dark tile), the pick is a callback. A heading row names the rows under it
+// and a disabled row says something of one that cannot be picked: neither has a picture, a button or an event.
 //
 // The popup is its own viewport widget, above the menu and every screen, placed by the anchor widget's own rect. Hover and
 // click arrive as bound delegates (ue_wrap/widget_click); the chosen row takes RowSel's fill and the pointer lights the frame
@@ -28,8 +29,10 @@ public:
     inline static constexpr float kPicturePx = 52.f;   // a row's picture, square; the row it opens under draws the same size
 
     struct Row {
+        enum class Kind : uint8_t { Normal, Heading, Disabled };
         std::wstring label;
         void* texture = nullptr;   // a UTexture2D shown at kPicturePx, or null for a dark tile
+        Kind kind = Kind::Normal;
     };
 
     // Called from Tick with the row picked (an index into the rows given to Open), after which the list closes.
@@ -56,7 +59,10 @@ public:
     // Once per game tick while open: a picked row's callback, a close asked by the catcher, Escape, a world change.
     void Tick();
 
-    // The row's button, for a drill that posts a click; null when not open or out of range.
+    // A Normal row scrolled into view, when the list scrolls.
+    void Reveal(int row);
+
+    // The row's button, for a drill that posts a click; null when not open, out of range or not a Normal row.
     void* RowButton(int row) const;
 
     inline static constexpr float kMinWidthPx = 280.f;

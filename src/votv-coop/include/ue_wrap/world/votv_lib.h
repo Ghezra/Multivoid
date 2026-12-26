@@ -29,6 +29,10 @@ namespace ue_wrap::votv_lib {
 // until lib_C resolves. Game thread (ProcessEvent).
 bool CharacterStep(void* character, float volume, bool* groundHit = nullptr);
 
+// Whether the machine's Custom Content rule is on, by lib_C's own test: `isCustom`, or with `sayWhenOff` `isCustom_func`,
+// which also shows the game's line when it is off. False when the rule is off and when lib_C does not resolve. Game thread.
+bool CustomContent(void* worldContext, bool sayWhenOff);
+
 // Dispatch lib_C::addGloss(name, level, worldContext): the signal glossary of the machine's own profile gains
 // `name` at `level`, or raises it (lib.cpp:4143-4175, its save_main through getMainSave). False until lib_C
 // resolves, or when the name does not convert. Game thread (ProcessEvent).

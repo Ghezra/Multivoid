@@ -164,8 +164,8 @@ height of their content; a check about the dialog itself (Remember for this serv
 the bottom, as the game's is. A title too long for one line wraps inside the window and the title band grows
 with it, in every window of this shape `[?]`.
 Join by IP, Join by code and the password prompt are small windows (620 wide, one label and one field, a
-second pair for the password box) under the one Footer below. With Online services off the Join by code window drops its boxes for one
-sentence and two secondary buttons, Join by IP and Turn on (writes the Online services row on; the boxes come back in the same window) `[?]`. A window that takes text uses the Settings search box
+second pair for the password box) under the one Footer below. With Master server and relay off the Join by code window drops its boxes for one
+sentence and two secondary buttons, Join by IP and Turn on (writes the Master server and relay row on; the boxes come back in the same window) `[?]`. A window that takes text uses the Settings search box
 (40 high, font 16, left padding 7).
 
 **Footer** (the one footer of our windows; the server browser's is the standard):
@@ -346,6 +346,21 @@ Two native pieces the game already has, recorded so a coop surface reuses them a
   calls `addHint`; it does not build a row.
 - **HINTFEED.** This feed is the candidate base for the HINTFEED board row (player event popups).
 
+## The chat's lines
+
+What players write is `#ECECEC`; the nick keeps its own colour. A line of the mod's has the colour of what it is about
+(`kKindColours`, `coop/notice/hint_queue.h`). The shades are ours, soft and light over the game's dark ground; no pure red
+and no pure yellow.
+
+| Colour | Hex | What it is about |
+|---|---|---|
+| Orange | `#EDA263` | something the player did was refused |
+| Green | `#93D18C` | something the player did is confirmed |
+| Light blue | `#8FBFE8` | what the player has to know: a notice, a changed rule |
+| Yellow | `#E6D27A` | who connects, joins and leaves |
+| Purple | `#C09AE6` | a cheat somebody used |
+| Grey | `#A8ADB5` | what else others do: a skin, an email, a signal, the host sleeping or saving |
+
 ## World HUD (nameplates)
 
 The floating plate over another player is drawn by the viewer's own style (a preset, or the Custom rows). Every colour
@@ -375,15 +390,24 @@ borrows the HUD's own pieces: its terminal face, its stat icons and its text sha
   FSEX300) as the style says, at 16 Slate units times 1.25 (`kPlayerPlateScale`) times the nameplate size row
   (`ui.plate.size`) `[?]`; the hunger and sleep numbers always use the terminal face with the HUD's (1.5, 1.5) black
   shadow. The name keeps a 1 px black outline.
-- **Icons.** Hunger and sleep draw `icon_hunger` and `icon_stamina` at 12 units, tinted as above; the voice icon draws
-  `camSound` while the player is heard and `camSoundNo` when they are muted or have voice off, 16 units. They are HUD
-  assets, loaded by path where the HUD is not resident (the main menu, for the settings preview).
-- **Box.** The optional backdrop pads the plate 6 units across and 2 down, in black at 25%.
+- **Icons.** Hunger and sleep draw `icon_hunger` and `icon_stamina` at 12 units, tinted as above; they are HUD
+  assets, loaded by path where the HUD is not resident (the main menu, for the settings preview). The voice icon is ours
+  (`ui/voice_icons`), 22 units: a green microphone while the player is heard near, an amber walkie-talkie on the radio, and
+  a struck-through white microphone when they are muted or have voice off. The voice lines draw the same three.
+- **Box.** The optional backdrop pads the plate's lines 6 units across and 2 down, in black at 25%; the chat bubble stands
+  outside it.
+- **Place and size.** The plate stands on a whole window pixel (and a quarter past it), kept until the head is 0.6 px from it,
+  and its distance scale moves in steps of 1/24, held until the asked scale is 0.6 of a step away. Slate rounds each vertex by
+  itself, so a plate at a fraction of a pixel would let the name, the away mark and the numbers twitch against each other `[?]`.
+  It stands 33 cm over the head of the game's own body, and higher by what a worn skin takes over its head more than that body
+  does, up to 90 cm; the sound of the voice stays at the 33 cm point `[?]`.
 - **Health position.** The health element has its own line over the name (`above`), under it (`below`, every preset), or
   under the hunger and sleep row (`under_stats`, which is `below` with both off). `stats` puts it first in that row, as a
   heart and the number drawn like its neighbours, in the health colour; only a number (or a number when hurt) can stand there,
   and sticks and the bar, too wide for the row, stay under the name. A collapsed health (hurt at full health) takes its gap
-  with it, so the rest of the row stays centred. The chat bubble stays the topmost thing.
+  with it, so the rest of the row stays centred. The chat bubble stays the topmost thing while it fits over the lines.
+- **The bubble holds itself.** A chat bubble never moves the plate: the screen's edges hold the plate by its lines alone, and the
+  bubble is painted sideways by its own overhang, or under the lines when it does not fit over them `[?]`.
 - **The heart is ours.** The game has no heart picture that takes a tint (its one is a shaded chat emoji), so the plate draws a
   12 by 12 white mask on the grid of `icon_hunger` and `icon_stamina`, built from rows of text in the code and tinted with the
   health colour, so it follows the colour option and the hurt flash with the number.

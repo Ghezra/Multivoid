@@ -67,6 +67,20 @@ bool RunSelftest() {
         expect(BackupFrom("", "hl_einstein_v1sc") == kNativeSkinName, "no stored backup, a pak pick");
         expect(BackupFrom("another_pak", "sci_v1sc") == "sci_v1sc", "a stored value that is not shipped");
         expect(BackupFrom("kerfur_maid", "sci_v1sc") == "kerfur_maid", "a stored backup stays");
+        // A player's own skin file: the form of its name, and what a record says of it.
+        const uint8_t id[20] = {0x00, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78, 0x9a,
+                                0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xff};
+        const std::string file = FileSkinName(id);
+        expect(file == "file-009abcdef0123456789abcdef0123456789abcff", "a skin file's name from its id");
+        expect(IsFileSkin(file) && IsValidSkinName(file) && IsFileSkin("FILE-009ABCDEF0123456789ABCDEF0123456789ABCFF"),
+               "a skin file's name, in any case");
+        expect(!IsFileSkin("file-") && !IsFileSkin(file.substr(0, file.size() - 1)) && !IsFileSkin(file + "0") &&
+                   !IsFileSkin("fild" + file.substr(4)) && !IsFileSkin(file.substr(0, file.size() - 1) + "g") &&
+                   !IsFileSkin("hl_einstein_v1sc"),
+               "what only looks like a skin file's name");
+        expect(RecordOf(file, "kerfur_omega") == record(2, 0, ""), "a skin file is sent as its backup alone");
+        expect(RecordOf(file, "") == record(1, 0, ""), "a skin file with no backup");
+        expect(OthersMayLack(file) && BackupFrom("", file) == kNativeSkinName, "a skin file is no shipped skin");
         verdict = firstFail.empty();
         if (verdict) UE_LOGI("skin_registry selftest: %d/%d PASS", pass, total);
         else UE_LOGE("skin_registry selftest FAIL: %s (%d of %d passed)", firstFail.c_str(), pass, total);

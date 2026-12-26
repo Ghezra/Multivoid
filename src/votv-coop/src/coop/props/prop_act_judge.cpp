@@ -74,7 +74,9 @@ bool ReadTarget(coop::net::Session& session, uint8_t slot, const coop::net::Prop
         in.heldByOther = !ignored;
     }
     if (in.heldByOther) return false;
-    const EL::IntentSubject sub = tok.Authorize(actor);
+    ue_wrap::FVector place{};
+    const EL::IntentSubject sub = fam && fam->reachPoint && fam->reachPoint(req.verb, place)
+                                      ? tok.AuthorizeSegment(place, place) : tok.Authorize(actor);
     in.reach = sub.outcome;
     dist = sub.distUU;
     allowed = sub.reachUU;

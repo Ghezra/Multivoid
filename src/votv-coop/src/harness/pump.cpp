@@ -38,6 +38,7 @@
 #include "coop/dev/skin_list_drill.h"
 #include "coop/element/class_load_wait.h"
 #include "coop/session/world_load_episode.h"
+#include "coop/skin_file/skin_maker.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/engine/font_letters.h"
 #include "coop/dev/init_seam_probe.h"
@@ -358,6 +359,8 @@ void TickFrameTail() {
     coop::dev::join_resend_drill::OnFrameTail(g_session.load(std::memory_order_acquire));
     // The mod's settings rows in the game's settings screen: the watches, once, and the sections added to a screen that has started.
     ui::mod_settings::OnFrameTail();
+    // The player's own skin files made into what a body wears, one step a tick; two flag reads while none is queued.
+    coop::skin_file::maker::Tick();
     // The Profile section's skin pictures and list, while that section is on screen; a few flag reads when no screen is up.
     ui::mod_settings::TickProfile();
     // A skin's dress hidden and shown with its body, in session or out of one; one compare per body without a dress.

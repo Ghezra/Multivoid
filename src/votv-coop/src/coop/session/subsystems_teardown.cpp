@@ -5,7 +5,7 @@
 #include "coop/session/subsystems.h"
 #include "coop/session/world_event_subsystems.h"  // the world-event lanes' teardown
 #include "coop/props/chip_scrap_sync.h"  // a shovel's or rake's scoop of a trash pile is the host's
-#include "coop/creatures/erie_sync.h"  // the living Erie is the host's
+#include "coop/creatures/erie_sync.h"  // the Erie family's world actors
 #include "coop/element/registry.h"  // ReportBandPeaksAtSessionEnd
 #include "ue_wrap/core/gc_pin.h"
 #include "coop/element/death_seam.h"  // Drain and DropRecorded around a host's last-peer teardown
@@ -158,6 +158,7 @@
 #include "coop/player/item_activate.h"
 #include "coop/player/cremator_hit.h"
 #include "coop/player/skin_preview.h"
+#include "coop/player/local_body.h"  // the once-a-session skin line, said again in the next session
 #include "coop/building/building_adopt.h"  // a joiner's copies of the host's pieces
 #include "coop/building/building_join.h"  // and the pieces the host lost since its save was cut
 #include "coop/building/building_lifecycle.h"  // the building lane's session
@@ -380,7 +381,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::creature_shove::OnDisconnect();  // the noted props
     coop::creature_carry::OnDisconnect(edge);  // the carried records go with the session alone
     coop::walker_lanes::OnDisconnect();  // the walker lanes' records, queue and hooks
-    coop::alarm_sync::OnDisconnect();  // drop the cached trigger + poll baseline
+    coop::alarm_sync::OnDisconnect();  // drop the cached trigger and any owed change
     coop::serverbox_sync::OnDisconnect();  // the poll baseline and the session
     coop::server_upgrade_sync::OnDisconnect();  // verb snapshots + parked canonical + deny records
     coop::world_repair::OnDisconnect();  // the refusals counted and the session
@@ -395,6 +396,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::roach_sync::OnDisconnect();  // drop snapshot assembly + tracked set + baselines
     coop::hook_sync::OnDisconnect();  // same, for every hook mirror, anchored included
     coop::skin_preview::OnDisconnect();  // despawn the skin-picture mannequin
+    if (edge == DisconnectEdge::SessionEnd) coop::local_body::OnSessionEnd();  // the once-a-session skin line
     coop::inventory_pickup_sync::OnDisconnect();
     coop::chat_sync::OnDisconnect();
     coop::ping::OnDisconnect();  // every mark ends with the session, or with the last client
@@ -452,7 +454,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::copy_lock::OnDisconnect();
     coop::prop_park::OnDisconnect();  // after both receivers gave their props back: the holds a park still has
     coop::rider_hold::OnDisconnect();  // last: any movement still held ticks again
-    coop::balance_sync::OnDisconnect();  // reset the balance broadcast dedup
+    coop::balance_sync::OnDisconnect();  // drop what the balance lane owes
     coop::spill_sync::OnDisconnect(edge);
     coop::ground_hose_sync::OnDisconnect();
     // Last, after every element drain: the client's transfer state, its received identity map (whose binds resolve

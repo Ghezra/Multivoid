@@ -737,7 +737,7 @@ bool SetSlotPaddingLive(void* slot, float left, float top, float right, float bo
 
 bool WidgetDesiredSize(void* widget, FVector2D& out) {
     if (!widget) return false;
-    // The same cache, for the same reason: a miss here reads as "every column fits".
+    // A miss is logged by the cache: the thanks roll then stands still.
     static FnCache sCache{P::name::WidgetClass, L"GetDesiredSize", nullptr, false};
     void* const sFn = Resolve(sCache);
     if (!sFn) return false;
@@ -749,8 +749,7 @@ bool WidgetDesiredSize(void* widget, FVector2D& out) {
 
 bool SetRenderTranslation(void* widget, const FVector2D& translation) {
     if (!widget) return false;
-    // Resolved through the cache that LOGS a miss. A silent one here is invisible in the game: the
-    // roll simply stops scrolling, which looks exactly like a column that fits.
+    // A miss is logged by the cache: the thanks roll then stands still.
     static FnCache sCache{P::name::WidgetClass, L"SetRenderTranslation", nullptr, false};
     void* const sFn = Resolve(sCache);
     if (!sFn) return false;

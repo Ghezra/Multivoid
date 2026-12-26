@@ -26,6 +26,9 @@ void* CreateStreamingSoundWave();
 // UImportedSoundWave::SetInitialDesiredSampleRate and SetInitialDesiredNumOfChannels. True when both calls ran and both answered true.
 bool SetStreamingWaveShape(void* wave, int32_t sampleRate, int32_t channels);
 
+// USoundWave's own sound class (USoundBase::SoundClassObject), taken when the wave starts to play. False when the member does not resolve.
+bool SetSoundWaveClass(void* wave, void* soundClass);
+
 // UStreamingSoundWave::SetStopSoundOnPlaybackFinish (RuntimeAudioImporter.hpp:226): with it on, the engine stops the sound by itself
 // once the wave has played everything appended to it; off, a dry streaming wave waits for more. False when the call did not dispatch.
 bool SetStreamingWaveStopOnPlaybackFinish(void* wave, bool stop);
@@ -49,7 +52,7 @@ void* SpawnSound2D(void* worldContext, void* sound, float volume, float pitch, b
 
 // The attenuation a component carries of its own: UAudioComponent::bOverrideAttenuation (Engine.hpp:9219) and AttenuationOverrides, an
 // FSoundAttenuationSettings (:9240; its FBaseAttenuationSettings parent :817 holds DistanceAlgorithm, AttenuationShape,
-// AttenuationShapeExtents and FalloffDistance, its own :5565 bAttenuate and bSpatialize), every field found by reflection and written in place.
+// AttenuationShapeExtents and FalloffDistance, its own :5565 bAttenuate, bSpatialize and bEnableReverbSend), every field found by reflection and written in place.
 struct AttenuationOverride {
     uint8_t distanceAlgorithm = 0;   // EAttenuationDistanceModel::Linear (Engine_enums.hpp:263)
     uint8_t shape = 0;               // EAttenuationShape::Sphere
@@ -57,10 +60,21 @@ struct AttenuationOverride {
     float   falloffCm = 0.f;         // FalloffDistance: the distance from the inner radius to silence
     bool    attenuate = true;        // bAttenuate: the engine's own distance term
     bool    spatialize = true;       // bSpatialize: the engine's panning
+    bool    reverbSend = true;       // bEnableReverbSend: the engine feeds the sound to the place's reverb, 30% of it near and 95% far
 };
 // False when the struct or one of its fields does not resolve; `report` (when given) names each field written with its offset. The
 // component takes the override at its next Play, which a freshly spawned component has not yet reached.
 bool SetAudioComponentAttenuationOverride(void* component, const AttenuationOverride& cfg, std::string* report);
+
+// The game's own volume call for one of its sound classes, by the class's name (ULowEntryExtendedStandardLibrary::SoundClass_SetVolume, which
+// its volume sliders use), and its reader. False when the class, the function or a parameter does not resolve.
+bool SetSoundClassVolume(const wchar_t* soundClass, float volume);
+bool GetSoundClassVolume(const wchar_t* soundClass, float& volume);
+
+// UGameplayStatics::ActivateReverbEffect of the game's reverb asset `effect` under `tag` at a priority over the game's own, and
+// DeactivateReverbEffect of that tag. False when the asset or the function does not resolve.
+bool ActivateReverb(void* worldContext, const wchar_t* effect, const wchar_t* tag, float priority);
+bool DeactivateReverb(void* worldContext, const wchar_t* tag);
 
 // UAudioComponent::Play(StartTime) and ::Stop. A Play on a component that is Playing stops it: call it only on one that is not.
 // False when the call did not dispatch.

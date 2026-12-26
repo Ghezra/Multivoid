@@ -55,7 +55,7 @@ CFG_ENUM(picture_drill, "picture_drill", "dev", "off", "off|frame|poster|rug|fla
     "on the client. The consent arms (the client's content.custom ask, an empty memory for this host): the host paints three "
     "frames before the client joins (nothing: none) and hangs a fourth when the client asks for it. several: the host holds two "
     "encodes until the client's first row is in; PASS when the window's first list says three and a yes asks for and holds "
-    "three (red content_no_wait on the client: it lists one). later: as several, then the fourth waits behind one hint row and "
+    "three (red content_no_wait on the client: it lists one). later: as several, then the fourth waits behind one line and "
     "the Players page's count until the window opened again takes it (red content_allow_all on the client: it is asked for by "
     "itself). click: the fourth is named between the window's list and the click and is not asked for. remember (the client with "
     "drill_cursor=1; run with --rejoin --rejoin-marker \"rig: MARK picture-kept\" --rejoin-env VOTVCOOP_PICTURE_DRILL_LIFE=2): a "
@@ -71,6 +71,9 @@ CFG_INT(picture_drill_life, "picture_drill_life", "dev", 1, 1, 2, "VOTVCOOP_PICT
 CFG_FLAG(picture_claim_off, "picture_claim_off", "dev", false, "VOTVCOOP_PICTURE_CLAIM_OFF",
     "Developer red arm of the picture drill's record arm (the HOST): never set. The lane does not claim the pieces' record field, "
     "so a client's record writes the host's frame's name and the drill must say FAIL.")
+CFG_FLAG(mv_name_record_off, "mv_name_record_off", "dev", false, "VOTVCOOP_MV_NAME_RECORD_OFF",
+    "Developer red arm of a guest's picture on an item (the HOST): never set. The host refuses a client's record that names a picture "
+    "of the host's by the client's `mv_` name, as it refuses a name it never announced, so the host's copy keeps the class default.")
 CFG_FLAG(picture_drill_no_deny, "picture_drill_no_deny", "dev", false, "VOTVCOOP_PICTURE_DRILL_NO_DENY",
     "Developer red arm of the picture drill's deny arm (the HOST): never set. The host decides to deny a Want for a picture it no "
     "longer keeps and sends no denial, so the client's ask stays outstanding and the drill must say FAIL.")
@@ -106,8 +109,11 @@ CFG_FLAG(content_no_wait, "content_no_wait", "dev", false, "VOTVCOOP_CONTENT_NO_
     "Developer red arm of the picture drill's several arm (the CLIENT): never set. The first file the host names counts as the "
     "end of its list, so the window opens on one of three, and the drill must say FAIL.")
 CFG_FLAG(content_late_row, "content_late_row", "dev", false, "VOTVCOOP_CONTENT_LATE_ROW",
-    "Developer red arm of the printer model drill's late arm (the CLIENT): never set. A model the host names after the join "
-    "opens no window, only the hint row a picture gets, and the drill must say FAIL.")
+    "Developer red arm of the printer model drill's late arm (the CLIENT): never set. Only the first group of files the host "
+    "names after the join is told, so a later one is not and the drill must say FAIL.")
+CFG_FLAG(content_silent_picture, "content_silent_picture", "dev", false, "VOTVCOOP_CONTENT_SILENT_PICTURE",
+    "Developer red arm of the printer model drill's late arm, its picture leg (the CLIENT): never set. A picture named in play "
+    "gets no line, and the drill must say FAIL.")
 CFG_FLAG(content_red_store_blind, "content_red_store_blind", "dev", false, "VOTVCOOP_CONTENT_RED_STORE_BLIND",
     "Developer red arm of the picture drill's arms that come back to a server (the CLIENT): never set. The store of kept files "
     "answers as holding nothing, so every file is asked for again, and the drill must say FAIL.")

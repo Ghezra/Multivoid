@@ -4,13 +4,14 @@
 // (de)serialisation, nothing about sockets and nothing about the engine. Both peers are x86-64
 // Windows, so structs go raw; the magic and the protocol version guard a mismatch.
 //
-// Rules of the file. kProtocolVersion is the build number of the version pair and bumps on
-// every change a peer would parse differently and on every release. A retired wire value is
-// never reused. Every reliable payload fits one datagram (kMaxReliablePayload) unless the
-// session diverts the kind to the bulk receiver. The direction, the trust and the late-join answer
-// of each kind are stated at the kind; which lane it rides, whether the host relays a client's
-// copy and whether it may be sent before the joiner's world exists are the tables in
-// session_lanes.h. The subsystem pages under docs/ carry the why.
+// Rules of the file. The build number (build_number.h) bumps on every change a peer would parse
+// differently and on every release; it lives apart, since this header reaches most of the mod.
+// A retired wire value is never reused. Every reliable payload fits one datagram
+// (kMaxReliablePayload) unless the session diverts the kind to the bulk receiver. The
+// direction, the trust and the late-join answer of each kind are stated at the kind; which lane
+// it rides, whether the host relays a client's copy and whether it may be sent before the
+// joiner's world exists are the tables in session_lanes.h. The subsystem pages under docs/
+// carry the why.
 
 #pragma once
 
@@ -28,37 +29,9 @@ namespace coop::net {
 // Magic guard: rejects a stray datagram that hits our port. The spelling is "VMTP".
 inline constexpr uint32_t kMagic = 0x564D5450u;
 
-// The build number of the version pair (game target + build). Two peers must carry the same
-// value to share a lobby; the check is byte equality per lobby, an older cohort keeps playing
-// among itself. Bumped on every wire change and on every release.
 // This file is past the 1500-line hard cap and stays there: it is the single-feature exception the
 // rule names. One wire format, whose enum, payload structs and static_asserts are read together;
 // splitting it would put a kind's number in one file and its bytes in another.
-inline constexpr uint16_t kProtocolVersion = 465;
-
-// The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
-// are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and
-// what crosses to another peer -- the packet header, the admission challenge, the lobby record -- carries kWireBuild,
-// so a "bg" build and a "b" build of the same number refuse each other as any two builds do. kProtocolVersion stays
-// the build number itself, which the ledger, the release signature and the build scripts read. CMake's
-// VOTVCOOP_BUILD_LINE ("" upstream, "g" on Ghezra/Multivoid) defines VOTVCOOP_BUILD_LINE_G.
-#ifdef VOTVCOOP_BUILD_LINE_G
-inline constexpr uint16_t kLineBit = 0x8000;
-#else
-inline constexpr uint16_t kLineBit = 0;
-#endif
-static_assert(kProtocolVersion < 0x8000, "the build number must leave the line bit free");
-inline constexpr uint16_t kWireBuild = kProtocolVersion | kLineBit;
-
-// A build as a player reads it: "b265", or "bg283" for a number on the wire with the line bit.
-inline std::string BuildTag(uint32_t wire) {
-    return std::string((wire & 0x8000u) ? "bg" : "b") + std::to_string(wire & 0x7FFFu);
-}
-inline std::string OurBuildTag() { return BuildTag(kWireBuild); }
-// What follows a "b" a text already writes: "265", or "g283" on the line.
-inline std::string OurBuildAfterB() { return OurBuildTag().substr(1); }
-// The same build line as ours, read off a peer's wire number.
-inline bool SameLine(uint32_t wire) { return (wire & 0x8000u) == kLineBit; }
 
 // Default LAN port (overridable via multivoid.ini "net.port=").
 inline constexpr uint16_t kDefaultPort = 47621;
@@ -262,8 +235,8 @@ enum class ReliableKind : uint16_t {
     // PlayerHitPayload.
     PlayerHit = 20,
 
-    // Host to all: the shared balance, absolute. The host polls its own points and sends on change
-    // and on a connect edge; a client writes the value directly. BalancePayload. Value 24 was the
+    // Host to all: the shared balance, absolute. The host sends when its addPoints has run,
+    // when its world begins and on a connect edge; a client writes the value directly. BalancePayload. Value 24 was the
     // client-to-host delta and stays retired: no client authors the economy.
     BalanceSync = 23,
 
@@ -900,7 +873,7 @@ enum class ReliableKind : uint16_t {
     // panel does not own is refused with the host's balance and levels sent back to the sender.
     // Nothing about a purchase is taken from the sender. A sender's presses run no faster than a
     // bounded rate from a bounded queue. The host charges and writes, then republishes
-    // UpgradeLevels; the money moves on the balance lane that already polls it.
+    // UpgradeLevels; the money moves on the balance lane, which watches the charge.
     // Late join: nothing to replay, since a purchase the host has not run changed nothing.
     // UpgradeIntentPayload.
     UpgradeIntent = 147,
@@ -2206,9 +2179,10 @@ enum class ReliableKind : uint16_t {
     // a joiner before its printed objects. The file is asked for by FileWant. Never relayed; not pre-world.
     PrinterModelRow = 455,
     // HOST->CLIENTS: one thing a creature of the host's showed, for its mirror to show (CreatureShowPayload,
-    // coop/creatures/creature_show_wire): a sound or an effect at a place, a montage, a component's sound or burst,
-    // or a look. On the Default lane, behind the creature's EntitySpawn, to every world-ready client or to one
-    // joiner. Host authored: a client's copy is refused at the host's receive edge; never relayed; not pre-world.
+    // coop/creatures/creature_show_wire): a sound or an effect at a place, an effect on a component, a sound heard
+    // everywhere, a montage, a component's sound, burst or particle stop, or a look. On the Default lane, behind the
+    // creature's EntitySpawn, to every world-ready client or to one joiner. Host authored: a client's copy is refused
+    // at the host's receive edge; never relayed; not pre-world.
     // Mid-join: a joiner is sent the states read from the creature behind its spawn; past acts are not sent again.
     CreatureShow = 456,
     // HOST->ONE CLIENT: a prop the host made is for this player's hand (HandGivePayload, coop/props/hand_give). On the
@@ -2324,8 +2298,8 @@ inline uint32_t NowStateTimeMs24() {
 //   headYawDelta -- controller yaw minus actor yaw, in (-180, 180]: the head's lead over the body.
 //   speed        -- horizontal velocity magnitude (cm/s), the locomotion blend input.
 //   stateBits    -- bit 0 in air (the source's movement mode is falling; clears the puppet's foot
-//                   IK), bit 1 ragdolled and not dead (every ragdoll cause; the receiver toggles
-//                   ragdollMode and forceGetUp on the edges), bit 2 burning (the source's burningTime
+//                   IK), bit 1 ragdolled (every ragdoll cause, a death included; the receiver shows
+//                   the fall between the edges, coop/player/peer_ragdoll), bit 2 burning (the source's burningTime
 //                   runs; the receiver shows the flame and nothing else), bit 3 crouched (ACharacter::bIsCrouched; the
 //                   puppet's stride doubles), bit 4 away (the source's pause menu is up or its game window is not
 //                   in front, for 3 s; the receiver draws a mark by the name), bits 5..7 reserved.
@@ -2490,8 +2464,8 @@ struct EntityPoseSnapshot {
     float    lookAtX, lookAtY, lookAtZ;  // 12 -- the kerfur's head look target in world space, valid iff
                                          // stateBits has kEntityPoseBitHasLookAt. Only kerfur-family
                                          // NPCs carry it; the rest leave it zero with the bit clear.
-    float    bodyYaw;     // 4  -- a kerfur's or a fossil hound's visible body yaw, apart from the actor
-                          //       root; valid iff kEntityPoseBitHasBodyYaw
+    float    bodyYaw;     // 4  -- the visible body yaw of a kerfur, or of a mesh that turns apart from the actor
+                          //       root (the fossil hound, the living Erie); valid iff kEntityPoseBitHasBodyYaw
     uint8_t  stateBits;   // 1  -- bit0=inAir, bit1=hasLookAt, bit2=hasBodyYaw, bit3=hasKerfurState, bit4=kerfurSpooky, bit5=kerfurOnAtv
     uint8_t  kerfState;   // 1  -- the kerfur's command state; valid iff bit 3. Drives the parked mirror's state machine.
     uint8_t  kerfFace;    // 1  -- the kerfur's face material index; valid iff bit 3.
@@ -5034,10 +5008,17 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // burger; no state kind. Its answer's detail is 1 for the burger that completed the host's
                                      // "burger" advancement, which stays.
                                      Opening = 40,
-                                     // Erie (a client's feed, hit or cut of the living Erie, coop/props/prop_act_erie) names the
+                                     // Erie (a client's feed or cut of the living Erie, coop/props/prop_act_erie) names the
                                      // Erie by `eid` and carries its op in verb[0]; a feed also a press number (4 bytes) and the
                                      // hash of the held item's class and name (8). No state kind.
                                      Erie = 41,
+                                     // Roll (a guest lays a rug or poster roll, coop/building/roll_act) names the roll by
+                                     // `eid`: op 1 in verb[0] lays it on the floor under it; op 2 lays it at a place, six
+                                     // floats after the op (location, then pitch, yaw, roll). No state kind.
+                                     Roll = 42,
+                                     // Piece (a guest takes up a laid rug or poster, coop/building/roll_act) names the
+                                     // building piece by `eid` and carries op 1 in verb[0]. No state kind.
+                                     Piece = 43,
                                      // Ghezra/Multivoid's families, from 201: a client's goose plush break, run by the host
                                      // (coop/props/prop_act_goose); op 1, no argument, no state kind. Snowman
                                      // (coop/props/prop_act_snowman): op 1 a growth (verb[1..4] the snowball's eid), op 2 a
@@ -6344,7 +6325,10 @@ inline constexpr uint8_t kCreatureShowAudioPlay = 3;  // an audio component play
 inline constexpr uint8_t kCreatureShowAudioStop = 4;  // an audio component stops
 inline constexpr uint8_t kCreatureShowBurst = 5;      // a particle component bursts
 inline constexpr uint8_t kCreatureShowLook = 6;       // one value of the creature's look, at place `section`
-inline constexpr uint8_t kCreatureShowOps = 7;
+inline constexpr uint8_t kCreatureShowEffectOn = 7;   // an effect attached to a scene component, at a relative place
+inline constexpr uint8_t kCreatureShowSoundFlat = 8;  // a sound heard everywhere, with no place; never a looping one
+inline constexpr uint8_t kCreatureShowParticleStop = 9;  // a particle component is deactivated
+inline constexpr uint8_t kCreatureShowOps = 10;
 inline constexpr uint16_t kCreatureShowLooks = 8;     // how many values a creature's look holds at most
 inline constexpr uint8_t kCreatureShowRestart = 0x01;  // the component starts over
 inline constexpr uint8_t kCreatureShowLooping = 0x02;  // the sound loops, or the montage section follows itself
@@ -6360,7 +6344,7 @@ struct CreatureShowPayload {
     uint16_t atten;
     uint16_t section;   // a montage's starting section; a look's place in its row
     uint16_t tag;
-    float    place[3];  // world; a burst's is relative to the component
+    float    place[3];  // world; a burst's and an attached effect's are relative to the component
     float    turn[3];   // pitch, yaw, roll
     float    scale[3];
     float    volume;
@@ -7828,49 +7812,6 @@ inline constexpr float kMaxCoord = 1.0e6f;
 inline constexpr float kMaxSpeed = 1.0e5f;  // cm/s (well above any real walk/sprint)
 // The farthest a pose's base offset may name (cm, per axis): a player stands on a mover's slab, within its own bounds and a body's height.
 inline constexpr float kMaxBaseOffsetCm = 1000.f;
-
-// Fill a header in place. senderEpoch is the sender's per-process epoch; senderSlot the logical
-// origin (direct sends pass their own slot, the relay passes the true origin).
-inline void WriteHeader(PacketHeader& h, MsgType type, uint32_t seq,
-                        uint32_t senderEpoch, uint8_t senderSlot = 0) {
-    h.magic = kMagic;
-    h.version = kWireBuild;
-    h.type = static_cast<uint8_t>(type);
-    h.originContext = 0;
-    h.seq = seq;
-    h.senderEpoch = senderEpoch;
-    h.senderSlot = senderSlot;
-    // 0 = not stamped. Only the pose stream stamps a state time, right after this call.
-    WriteStateTimeMs24(h, 0);
-}
-
-// Validate a received buffer as one of ours: enough bytes + magic + version.
-// Returns the parsed header fields and true if the header is well-formed.
-inline bool ParseHeader(const void* data, int len, MsgType& outType, uint32_t& outSeq,
-                        uint32_t& outSenderEpoch, uint8_t& outSenderSlot) {
-    if (len < static_cast<int>(sizeof(PacketHeader))) return false;
-    PacketHeader h;
-    std::memcpy(&h, data, sizeof(h));
-    if (h.magic != kMagic || h.version != kWireBuild) return false;
-    outType = static_cast<MsgType>(h.type);
-    outSeq = h.seq;
-    outSenderEpoch = h.senderEpoch;
-    outSenderSlot = h.senderSlot;
-    return true;
-}
-
-// Peek the protocol version field WITHOUT requiring kProtocolVersion to
-// match. Returns the version (1..65535) if magic matches and the buffer
-// is large enough, 0 otherwise. Lets the receiver distinguish "a peer
-// talking an older/newer protocol" (recognize + close with a reason
-// string) from "random garbage / spoofed packet" (silent drop).
-inline uint16_t PeekProtocolVersion(const void* data, int len) {
-    if (len < static_cast<int>(sizeof(PacketHeader))) return 0;
-    PacketHeader h;
-    std::memcpy(&h, data, sizeof(h));
-    if (h.magic != kMagic) return 0;
-    return h.version;
-}
 
 // Reject a pose that is non-finite (NaN/Inf) or outside sane world bounds, BEFORE
 // it can reach the engine. true == safe to apply.

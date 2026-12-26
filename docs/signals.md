@@ -357,11 +357,10 @@ is the typist's own -- its compass, its terminal, the desk's radar filter and so
 ### Upgrades
 
 The signal upgrades are one persistent struct of eighteen levels that parametrise the download,
-ping, coordinate, refiner, radar and detector simulations. No lane mirrors them: they ride only
-the transferred save, once, so a level bought mid-session diverges silently. The desk routes
-around it by streaming the derived frequency and polarity data, but the struct itself, and the
-purchase as an intent the host validates against the shared research points, are designed and
-not built. The ATV's physical modules are on [vehicles.md](vehicles.md).
+ping, coordinate, refiner, radar and detector simulations. They are the host's: it sends the
+struct whole on any change and to a joiner at its world-ready, and a client's purchase is an
+intent the host prices and pays (`coop/interactables/upgrade_sync`; the purchase is on
+[base-computer.md](base-computer.md)). The ATV's physical modules are on [vehicles.md](vehicles.md).
 A module row is not a level of the panel's arithmetic: a client's press of one is cancelled at the script-body gate
 and goes to the host as an intent, and the host presses its own copy of the row, whose body charges the balance
 (`coop/interactables/upgrade_sync`). The row numbered 27 writes the triangle level at its 400 credits; ten indices
@@ -392,7 +391,7 @@ measured). Nine of the ten have a row on the laptop's panel, since no widget car
 | the tape accrual | each peer, host-adjusted | a one-hertz re-snap |
 | the servers | the host | state driven into each box |
 | a SAT console command that rests on the world | the host, on the terminal it keeps for that console, with or without anyone joined | the typed line up; each console's printed lines and busy state to every peer |
-| the upgrade levels | the host's save, once | not mirrored |
+| the upgrade levels | the host | the struct on change and at a join; a client's purchase as an intent |
 
 ## Wire messages
 
@@ -446,7 +445,6 @@ arrive with the save and never again.
 
 | Limit | Evidence |
 |---|---|
-| The upgrade levels are not mirrored; a level bought mid-session diverges until the next join | `[V]` no lane exists; `coop/interactables/desk_sim_sync` names the gap |
 | The coordinate log's animated line families are generated per peer from inputs that never mirror, so the host's and a client's logs differ; only the eight one-shot lines ride the wire, the reset's line written by each peer's own reset | `[V]` `coop/interactables/console_state_sync` |
 | A signal whose download's `begin` spawns a world prop (lifecrystal's crystal at the ROZ ship) spawns it on each peer, and a client's own is a world birth it does not author: the host's arriving birth adopts it when the arm's row came first, and it stays beside the host's when the host sent its birth before the arm's row (both ride the Default lane, so they arrive in send order) | `[RD]` `objectRenderer.begin`'s fourth step; the arriving birth's same-class match within 30 cm (`coop/props/remote_prop_spawn`) |
 | The signal camera's trigger runs on each peer, as its arm's `begin` does; the main map's one, the locker looker, watches that peer's own camera and ends that player's game as in single player | `[RD]` `mainGamemode.deleteActiveSignal`, `objectRenderer.begin`, `trigger_lockerLooker`; by design until decided |

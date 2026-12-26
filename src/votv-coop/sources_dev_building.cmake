@@ -17,4 +17,12 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/building_state_drill_rug_host.cpp
     src/coop/dev/building_state_drill_rug_client.cpp
     src/coop/dev/building_state_drill_rug_alone.cpp
+    src/coop/dev/roll_drill.cpp
+    src/coop/dev/roll_drill_world.cpp
+    src/coop/dev/roll_drill_guest.cpp
+    src/coop/dev/roll_drill_guest_aim.cpp
+    src/coop/dev/roll_drill_host.cpp
+    src/coop/dev/roll_drill_legs.cpp
+    src/coop/dev/roll_drill_legs_more.cpp
+    src/coop/dev/roll_drill_forged.cpp
 )

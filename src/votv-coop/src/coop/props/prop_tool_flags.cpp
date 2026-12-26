@@ -1,6 +1,7 @@
 // coop/props/prop_tool_flags.cpp -- see coop/props/prop_tool_flags.h.
 
 #include "coop/props/prop_tool_flags.h"
+#include "coop/building/roll_act.h"  // a rug roll set active is laid with the sender's turn
 
 #include "coop/notice/hint_feed.h"
 #include "coop/config/config.h"
@@ -414,18 +415,32 @@ void Refusal(coop::net::Session& s, uint8_t slot, uint32_t eid, void* actor, con
 void Serve(coop::net::Session& s, uint8_t slot, const Queued& q) {
     void* actor = nullptr;
     Verdict v = Judge(s, slot, q, &actor);
+    // A rug roll set active lays itself by the host's camera: the setter runs with active off and the host lays it with
+    // the sender's turn, so the lay's own rules and floor are asked first, and a refusal is the whole press's.
+    coop::roll_act::FloorPlace place;
+    const bool rugLay = v.reason == PropPropsReason::Applied && q.req.isActive != 0 && coop::roll_act::IsRugRoll(actor);
+    if (rugLay) {
+        bool noRight = false;
+        if (const char* why = coop::roll_act::JudgeFloorLay(slot, actor, place, noRight))
+            v = Decided(noRight ? PropPropsReason::NoRight : PropPropsReason::Busy, why);
+    }
     if (v.reason == PropPropsReason::Applied) {
         const coop::net::PropPropsIntentPayload& p = q.req;
-        if (!ue_wrap::prop::CallSetPropProps(actor, p.isStatic != 0, p.isFrozen != 0, p.isActive != 0,
-                                             p.isSleeping != 0)) {
+        const bool active = p.isActive != 0 && !rugLay;
+        if (!ue_wrap::prop::CallSetPropProps(actor, p.isStatic != 0, p.isFrozen != 0, active, p.isSleeping != 0)) {
             v = Decided(PropPropsReason::Busy, "the game's setter did not dispatch");
         } else {
             UE_LOGI("prop_tool_flags: slot %u's press on element %u applied (static=%d frozen=%d active=%d sleep=%d)",
-                    slot, q.req.eid, p.isStatic, p.isFrozen, p.isActive, p.isSleeping);
-            Publish(s, actor, p.isActive != 0);
+                    slot, q.req.eid, p.isStatic, p.isFrozen, active ? 1 : 0, p.isSleeping);
+            Publish(s, actor, active);
+            if (rugLay && !coop::roll_act::LayFloor(actor, place)) {
+                UE_LOGW("prop_tool_flags: slot %u's rug roll, element %u, was not laid", slot, q.req.eid);
+                coop::roll_act::dev::ToolRefused("the lay did not run");
+            }
             return;
         }
     }
+    if (q.req.isActive != 0 && coop::roll_act::IsRugRoll(actor)) coop::roll_act::dev::ToolRefused(v.why);
     Refusal(s, slot, q.req.eid, actor, v);
 }
 

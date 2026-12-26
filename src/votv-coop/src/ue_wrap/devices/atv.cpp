@@ -65,6 +65,31 @@ using internal::AtvClass;
 using internal::Field;
 using internal::ReadObj;
 
+// The ATV classes with an instance, for ForEachAtv, which a caller may ask once for each prop near a player's body: finding
+// them walks every listed class. The list holds while the class set stands and ATV_C answers as it did (it is null while
+// it loads, and its finishing moves no number). A class is met with its first instance, its default object, whose class
+// has its parent by then. A pointer kept past its class is only a key the index no longer knows. Game thread.
+struct AtvClasses {
+    uint64_t version = ~0ull;
+    void* base = nullptr;
+    std::vector<void*> list;
+};
+AtvClasses g_atvClasses;
+
+const std::vector<void*>& ListedAtvClasses() {
+    AtvClasses& k = g_atvClasses;
+    const uint64_t version = object_index::ClassSetVersion();
+    void* const base = AtvClass();
+    if (version == k.version && base == k.base) return k.list;
+    k.version = version;
+    k.base = base;
+    k.list.clear();
+    object_index::ForEachClass([](void* c, void* cls, void* anyInstance) {
+        if (IsAtv(anyInstance)) static_cast<std::vector<void*>*>(c)->push_back(cls);
+    }, &k.list);
+    return k.list;
+}
+
 std::atomic<bool> g_resolved{false};
 int32_t g_keyOff      = -1;       // Key      (Alpha 0.9.0-n: 0x0618, FName)
 int32_t g_playerOff   = -1;       // Player   (0x05B0, AmainPlayer_C*)
@@ -217,19 +242,7 @@ bool IsWitchBroom(void* obj) {
 
 size_t ForEachAtv(void (*fn)(void* ctx, void* actor, int32_t idx), void* ctx) {
     if (!fn) return 0;
-    // The classes first: the instance walk does not run from inside the class walk. The class walk (~1.5 ms) is taken
-    // again only when the class set moves (a class gaining its first instance or losing its last).
-    static std::vector<void*> classes;
-    static uint64_t s_version = ~0ull;
-    if (const uint64_t v = object_index::ClassSetVersion(); v != s_version) {
-        classes.clear();
-        size_t unreadable = 0;
-        object_index::ForEachClass([](void* c, void* cls, void* anyInstance) {
-            if (IsAtv(anyInstance)) static_cast<std::vector<void*>*>(c)->push_back(cls);
-        }, &classes, &unreadable);
-        // Kept only when whole: a class still loading, the ATV's own or another, is met by the next call.
-        s_version = unreadable == 0 && AtvClass() ? v : ~0ull;
-    }
+    const std::vector<void*>& classes = ListedAtvClasses();
     struct Walk { void (*fn)(void*, void*, int32_t); void* ctx; size_t loading; } walk{fn, ctx, 0};
     for (void* cls : classes) {
         object_index::ForEachInstance(cls, [](void* p, void* obj, int32_t idx) {

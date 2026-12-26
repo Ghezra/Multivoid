@@ -18,6 +18,7 @@ namespace {
 namespace R = reflection;
 
 UE_FACT_FN(kRowForceDrop, "follower_host", L"mainPlayer_C", L"forceDrop", Declared);
+UE_FACT_FN(kRowSimulateDrop, "roll_act", L"mainPlayer_C", L"simulateDrop", Declared);
 
 // The verb as `player`'s class dispatches it, memoised per class by the reflection layer.
 void* VerbOf(void* player, const wchar_t* name) {
@@ -96,6 +97,15 @@ bool InvokeMainPlayerForceDrop(void* player) {
     ParamFrame f(fn.Fn());  // no params
     if (!f.valid()) return false;
     return Call(player, f);
+}
+
+bool InvokeMainPlayerSimulateDrop(void* player, bool dontWakeup, bool place, bool dontCollect) {
+    if (!player || !R::IsLive(player)) return false;
+    const facts::Resolved fn = facts::ResolveOn(kRowSimulateDrop, R::ClassOf(player));
+    if (!fn) return false;
+    ParamFrame f(fn.Fn());
+    return f.valid() && f.Set<bool>(L"dontWakeup", dontWakeup) && f.Set<bool>(L"place", place) &&
+           f.Set<bool>(L"dontCollect", dontCollect) && Call(player, f);
 }
 
 }  // namespace ue_wrap::engine

@@ -1,5 +1,6 @@
 // RPG poses cross the game thread on the same per-occupant stores as hand poses, but relay only after judgement.
 #include "coop/net/session.h"
+#include "coop/net/packet_header.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/dev/rpg_hardening_drill.h"

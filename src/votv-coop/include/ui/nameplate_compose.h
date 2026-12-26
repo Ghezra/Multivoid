@@ -1,10 +1,10 @@
 // ui/nameplate_compose.h -- one floating plate, built and kept up to date from a PlateSpec and the data of a player.
 //
 // The world plates (ui/nameplate_widget) and the settings preview (ui/mod_settings/mod_settings_nameplates) both call it, so
-// the preview is the plate. Build makes the widgets the spec names: an optional dark box, the chat bubble, the name with the
-// away mark before it and the ping and the voice icon after it, the health (a number, ten sticks or a framed bar; above or
-// below the name, under the stats, or as a heart and the number first in the stats row), and a row of the hunger and sleep
-// stats, in the game's own fonts and icons. Update writes only what changed since its last call, so a steady plate costs
+// the preview is the plate. Build makes the widgets the spec names: the chat bubble over the body, and in the body an optional
+// dark box, the name with the away mark before it and the ping and the voice icon after it, the health (a number, ten sticks or
+// a framed bar; above or below the name, under the stats, or as a heart and the number first in the stats row), and a row of the
+// hunger and sleep stats, in the game's own fonts and icons. Update writes only what changed since its last call, so a steady plate costs
 // integer compares. The tree depends on the spec: a spec change is a rebuild, never an Update. GAME THREAD only.
 
 #pragma once
@@ -26,7 +26,7 @@ inline constexpr float kAwayU0 = 61.f / 121.f, kAwayV0 = 101.f / 121.f, kAwayU1 
 
 // What one plate shows of a player. Plain values: the caller fills it from its own source (the snapshot, or the preview's
 // sample).
-enum class Voice : uint8_t { Idle, Speaking, Muted };   // Idle draws nothing; Muted is muted or voice off
+enum class Voice : uint8_t { Idle, Speaking, Radio, Muted };   // Idle draws nothing; Muted is muted or voice off
 
 struct PlateData {
     const char* nick = "";           // UTF-8
@@ -44,7 +44,8 @@ struct PlateData {
 
 // The widgets one plate made, and the values last written to them. A widget the spec does not name is null.
 struct Composed {
-    void* root = nullptr;           // the topmost widget: the backdrop's box, else the vertical box
+    void* root = nullptr;           // the topmost widget: a vertical box of the chat bubble and the body
+    void* body = nullptr;           // every line but the bubble: the backdrop's box, else their vertical box
     void* backdrop = nullptr;
     void* nameRow = nullptr;        // the away mark, the name, the ping and the voice icon
     void* awayBox = nullptr;        // the away mark's size box (collapsed while not away) and its image

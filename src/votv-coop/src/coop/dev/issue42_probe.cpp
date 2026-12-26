@@ -6,7 +6,7 @@
 //            publishes it, and every peer reports each such box.
 //   reseed   60 s slot 1 spawns a beebox, a shrimp, a jar and a cardboard box of its own and grabs each in turn; the
 //            host's re-scan must not send them back with eid 0.
-//   loops    the timed client loops, with their reds on the clients (alarm_replay_off, media_device_open_off,
+//   loops    the timed client loops, with their reds on the clients (media_device_open_off,
 //            fuse_tower_retract_off, kerfur_camera_putback_off): 60 s the host turns the alarm on (off at
 //            90 s), plays a radio it spawned at 55 s (Custom Content on everywhere), opens the first coordinate
 //            tower's panel and spawns a kerfur; every peer reports the alarm, the radio, the towers and its pieces.

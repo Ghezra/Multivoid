@@ -10,17 +10,17 @@
 ; line, raise the revision and publish the file to the master.
 ;
 ; Format: `key = value` lines first, then sections. A section opens with `[Title] #RRGGBB`:
-; every section is a column of the menu's roll, in the order written here, with its title as the
-; column's header. The colour is kept for builds that still draw it; the roll now draws every line
-; in the type of the game's own credits text block and ignores it. The `title` key is the line
-; above the columns. Every other line is one name, shown as written. A line
-; starting with `;` is a comment. A column rolls only when its names do not fit the window.
+; the menu's roll has two columns and gives the sections to the left and the right one in turn, in
+; the order written here, each under its title. Both columns always roll. The colour is kept for
+; builds that still draw it; the roll draws every line in the type of the game's own credits text
+; block and ignores it. The `title` key is the line above the columns. Every other line is one
+; name, shown as written. A line starting with `;` is a comment.
 ;
 ; Do not add a header word: a build from before the columns reads an unknown word after the
 ; bracket as a name line, and the master serves this file to those builds as well. (`apart`
 ; is a word of that older format; it is still accepted and means nothing now.)
 ;
-; Who is in which column: the team are the maintainers and the community's voices; contributors
+; Who is in which section: the team are the maintainers and the community's voices; contributors
 ; are the people whose code is in the mod; testers are the reporters whose reports led to three
 ; or more landed fixes; supporters are everyone who ever supported the project, earliest first.
 

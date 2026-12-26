@@ -17,6 +17,7 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine_audio_stream.h"
+#include "ue_wrap/world/profile.h"
 
 #include <cstring>
 #include <cstdlib>
@@ -52,6 +53,9 @@ double NowMs() {
 bool FeedOff()  { static const bool v = coop::config::ResolveFlag(::coop::config_registry::rows::voice_engine_feed_off);  return v; }
 bool FloorOff() { static const bool v = coop::config::ResolveFlag(::coop::config_registry::rows::voice_engine_floor_off); return v; }
 bool RadioIgnoresMute() { static const bool v = coop::config::ResolveFlag(::coop::config_registry::rows::voice_radio_ignores_mute); return v; }
+bool ClassOff() { static const bool v = coop::config::ResolveFlag(::coop::config_registry::rows::voice_class_off); return v; }
+bool ClassUi() { static const bool v = coop::config::ResolveFlag(::coop::config_registry::rows::voice_class_ui); return v; }
+bool ReverbOn() { static const bool v = coop::config::ResolveFlag(::coop::config_registry::rows::voice_reverb_on); return v; }
 bool GainOff()  { static const bool v = coop::config::ResolveFlag(::coop::config_registry::rows::voice_engine_gain_off);  return v; }
 
 struct Voice {
@@ -101,7 +105,8 @@ void* AttachTargetOf(int slot, void*& actorOut) {
     return mesh;
 }
 
-// The volume multiplier of a speaker now: voice_playback's gain (the shared distance gain, the master and per-player volumes), floored.
+// The volume multiplier of a speaker now: voice_playback's gain (the shared distance gain, the master and per-player volumes) times the
+// game's own Master volume, which reaches no sound of our class by itself; floored.
 // An attached speaker whose position has not been snapshotted yet is held at the floor (the next tick has it) rather than at full volume.
 float GainNow(const Playback& playback, int slot, bool attached, bool radio) {
     if (GainOff()) return 1.0f;
@@ -109,6 +114,8 @@ float GainNow(const Playback& playback, int slot, bool attached, bool radio) {
     const bool positioned = playback.SlotGain(slot, attached, g);
     if (attached && !positioned) g = 0.f;
     if (radio && RadioIgnoresMute()) g = playback.MasterVolume();   // the red: the radio skips the per-player volume, a mute with it
+    float gameMaster = 1.f;
+    if (ue_wrap::profile::ReadSettingsMasterVolume(gameMaster) && gameMaster >= 0.f && gameMaster <= 1.f) g *= gameMaster;
     if (!FloorOff() && g < kGainFloor) g = kGainFloor;
     return g;
 }
@@ -156,44 +163,21 @@ void EndSpurt(int slot, bool drain) {
     v.prime.clear();
 }
 
-
-// [fork] A voice wave's sound class. A fresh streaming wave carries none, so the engine gave it the project's default, which the
-// game muffles indoors (a voice in the dorm was faint and filtered, a radio in it near silent). Voice goes in the game's own
-// cl_ui (under cl_master, so the game's volume still applies), which is not muffled. [dev] VOTVCOOP_VOICE_CLASS=<name> names
-// another class; VOTVCOOP_VOICE_CLASS_PROBE=1 logs, once, the class a fresh wave carries and every SoundClass with its parent.
-constexpr const wchar_t* kVoiceSoundClass = L"cl_ui";
-void ProbeAndSetSoundClass(void* wave) {
-    static const int32_t off = R::FindPropertyOffset(R::ClassOf(wave), L"SoundClassObject");
-    if (off < 0) return;
-    void** const slot = reinterpret_cast<void**>(static_cast<uint8_t*>(wave) + off);
-    static bool s_probed = false;
-    const char* probe = std::getenv("VOTVCOOP_VOICE_CLASS_PROBE");
-    if (!s_probed && probe && probe[0] == '1') {
-        s_probed = true;
-        const std::wstring carried = *slot ? R::ToString(R::NameOf(*slot)) : std::wstring(L"(none)");
-        UE_LOGI("voice_class: a voice wave carries SoundClass '%ls'", carried.c_str());
-        for (void* c : R::FindObjectsByClass(L"SoundClass")) {
-            const int32_t parOff = R::FindPropertyOffset(R::ClassOf(c), L"ParentClass");
-            void* const parent = parOff >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(c) + parOff) : nullptr;
-            UE_LOGI("voice_class: SoundClass '%ls' parent '%ls'", R::ToString(R::NameOf(c)).c_str(),
-                    parent ? R::ToString(R::NameOf(parent)).c_str() : L"-");
-        }
-    }
-    // Looked up at each spurt until found (a spurt starts when someone starts to talk, so the walk is rare), and kept live.
+// Voice goes in the game's own cl_master sound class. A streaming wave carries none, and the engine's default is one the game all but
+// silences indoors (a radio by the base's bed read 0.4% of one at the gate). Under cl_ui a player who turns the game's interface sounds down
+// would lose every voice with them; no slider of the game sets cl_master, and the gain takes its Master volume (GainNow). A blast close by
+// muffles this class for some seconds, and voices with it, as every sound of the game. Looked up at a spurt's open until found, then kept.
+void SetVoiceClass(void* wave) {
     static ue_wrap::CachedObjRef s_class;
-    static bool s_saidMiss = false;
-    if (!s_class.Get()) {
-        const char* want = std::getenv("VOTVCOOP_VOICE_CLASS");
-        const std::wstring w = want && want[0] ? std::wstring(want, want + std::strlen(want)) : std::wstring(kVoiceSoundClass);
-        if (void* const c = R::FindObject(w.c_str(), L"SoundClass")) {
-            s_class.Set(c);
-            UE_LOGI("voice_class: voice waves go in SoundClass '%ls'", w.c_str());
-        } else if (!s_saidMiss) {
-            s_saidMiss = true;
-            UE_LOGW("voice_class: SoundClass '%ls' not found yet -- this spurt keeps the default", w.c_str());
-        }
+    static bool s_said = false;
+    if (ClassOff()) return;
+    if (!s_class.Get())
+        if (void* const c = R::FindObject(ClassUi() ? L"cl_ui" : L"cl_master", L"SoundClass")) s_class.Set(c);
+    void* const c = s_class.Get();
+    if ((!c || !ES::SetSoundWaveClass(wave, c)) && !s_said) {
+        s_said = true;
+        UE_LOGW("voice_engine: %s: a spurt keeps the engine's default sound class", c ? "the wave has no SoundClassObject" : "the game's sound class for voices is not loaded yet");
     }
-    if (void* const c = s_class.Get()) *slot = c;
 }
 
 // A radio spurt is never attached: no puppet is looked for, and the 2D component's gain is the master and per-player volumes alone.
@@ -207,7 +191,7 @@ bool OpenSpurt(const Playback& playback, int slot, double now, bool radio) {
         return false;
     }
     v.wave.Pin(wave);
-    ProbeAndSetSoundClass(wave);
+    SetVoiceClass(wave);
     ES::SetStreamingWaveShape(wave, kRate, 1);
     const float gain = GainNow(playback, slot, mesh != nullptr, radio);
     ES::SpawnSoundStage stage = ES::SpawnSoundStage::Spawned;
@@ -220,11 +204,14 @@ bool OpenSpurt(const Playback& playback, int slot, double now, bool radio) {
             ES::AttenuationOverride cfg;
             cfg.attenuate = false;
             cfg.spatialize = true;
+            // No reverb: the game's outdoor one returns a sound after 0.3 s at half its strength, and its rooms have theirs, so the voice
+            // of a player at your side came back as an echo. The radio (2D) has none either.
+            cfg.reverbSend = ReverbOn();
             cfg.falloffCm = playback.DistanceCm() > 0.f ? playback.DistanceCm() : DefaultRangeCm();
             const bool set = ES::SetAudioComponentAttenuationOverride(comp, cfg, nullptr);
             ES::AudioComponentStop(comp);
             if (ES::AudioComponentPlayState(comp) != ES::AudioPlayState::Playing) ES::AudioComponentPlay(comp, 0.f);   // a Play on a Playing one stops it
-            if (!set) UE_LOGW("voice_engine: slot %d: the attenuation override did not resolve; the engine's own distance term is on", slot);
+            if (!set) UE_LOGW("voice_engine: slot %d: the attenuation override did not resolve whole; the engine's own distance term or reverb may be on", slot);
         }
     } else if (void* const me = coop::players::Registry::Get().Local()) {
         // [fork] A radio voice is attached to this player's own head, unpanned and with no distance term: heard as a 2D sound,

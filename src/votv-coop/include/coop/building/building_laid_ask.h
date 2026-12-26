@@ -1,7 +1,7 @@
 // coop/building/building_laid_ask.h -- a client's put or take of a laid piece, asked of the host and granted in two phases.
 //
-// A held rug's placeFromHand, a held candle's, faucet kit's or sticker sheet's playerHandUse_LMB (a put), and a laid rug's,
-// candle's, faucet's or sticker's action that takes it up (a take), are cancelled at their entry on a client and asked of the
+// A held candle's, faucet kit's or sticker sheet's playerHandUse_LMB (a put), and a laid candle's,
+// faucet's or sticker's action that takes it up (a take), are cancelled at their entry on a client and asked of the
 // host (BuildPieceAsk): the put with the place the player's hit names, the take with the piece's building element id. The
 // host queues a sender's asks at a bounded rate and judges each (a living sender, its reach of the place or the piece), then
 // reserves the act for the asker and grants it (BuildPieceAnswer). Only then does the asker's own body run, as the game's
@@ -15,8 +15,6 @@
 
 #pragma once
 
-#include "coop/building/building_inert.h"
-
 #include <cstdint>
 
 namespace coop::net {
@@ -29,9 +27,6 @@ namespace coop::building_laid_ask {
 
 // Keep the session; the watches on the seams are driven by Tick. Idempotent.
 void Install(coop::net::Session* session);
-
-// CLIENT: a rug's put or take, from building_inert_rug's rows: asked of the host (Cancel), or a granted one passing (Run).
-coop::building_inert::AskAnswer AskRug(bool put, const ue_wrap::script_gate::Call& call);
 
 // Per pump tick: the watches settle; on the host each sender's queued asks are served.
 void Tick();

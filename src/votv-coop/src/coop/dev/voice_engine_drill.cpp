@@ -14,6 +14,7 @@
 #include "coop/voice/voice_chat.h"
 
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/world/profile.h"
 
 #include <chrono>
 
@@ -36,6 +37,7 @@ Arm ArmOf() {
         const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::voice_engine_drill);
         return v == "near" ? Arm::Near : v == "latency" ? Arm::Latency : v == "far" ? Arm::Far : v == "return" ? Arm::Return
              : v == "mute" ? Arm::Mute : v == "switch" ? Arm::Switch : v == "camcorder" ? Arm::Camcorder
+             : v == "radio_indoor" ? Arm::RadioIndoor : v == "echo" ? Arm::Echo
              : v == "radio" ? Arm::Radio : v == "radio_far" ? Arm::RadioFar : v == "radio_jam" ? Arm::RadioJam
              : v == "jam_ends" ? Arm::JamEnds : v == "jam_proximity" ? Arm::JamProximity : v == "host_radio" ? Arm::HostRadio : Arm::Off;
     }();
@@ -51,6 +53,8 @@ const char* ArmName() {
     case Arm::Mute:      return "mute";
     case Arm::Switch:    return "switch";
     case Arm::Camcorder: return "camcorder";
+    case Arm::RadioIndoor:  return "radio_indoor";
+    case Arm::Echo:         return "echo";
     case Arm::Radio:        return "radio";
     case Arm::RadioFar:     return "radio_far";
     case Arm::RadioJam:     return "radio_jam";
@@ -64,6 +68,14 @@ const char* ArmName() {
 float ToneHz() {
     static const float hz = static_cast<float>(coop::config::ResolveInt(::coop::config_registry::rows::voice_engine_tone_hz));
     return hz;
+}
+
+bool MasterFull(std::string& why) {
+    float share = 1.f;
+    if (!ue_wrap::profile::ReadSettingsMasterVolume(share)) why = "the game's Master volume did not read";
+    else if (share < 1.f) why = "the game's Master volume is not full on this PC, so the gains cannot be judged";
+    else return true;
+    return false;
 }
 
 namespace {
@@ -142,6 +154,7 @@ namespace {
 
 bool g_bystanderMuted = false;
 bool g_speakerSaid = false;
+bool g_masterRead = false;
 
 }  // namespace
 
@@ -151,8 +164,15 @@ void Tick(coop::net::Session* session) {
     if (detail::IsRadioArm()) detail::RadioInit();
     else detail::ToneInit();
     if (!session || !session->connected() || detail::Over()) return;
+    if (!g_masterRead && coop::voice_chat::Enabled() && coop::voice_chat::ThroughGame() && coop::players::Registry::Get().Local()) {
+        g_masterRead = true;
+        std::string why;
+        const bool gain = !detail::IsRadioArm() || detail::ArmOf() == detail::Arm::Radio || detail::ArmOf() == detail::Arm::RadioFar;
+        if (gain && !detail::MasterFull(why)) return detail::Invalid("%s", why.c_str());
+    }
     if (coop::roster::LocalIsHost()) {
         if (detail::IsRadioArm()) detail::RadioHostTick(*session);
+        else if (detail::ArmOf() == detail::Arm::RadioIndoor) detail::IndoorHostTick(*session);
         else detail::HostTick(*session);
         return;
     }
@@ -173,12 +193,14 @@ void Tick(coop::net::Session* session) {
 }
 
 void OnDisconnect() {
+    g_masterRead = false;
     detail::HostReset();
     detail::WalkReset();
     detail::PlanReset();
     detail::CamcorderReset();
     detail::ToneReset();
     detail::RadioReset();
+    detail::IndoorReset();
     detail::Rearm();
     g_bystanderMuted = false;
     g_speakerSaid = false;

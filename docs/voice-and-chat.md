@@ -165,6 +165,14 @@ audio callback runs the same filter. The filter costs about 40 to 80 microsecond
 volume applies): with none, the engine gave it the default class, which the game muffles indoors, and a 2D radio sat at
 the world origin, outside every building, cut while the listener stood inside one `[V]` (heard on a client in the dorm).
 
+On that path every voice's wave, radio and proximity, is in the game's `cl_master` sound class. A wave with no class gets
+the engine's default, which the game all but silences indoors: a radio voice beside the base's bed read 0.4% of its level at
+the KPP gate, and reads all of it in this class. The game's Master volume turns voices down too: the game sets it on its own
+sound categories, so our gain is multiplied by it, down to the -60 dB floor above. Its Interface volume does not, as it would under `cl_ui`
+`[V]` (`voice_engine_drill=radio_indoor`, reds `voice_class_off`, `voice_class_ui`, `voice_engine_gain_off`).
+A proximity voice is not fed to the place's reverb. Under the game's outdoor one 6.5% of a voice at your side was left 80 to
+250 ms after it stopped, and 0.2% is without the feed `[V]` (`voice_engine_drill=echo`, red `voice_reverb_on`).
+
 With the rule off the key still opens the voice, and what it sends is a normal voice: it carries as far as the voice range,
 with no radio sound, and `You` stands for `You (radio)`. The speaker stops marking its frames, and the host clears the mark
 of a frame that still carries it, one it relays or one of its own (`coop/net/radio_relay`), so the rule holds for every

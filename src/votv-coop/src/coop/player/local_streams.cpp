@@ -5,6 +5,7 @@
 #include "coop/player/local_streams.h"
 #include "coop/player/local_streams_ragdoll.h"
 
+#include "coop/dev/dead_body_drill.h"  // [dev] the drill's red arm
 #include "coop/dev/perf_probe.h"
 #include "coop/dev/pose_forge.h"    // [dev] a client claiming a place it is not at
 #include "coop/dev/swinger_drill.h"  // NoteReleased
@@ -135,14 +136,12 @@ bool ReadLocalPose(void* local, void* controller, coop::net::PoseSnapshot& out) 
     if (coop::away_state::Away() && !g_devNoAwayBit) out.stateBits |= coop::net::kStateBitAway;
     // The ragdoll bit: isRagdoll is the AnimBP gate every ragdoll cause flips (the C key, an
     // exhaustion faint, a KO, a death), synced as a display flag so the puppet falls on the other
-    // screens, a dead player's until it wakes: without it the body stood where it died, in the air
-    // after a killer wisp's lift. One wrapper read.
+    // screens; a dead player's lies until it wakes. One wrapper read.
+    // [dev red] dead_body_drill=red leaves a death's bit out, so the body stands.
     {
         bool isRagdoll = false, dead = false;
-        // [dev red] dead_stands: a dead player's fall is not said.
-        static const bool deadStands = coop::config::ResolveFlag(coop::config_registry::rows::dead_stands);
-        if (ue_wrap::engine::ReadMainPlayerRagdollState(local, isRagdoll, dead) &&
-            isRagdoll && !(dead && deadStands)) {
+        if (ue_wrap::engine::ReadMainPlayerRagdollState(local, isRagdoll, dead) && isRagdoll &&
+            !coop::dev::dead_body_drill::BitLeavesOutTheDead(dead)) {
             out.stateBits |= coop::net::kStateBitRagdoll;
         }
         // The dead bit: the game's own death (`kill`, a fall, the bad sun) sets `dead` and need not take the health to

@@ -22,8 +22,8 @@ namespace coop::dev::entity_probe::detail {
 // 7 m) from slot 1 that sees it, its first pick slot 1, the host standing where it joined, beside slot 1. Each second its
 // place, its distances and its flags. `rig: VERDICT wisphunt`, 60 s after slot 1's death, or after the spawn: PASS when it
 // killed slot 1, never grabbed the host nor hurt it before that, and 10 s after the death was gone, its hunt over; no client was killed again within 15 s of waking, slot 1's body here had fallen 4 s after the death (its head under
-// the height its middle stood at) and stood again 3 s after it woke. Reds: dead_stands (the body hangs where the lift left it),
-// wisp_move_off (the wisp stands), wisp_answer_off (it grabs the host).
+// the height its middle stood at) and stood again 3 s after it woke. Reds: dead_body_drill=red (the fall is not told, so the body
+// hangs where the lift left it), wisp_move_off (the wisp stands), wisp_answer_off (it grabs the host).
 bool WispHuntMode() {
     return ArmIs("wisphunt");
 }

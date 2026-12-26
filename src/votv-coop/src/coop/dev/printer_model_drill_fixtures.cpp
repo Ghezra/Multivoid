@@ -177,6 +177,11 @@ int HangPicture(const std::wstring& rigRoot) {
     }
 }
 
+uint32_t HungPieceEid() {
+    void* const piece = g_piece.Get();
+    return piece ? PIC::EidOf(piece) : 0;
+}
+
 void RemoveFixtures() {
     if (g_picture > 0) {
         if (void* const a = g_piece.Get()) E::DestroyActor(a);

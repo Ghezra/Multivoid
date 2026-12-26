@@ -2,8 +2,11 @@
 
 #include "ui/skin_thumbs.h"
 
+#include "coop/dev/own_skin_red.h"  // [dev] the drill's red arm of the pass-over
+#include "coop/player/client_model.h"
 #include "coop/player/skin_preview.h"
 #include "coop/player/skin_registry.h"
+#include "coop/skin_file/skin_maker.h"
 
 #include "ue_wrap/actors/puppet.h"
 #include "ue_wrap/core/gc_pin.h"
@@ -103,6 +106,24 @@ bool FileHasBytes(const std::wstring& path) {
     return fs::is_regular_file(path, ec) && fs::file_size(path, ec) > 0;
 }
 
+// A skin file still being made: its picture waits, and the others are taken meanwhile.
+bool Making(const std::string& name) {
+    if (coop::dev::own_skin_red::Is(coop::dev::own_skin_red::Arm::Baker)) return false;  // [dev] nothing is passed over
+    return coop::skins::IsFileSkin(name) && coop::client_model::CanWear(name) == coop::client_model::Wearable::Making;
+}
+
+// The first queued skin whose picture can be taken now, -1 for none. A file skin is asked of the maker only while the
+// maker has nothing to make, so the files are built one by one, and only while pictures are being taken.
+int NextMade() {
+    for (size_t i = 0; i < g_entries.size(); ++i) {
+        const Entry& e = g_entries[i];
+        if (e.state != State::Queued) continue;
+        if (coop::skins::IsFileSkin(e.name) && coop::skin_file::maker::Busy()) continue;
+        if (!Making(e.name)) return static_cast<int>(i);
+    }
+    return -1;
+}
+
 // A world change: the picture in progress is given up (its mannequin is gone with the world) and every
 // texture is let go, to be built again from the files.
 void TakeWorldChange() {
@@ -178,7 +199,9 @@ void Request(const std::vector<std::string>& names) {
         if (!coop::skins::IsValidAppearance(name)) continue;
         const std::wstring path = PathFor(dir, name);
         Entry* e = Find(name);
-        if (e && e->path == path) continue;   // a skin already known under this stamp: no file is touched
+        // A skin already known under this stamp: no file is touched. A file skin's path never changes, so its failed
+        // picture is asked again here, once its skin may have been made.
+        if (e && e->path == path && !(e->state == State::Failed && coop::skins::IsFileSkin(name))) continue;
         if (!dirMade) {
             std::error_code ec;
             fs::create_directories(dir, ec);
@@ -204,16 +227,22 @@ void Tick(bool shown) {
     TakeWorldChange();
     if (!shown) return;
     ++g_tick;
+    // A skin being made is passed over while another picture can be taken.
+    if (g_active >= 0 && Making(g_entries[static_cast<size_t>(g_active)].name) && NextMade() >= 0) {
+        g_entries[static_cast<size_t>(g_active)].state = State::Queued;
+        g_active = -1;
+    }
     if (g_active < 0) {
-        for (size_t i = 0; i < g_entries.size(); ++i) {
-            if (g_entries[i].state != State::Queued) continue;
-            g_active = static_cast<int>(i);
-            g_entries[i].state = State::Baking;
-            g_wornTick = 0;
-            g_requestAt = QpcMs();
-            break;
-        }
-        if (g_active < 0) return;
+        int next = NextMade();
+        // Every queued one is being made: the first is waited on, the mannequin standing for it (the maker reads the
+        // game's skeleton off its body in a menu).
+        for (size_t i = 0; next < 0 && i < g_entries.size(); ++i)
+            if (g_entries[i].state == State::Queued) next = static_cast<int>(i);
+        if (next < 0) return;
+        g_active = next;
+        g_entries[static_cast<size_t>(next)].state = State::Baking;
+        g_wornTick = 0;
+        g_requestAt = QpcMs();
     }
     Entry& e = g_entries[static_cast<size_t>(g_active)];
     SP::Activate(e.name);

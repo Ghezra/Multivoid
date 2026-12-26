@@ -12,6 +12,7 @@
 #include "coop/dev/skin_thumb_probe.h"
 #include "coop/player/client_model.h"
 #include "coop/player/skin_effects.h"
+#include "coop/player/skin_registry.h"
 #include "ue_wrap/actors/puppet.h"
 #include "ue_wrap/core/hot_path_guard.h"   // UE_ASSERT_GAME_THREAD
 #include "ue_wrap/core/log.h"
@@ -131,6 +132,12 @@ void Tick() {
         g_hasPending = false;
         want = g_pendingSkin;
     }
+    // A skin file being made waits: nothing is put on and nothing latched, so it goes on once it is made.
+    if (!want.empty() && want != g_appliedSkin && coop::skins::IsFileSkin(want) &&
+        CM::CanWear(want) == CM::Wearable::Making) {
+        g_why = "the skin is being made";
+        want.clear();
+    }
     // A Gamer body that lost a material it paints (skin_effects) is dressed again.
     if (!want.empty() && (want != g_appliedSkin || coop::skin_effects::NeedsReapply(g_mannequin))) {
         g_appliedOk = CM::ApplySkinToBody(g_mannequin, want, g_nativeMesh);
@@ -186,6 +193,8 @@ bool HeadOffDeg(float& outDeg) { return g_looks && Mannequin() && Pup::HeadLookO
 void* Mannequin() {
     return g_mannequin && R::IsLiveByIndex(g_mannequin, g_mannequinIdx) ? g_mannequin : nullptr;
 }
+
+void* StockMesh() { return Mannequin() ? g_nativeMesh : nullptr; }
 
 void OnDisconnect() {
     UE_ASSERT_GAME_THREAD("skin_preview::OnDisconnect");

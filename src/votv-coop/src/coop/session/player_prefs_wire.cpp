@@ -3,9 +3,11 @@
 #include "coop/session/player_prefs_wire.h"
 
 #include "coop/dev/backup_skin_red.h"  // [dev] the drill's red arm of the walk to the mute bit
+#include "coop/dev/own_skin_red.h"     // [dev] the drill's red arm of the receive check
 #include "coop/player/roster_ledger.h"  // BuildMark, the values a roster row's mark byte may hold
 #include "coop/player/skin_registry.h"
 
+#include <atomic>
 #include <utility>
 
 namespace coop::player_prefs_wire {
@@ -41,15 +43,33 @@ const char* CheckSkin(const uint8_t* p, size_t n, Mode mode) {
     return nullptr;
 }
 
+namespace {
+
+std::atomic<uint32_t> g_refusedSkins{0};
+
+}  // namespace
+
+uint32_t RefusedSkinRecords() { return g_refusedSkins.load(std::memory_order_relaxed); }
+
+void SetRefusedSkinRecords(uint32_t n) { g_refusedSkins.store(n, std::memory_order_relaxed); }
+
 SkinVerdict JudgeSkinRecord(const uint8_t* p, size_t n, coop::net::SkinRecord* out, size_t* used) {
     coop::net::SkinRecord record;
     *used = coop::net::ReadSkinRecord(p, n, &record);
     *out = {};
-    if (*used == 0) return SkinVerdict::FalseLayout;
-    // A pak skin's name becomes a LoadObject package path component, and a shipped skin is sent by its number.
+    if (*used == 0) {
+        g_refusedSkins.fetch_add(1, std::memory_order_relaxed);
+        return SkinVerdict::FalseLayout;
+    }
+    // A pak skin's name becomes a LoadObject package path component, a shipped skin is sent by its number, and a
+    // player's own skin file is never sent.
     const bool pak = record.tag == 1;
-    if (pak && (!coop::skins::IsValidSkinName(record.value) || coop::skins::ShippedNumber(record.value) != 0))
+    if (pak && (!coop::skins::IsValidSkinName(record.value) || coop::skins::ShippedNumber(record.value) != 0 ||
+                (coop::skins::IsFileSkin(record.value) &&
+                 !coop::dev::own_skin_red::Is(coop::dev::own_skin_red::Arm::Judge)))) {
+        g_refusedSkins.fetch_add(1, std::memory_order_relaxed);
         return SkinVerdict::FalseContent;
+    }
     *out = std::move(record);
     return SkinVerdict::Good;
 }

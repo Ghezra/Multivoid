@@ -24,6 +24,7 @@
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/devices/printed_model.h"
 #include "ue_wrap/engine/engine.h"
 
 #include <array>
@@ -86,7 +87,7 @@ bool IsArbitrated(void* actor) {
     if (!actor || !R::IsLive(actor)) return false;
     // A printed object is no prop_C and streams the key "None"; a refusal names its hold by slot and generation, and the
     // key check then says only that a keyless body is held. The drill's red arm leaves it to both hands.
-    if (coop::printer_sync::IsPrintedObject(actor)) {
+    if (ue_wrap::printed_model::IsObject(actor)) {
         static const bool s_shared = coop::config::ResolveFlag(coop::config_registry::rows::prn_hold_share);
         return !s_shared;
     }

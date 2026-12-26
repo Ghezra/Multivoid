@@ -23,16 +23,16 @@ project(votv_coop LANGUAGES CXX C ASM_MASM)  # C for the MinHook sources (third_
 set(VOTVCOOP_GAME_TARGET "0.9.0n")
 
 # The BUILD NUMBER (the identity's other half) is kProtocolVersion -- parsed
-# out of protocol.h so the Paper-style pair lands in the generated
+# out of build_number.h so the Paper-style pair lands in the generated
 # coop/version.h and the VERSIONINFO resource (the filename no longer carries
 # it -- the OUTPUT_NAME is the UE4SS contract name main.dll, see below). The
-# configure depends on protocol.h so a proto bump re-stamps both automatically.
-set(VOTVCOOP_PROTOCOL_H ${CMAKE_CURRENT_SOURCE_DIR}/include/coop/net/protocol.h)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${VOTVCOOP_PROTOCOL_H})
-file(READ ${VOTVCOOP_PROTOCOL_H} _votvcoop_proto_h)
+# configure depends on that header so a bump re-stamps both automatically.
+set(VOTVCOOP_BUILD_NUMBER_H ${CMAKE_CURRENT_SOURCE_DIR}/include/coop/net/build_number.h)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${VOTVCOOP_BUILD_NUMBER_H})
+file(READ ${VOTVCOOP_BUILD_NUMBER_H} _votvcoop_proto_h)
 string(REGEX MATCH "kProtocolVersion = ([0-9]+)" _votvcoop_proto_m "${_votvcoop_proto_h}")
 if(NOT CMAKE_MATCH_1)
-    message(FATAL_ERROR "could not parse kProtocolVersion out of protocol.h")
+    message(FATAL_ERROR "could not parse kProtocolVersion out of build_number.h")
 endif()
 set(VOTVCOOP_BUILD ${CMAKE_MATCH_1})
 

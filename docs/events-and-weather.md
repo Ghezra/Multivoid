@@ -498,7 +498,7 @@ other peer plays the plant's own `harvestSound`: a bush's berries going to none,
 | the stolen radio tower | the host | its ticker refused on a client; the hidden state on the radio tower's fuse tower row |
 | the ambient UFOs | the host | its timers refused on a client; its UFOs on the world-actor mirror with the host's rolled path; the Midas run relayed |
 | the pyramid's brain | the host | its four bodies refused on a client at the script gate; the gather relayed |
-| the base alarm | whoever transitions | polled; the host canonicalises |
+| the base alarm | whoever transitions | the trigger's own run watched at the script gate; the host canonicalises |
 | the basement's pipes and flood | the host | a client's `addDamage`, `addWater` and `setLevel` refused outside the lane's apply; the bit and the level sent as they change; a client's repair asked |
 | the radio tower's Ariral ship | the host | its `appear` sent and rolled for every player in its box; a client's own refused |
 | the Rozital scouts' hunt and pin | the host | each hostile ball serves the nearest player; a client's pin is sent to it |

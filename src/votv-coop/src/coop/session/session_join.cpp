@@ -12,7 +12,8 @@
 #include "coop/net/lobby_code.h"    // the classifier, the answers' meaning and the seam of a join by code
 #include "coop/net/master_slots.h"  // DefaultSignalingUrl -- a P2P connect's relay when none is named
 #include "coop/net/peer_identity.h"  // LocalIdentityString -- a code that names this machine's own game
-#include "coop/net/protocol.h"      // kProtocolVersion, kDefaultPort, kReleasesUrl
+#include "coop/net/build_number.h"
+#include "coop/net/protocol.h"      // kDefaultPort, kReleasesUrl
 #include "coop/session/host_state.h"  // the action latch, QueueStart, SubstrateRefusal, host_notice::Say
 #include "coop/session/code_join_end.h"  // the gate every ending of a join by code passes
 #include "coop/session/join_progress.h"
@@ -307,8 +308,8 @@ bool JoinLobby(const std::string& masterUrl, const std::string& lobbyId,
 
 bool JoinByCode(const std::string& code, const std::string& password, net::Refusal* refused) {
     if (refused) *refused = net::Refusal{};
-    // The Public list with Online services off, first of all since no code helps then: refused as a join from a listed row is
-    // (JoinLobby), so the notice and the caller's `refused` say MV-J34, no request is made, and the code-join gate is never
+    // The Public list with Master server and relay off, first of all since no code helps then: refused as a join from a listed row
+    // is (JoinLobby), so the notice and the caller's `refused` say MV-J34, no request is made, and the code-join gate is never
     // armed (its end observers are not told).
     const net::EndReason held = lobby_code::CodeJoinRefusalReason();
     if (held != net::EndReason::None) {

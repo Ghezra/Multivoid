@@ -29,7 +29,7 @@ constexpr int kModelSections = 2;             // a fixture model's: its obj hold
 constexpr float kPrintedHalfCm = 6.f;
 constexpr int kEditedLamp = 2000;             // off: model a's lamp as the host rewrites it before the guest's ask
 
-enum class Arm : uint8_t { None, Print, Join, Off, Bad, Late };
+enum class Arm : uint8_t { None, Print, Join, Off, Bad, Late, NoYes };
 Arm ArmOf();
 int Life();                                   // the guest's: 2 after its rejoin
 
@@ -88,6 +88,8 @@ bool WriteModel(const std::wstring& rigRoot, const char* key, int lamp, float ha
 bool WriteLamp(const std::wstring& rigRoot, const char* key, int lamp);
 // A picture hung on a frame the host spawns, ticked: 0 working, 1 hung, -1 INVALID said.
 int HangPicture(const std::wstring& rigRoot);
+// The element of the frame it hung on; 0 with none.
+uint32_t HungPieceEid();
 // The models and the picture this process wrote go.
 void RemoveFixtures();
 
@@ -100,7 +102,15 @@ void HostCleanup();
 void ResetHost();
 // The late arm's host half, printer_model_drill_host_late.cpp.
 void HostLateStep(coop::net::Session& s);
+// The guest left, put out by the arm or not; true: the drill runs on.
+bool HostLateGuestLeft();
 void ResetHostLate();
+// A printed object of the model of `key`, stood `ahead` and `aside` cm of the host's player: its element, 0 with INVALID said.
+uint32_t Stand(const char* key, float ahead, float aside);
+// The noyes arm's host half, printer_model_drill_host_noyes.cpp.
+void HostNoyesStep(coop::net::Session& s);
+bool HostNoyesGuestLeft();
+void ResetHostNoyes();
 
 // ---- printer_model_drill_hands.cpp ----------------------------------------------------------------------------------------------
 
@@ -110,7 +120,7 @@ bool HandsStep(uint32_t eid);
 void HandsCleanup();
 void ResetHands();
 
-void ClientStep();
+void ClientStep(coop::net::Session& s);
 void ClientCleanup();
 void ResetClient();
 

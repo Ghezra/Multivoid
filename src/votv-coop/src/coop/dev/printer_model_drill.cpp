@@ -108,6 +108,7 @@ Arm ArmOf() {
         if (v == "off") return Arm::Off;
         if (v == "bad") return Arm::Bad;
         if (v == "late") return Arm::Late;
+        if (v == "noyes") return Arm::NoYes;
         return Arm::None;
     }();
     return a;
@@ -268,7 +269,7 @@ void Tick(coop::net::Session* session) {
         return;
     }
     if (IsHost()) HostStep(*session);
-    else ClientStep();
+    else ClientStep(*session);
 }
 
 void Disconnected() {

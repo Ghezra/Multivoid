@@ -18,6 +18,7 @@
 #include <cstring>
 
 #include "coop/net/peer_identity.h"
+#include "coop/net/build_number.h"
 #include "coop/net/protocol.h"
 
 namespace coop::net::peer_admission::internal {

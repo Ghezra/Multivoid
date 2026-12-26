@@ -7,6 +7,7 @@
 #include "ui/link_format.h"
 #include "ui/nameplate_heart.h"
 #include "ui/native_screen.h"
+#include "ui/voice_icons.h"
 
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/sdk_profile.h"
@@ -30,6 +31,7 @@ namespace U  = ue_wrap::umg;
 namespace P  = ue_wrap::profile;
 namespace NS = ui::native_screen;
 namespace GI = ui::game_icons;
+namespace VI = ui::voice_icons;
 namespace PS = coop::plate_style;
 using ue_wrap::FLinearColor;
 
@@ -40,7 +42,7 @@ constexpr uint8_t kCollapsed = 1, kShown = 3;
 // resolution). The text is the game's 16 in both faces: FSEX300 is drawn at its native size.
 constexpr float kFontPx = 16.f;
 constexpr float kIconPx = 12.f;      // the hunger and sleep icons
-constexpr float kVoicePx = 16.f;     // the voice icon's own size
+constexpr float kVoicePx = 22.f;     // the voice icon, a little over the text's height, so its waves are seen
 constexpr float kAwayPx = 16.f;      // the away mark, as high as the text
 constexpr float kBarW = 80.f, kBarH = 8.f, kBarFramePx = 1.f;
 constexpr float kBoxPadX = 6.f, kBoxPadY = 2.f;
@@ -215,19 +217,23 @@ bool Build(Composed& c, void* tree, void* parent, const PS::PlateSpec& spec, flo
     c.scale = scale;
     const U::FontFace face = spec.nameFace == PS::Face::Terminal ? U::FontFace::Terminal : U::FontFace::Ui;
 
+    void* const outer = NS::Spawn(P::name::VerticalBoxClass, tree);
     void* const border = spec.backdrop ? NS::Spawn(L"Border", tree) : nullptr;
     void* const vbox = NS::Spawn(P::name::VerticalBoxClass, tree);
-    if (!vbox || (spec.backdrop && !border)) return false;
+    if (!outer || !vbox || (spec.backdrop && !border)) return false;
     if (border) {
         const FLinearColor box{0.f, 0.f, 0.f, 0.25f};   // the game's own floating label's box
         if (!U::CallOneValue(border, L"Border", L"SetBrushColor", &box, sizeof(box)) || !U::SetContent(border, vbox)) return false;
         U::SetSlotPaddingLive(NS::SlotOf(vbox), kBoxPadX * scale, kBoxPadY * scale, kBoxPadX * scale, kBoxPadY * scale);
         c.backdrop = border;
     }
-    c.root = border ? border : vbox;
+    c.body = border ? border : vbox;
+    c.root = outer;
 
-    // The chat bubble is the first child, so it grows upward from the plate's bottom-centre pivot.
-    if (spec.bubble && !ui::nameplate_bubble::Attach(c.bubble, tree, vbox, scale)) return false;
+    // The chat bubble is the outer box's first child, so it grows upward from the plate's bottom-centre pivot and the box never
+    // surrounds it; the body, under it, holds every other line and keeps its own width.
+    if (spec.bubble && !ui::nameplate_bubble::Attach(c.bubble, tree, outer, scale)) return false;
+    if (!NS::AddVFill(outer, c.body, 0.f, NS::kCenter, NS::kFill)) return false;
 
     const PS::Place place = PS::EffectivePlace(spec);
     const bool inRow = place == PS::Place::Stats;
@@ -240,9 +246,8 @@ bool Build(Composed& c, void* tree, void* parent, const PS::PlateSpec& spec, flo
     c.name = AddText(tree, nameRow, face, scale, true, NS::kJustCenter);
     if (spec.ping) c.ping = AddText(tree, nameRow, face, scale, true, NS::kJustCenter);
     if (spec.voice) {
-        // Both icons are loaded now, with the build, so no load lands in the frame a peer first speaks.
-        GI::Texture(GI::Icon::Speaking);
-        GI::Texture(GI::Icon::Muted);
+        // The pictures are made now, with the build, so none is made in the frame a peer first speaks.
+        for (int i = 0; i < static_cast<int>(VI::Icon::Count); ++i) VI::Texture(static_cast<VI::Icon>(i));
         c.voice = AddIcon(tree, nameRow, kVoicePx * scale, NS::Text(), &c.voiceBox);
         if (c.voiceBox) NS::SetSlotPadding(NS::SlotOf(c.voiceBox), P::off::UHorizontalBoxSlot_Padding, 3.f * scale, 0.f, 0.f, 0.f);
     }
@@ -347,13 +352,18 @@ void UpdateHealth(Composed& c, const PlateData& d, bool& resized) {
     }
 }
 
+VI::Icon VoiceIcon(Voice voice) {
+    return voice == Voice::Radio ? VI::Icon::Radio : voice == Voice::Muted ? VI::Icon::Muted : VI::Icon::Talking;
+}
+
 void UpdateVoice(Composed& c, const PlateData& d, bool& resized) {
     if (!c.voice) return;
     const int draw = static_cast<int>(d.voice);
     if (draw == c.voiceDraw) return;
     c.voiceDraw = draw;
-    if (d.voice != Voice::Idle) U::SetImageTexture(c.voice, GI::Texture(d.voice == Voice::Speaking ? GI::Icon::Speaking : GI::Icon::Muted));
-    Visible(c.voiceBox, c.voiceVis, d.voice == Voice::Idle ? kCollapsed : kShown, resized);
+    void* const picture = d.voice == Voice::Idle ? nullptr : VI::Texture(VoiceIcon(d.voice));
+    if (picture) U::SetImageTexture(c.voice, picture);
+    Visible(c.voiceBox, c.voiceVis, picture ? kShown : kCollapsed, resized);   // an image with no texture draws a white square
 }
 
 bool g_devNeverCollapse = false;   // [dev] the away drill's seam (DevNeverCollapse)

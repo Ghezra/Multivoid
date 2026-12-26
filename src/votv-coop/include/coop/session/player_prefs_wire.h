@@ -49,13 +49,18 @@ const char* CheckNickColor(const uint8_t* p, size_t n, Mode mode = Mode::Exact);
 const char* CheckSkin(const uint8_t* p, size_t n, Mode mode = Mode::Exact);
 
 // The one judge of a received skin record, for the host's Join and SkinChange and for a client's roster row and
-// SkinChange. FalseLayout: the bytes are not a record. FalseContent: the value of a pak record is no skin name, or a
-// shipped one's. A number this build does not know is Good: it is another mod version's.
+// SkinChange. FalseLayout: the bytes are not a record. FalseContent: the value of a pak record is no skin name, a
+// shipped one's, or a skin file's. A number this build does not know is Good: it is another mod version's.
 enum class SkinVerdict : uint8_t { Good, FalseLayout, FalseContent };
 
 // Reads a record at the front of `p` and judges it. `used` is the bytes it took, 0 with FalseLayout, so a reader goes
 // on behind a FalseContent record; `out` is then "nothing said".
 SkinVerdict JudgeSkinRecord(const uint8_t* p, size_t n, coop::net::SkinRecord* out, size_t* used);
+
+// How many received records this process's judge has refused, for a drill; the selftest sets it back after its own
+// refused cases. Any thread.
+uint32_t RefusedSkinRecords();
+void SetRefusedSkinRecords(uint32_t n);
 
 // The Join's prefs flags byte: no bit past kJoinPrefsBits. Reason: "unknown bits".
 const char* CheckJoinPrefsByte(uint8_t b, Mode mode = Mode::Exact);

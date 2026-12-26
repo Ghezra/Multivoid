@@ -6,6 +6,7 @@
 #include "coop/creatures/nisse_sync.h"
 #include "coop/creatures/creature_show_host.h"  // ScopedSwing
 #include "coop/creatures/npc_mirror_brain.h"
+#include "coop/dev/erie_red.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
@@ -75,6 +76,15 @@ bool IsHittableWorldActor(void* actor) {
            R::NameEquals(name, coop::birch_sync::kBirchClass);
 }
 
+ActOfSwing g_actOfSwing = nullptr;
+
+// [dev] The Erie drill's red: the claim passes a living Erie by.
+bool PassedByRed(void* creature) {
+    if (!coop::dev::erie_red::Is(coop::dev::erie_red::Red::NoClaim)) return false;
+    void* erie = ue_wrap::object_index::ClassByName(P::name::NpcClass_ErieLive);
+    return erie && R::IsDescendantOfAny(R::ClassOf(creature), &erie, 1);
+}
+
 // The creature the intent names: a live host Npc element of a parked family, or a hittable world actor; else null.
 void* CreatureOf(uint32_t eid) {
     void* actor = EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Npc);
@@ -85,13 +95,14 @@ void* CreatureOf(uint32_t eid) {
 
 }  // namespace
 
-uint32_t ClientClaim(const sg::Call& c, coop::hit_intent::Swing& swing) {
+uint32_t ClientClaim(const sg::Call& c, coop::hit_intent::Swing& swing, bool swung) {
     const bool creature = c.object && coop::npc_mirror_brain::IsMarkedMirror(c.object) &&
-                          coop::npc_mirror_brain::IsParkedClass(R::ClassOf(c.object));
+                          coop::npc_mirror_brain::IsParkedClass(R::ClassOf(c.object)) && !PassedByRed(c.object);
     const bool worldActor = c.object && coop::world_actor_sync::IsMirroredActor(c.object) && IsHittableWorldActor(c.object);
     if (!creature && !worldActor) return EL::kInvalidId;
 
     if (!coop::hit_intent::ReadLocalSwing(c, swing)) return EL::kInvalidId;
+    if (swung && g_actOfSwing && g_actOfSwing(c.object)) return coop::hit_intent::kClaimedUnsent;
 
     const EL::ElementId eid = EL::Registry::Get().EidForActor(c.object);
     if (eid == EL::kInvalidId) return EL::kInvalidId;
@@ -99,6 +110,8 @@ uint32_t ClientClaim(const sg::Call& c, coop::hit_intent::Swing& swing) {
     Predict(c.object, swing.hitLoc);
     return static_cast<uint32_t>(eid);
 }
+
+void SetActOfSwing(ActOfSwing act) { g_actOfSwing = act; }
 
 void* HostTarget(uint32_t eid) { return CreatureOf(eid); }
 

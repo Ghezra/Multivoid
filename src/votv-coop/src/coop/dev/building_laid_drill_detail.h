@@ -14,9 +14,9 @@ namespace coop::dev::building_laid_drill::detail {
 
 inline constexpr const char* kTag = "building-laid";
 
-enum class Arm : uint8_t { Off, Rug, Sticker, Candle, Faucet, Lights, Gone, Join, Put, PutCandle, Take, TakeCandle, Refused, Forged, PutLights };
+enum class Arm : uint8_t { Off, Rug, Sticker, Candle, Faucet, Lights, Gone, Join, PutCandle, TakeCandle, Refused, Forged, PutLights };
 // The arms of a client's own act (building_laid_ask), driven by building_laid_drill_acts_*.cpp.
-inline bool IsActArm(Arm a) { return a >= Arm::Put; }
+inline bool IsActArm(Arm a) { return a >= Arm::PutCandle; }
 
 // The words of the DevDrillMarker lane (tag kLaid). Control words are below kControlMax; a data word has the high bit set and
 // carries a piece: its host element id (16 bits), its arm (4 bits) and, for a string of lights, its point count (8 bits).

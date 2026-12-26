@@ -2,9 +2,13 @@
 
 #include "coop/player/local_body.h"
 
+#include "coop/net/session.h"
 #include "coop/notice/hint_feed.h"
 #include "coop/player/client_model.h"
+#include "coop/player/file_skin_source.h"
+#include "coop/player/plate_lift.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/skin_label.h"
 #include "coop/player/skin_registry.h"
 #include "coop/player/skin_effects.h"
 #include "coop/session/player_handshake.h"
@@ -45,6 +49,9 @@ clock::time_point g_lastConverge{};
 // The choice we have already warned about, so the warning is one per CHOICE and not
 // one per tick for as long as a pak stays missing.
 std::string g_lastUnwearable;
+std::string g_pickedHere;       // the skin file picked in this process: a failure of it is told
+bool        g_filesRead = false;   // the skin folder was asked for, for a pick of an earlier run
+bool        g_toldOnlyYou = false; // told this session that others see the backup of a skin file
 
 std::mutex  g_uiMutex;          // guards g_skinUi and g_backupUi
 std::string g_skinUi, g_backupUi;
@@ -64,7 +71,20 @@ void AnnounceIfChanged(const coop::net::SkinRecord& before) {
         coop::player_handshake::AnnounceLocalSkin(*s, g_record);
 }
 
+uint32_t g_saidOnlyYou = 0;  // how often TellOnlyYou has spoken in this process, which a drill reads
+
+// A skin file is this player's alone: said once a session, when somebody else is there to see the backup.
+void TellOnlyYou() {
+    if (g_toldOnlyYou) return;
+    g_toldOnlyYou = true;
+    ++g_saidOnlyYou;
+    coop::hint_feed::Say(l10n::T("Only you see this skin. The others see your backup skin."),
+                         coop::hint_feed::Kind::Notice);
+}
+
 }  // namespace
+
+uint32_t SaidOnlyYou() { return g_saidOnlyYou; }
 
 void SetInitialSkin(const std::string& pick, const std::string& backup) {
     // A MALFORMED ini value falls back to the STOCK BODY. The retired `kDefaultSkinName`
@@ -134,13 +154,15 @@ void RequestSkin(const std::string& name) {
         // pak with a mesh but no atlas passes here and then fails to apply on the next tick.
         // A click deserves a real question: a miss kept from an earlier one is asked of the disk again.
         coop::client_model::ForgetMisses();
-        if (!coop::client_model::CanWearSkin(name)) {
+        // A skin file is taken once its file is checked, and built after: the body wears the backup meanwhile.
+        const bool file = coop::skins::IsFileSkin(name);
+        if (file ? !coop::file_skins::Held(name) : !coop::client_model::CanWearSkin(name)) {
             UE_LOGW("local_body: skin '%s' cannot be worn on this machine -- keeping '%s'; "
                     "not persisted and not announced", name.c_str(), g_skin.c_str());
             char line[256];
             if (l10n::Fmt(line, sizeof(line),
                           l10n::T("Skin '%s' is not installed here -- keeping your current one"),
-                          name.c_str()) >= 0)
+                          coop::skin_label::Of(name).c_str()) >= 0)
                 coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Refusal);
             return;
         }
@@ -160,6 +182,12 @@ void RequestSkin(const std::string& name) {
         UE_LOGI("local_body: skin -> '%s' (%s; applying to local body + announcing)", name.c_str(),
                 kept ? "persisted" : "NOT persisted");
         AnnounceIfChanged(before);
+        g_lastUnwearable.clear();  // a new pick's failure is said anew
+        if (file) {
+            g_pickedHere = name;
+            coop::net::Session* const s = g_session.load(std::memory_order_acquire);
+            if (s && s->connected()) TellOnlyYou();
+        }
     });
 }
 
@@ -189,8 +217,18 @@ void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
 }
 
+void OnSessionEnd() {
+    UE_ASSERT_GAME_THREAD("local_body::OnSessionEnd");
+    g_toldOnlyYou = false;
+}
+
 void Tick() {
     UE_ASSERT_GAME_THREAD("local_body::Tick");
+    // A skin file picked in an earlier run: the folder is read once, so that the skin can be made.
+    if (!g_filesRead && coop::skins::IsFileSkin(g_skin)) {
+        g_filesRead = true;
+        coop::file_skins::Refresh();
+    }
     void* local = coop::players::Registry::Get().Local();
     if (g_pawn && g_pawn != local) coop::skin_effects::OnBodyDestroyed(g_pawn);
     if (!local) {
@@ -214,12 +252,26 @@ void Tick() {
         g_native = mesh;
         g_nativeIdx = R::InternalIndexOf(mesh);
         UE_LOGI("local_body: native kel mesh captured (%p) for pawn %p", g_native, g_pawn);
+        // The one moment a body surely wears it: a nameplate's lift over another skin's head is counted from this one's.
+        coop::plate_lift::NoteNativeBody(Pup::GetMeshPlayerVisibleComponent(local));
     }
 
     // Asked each tick (BodySkin): the body moves to the pick once a probe finds it.
     const std::string& worn = BodySkin();
     const bool cannotWear = worn != g_skin;
-    if (cannotWear && g_lastUnwearable != g_skin) {
+    if (cannotWear && coop::skins::IsFileSkin(g_skin)) {
+        // Nothing while it is being made; once per choice when it cannot be.
+        if (g_lastUnwearable != g_skin && coop::client_model::CanWear(g_skin) == coop::client_model::Wearable::No) {
+            g_lastUnwearable = g_skin;
+            UE_LOGW("local_body: the skin file %s cannot be worn -- wearing '%s'; the choice is kept",
+                    g_skin.c_str(), worn.c_str());
+            char line[256];
+            if (g_pickedHere == g_skin &&
+                l10n::Fmt(line, sizeof(line), l10n::T("Your skin '%s' could not be loaded. You wear your backup skin."),
+                          coop::skin_label::Of(g_skin).c_str()) >= 0)
+                coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Refusal);
+        }
+    } else if (cannotWear && g_lastUnwearable != g_skin) {
         // ONCE PER CHOICE, not per tick: this is reached every tick while a chosen pak is
         // missing, and the peers are told nothing because the CHOICE still stands -- one that
         // owns the pak renders it correctly, and one without it shows the backup.
@@ -237,6 +289,10 @@ void Tick() {
         // The log line above is for us; the picker refusing the pick is for them.
     }
     if (!cannotWear) g_lastUnwearable.clear();
+    if (!g_toldOnlyYou && !cannotWear && coop::skins::IsFileSkin(g_skin)) {
+        coop::net::Session* const s = g_session.load(std::memory_order_acquire);
+        if (s && s->AnyWorldReadyPeer()) TellOnlyYou();
+    }
 
     if (coop::skin_effects::NeedsReapply(local)) g_applied = false;
     if (!g_applied || g_appliedSkin != worn) {

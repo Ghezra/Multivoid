@@ -10,7 +10,8 @@
 #include "coop/config/config_registry.h"  // T7: the my-name default constant
 #include "coop/net/lobby_announcer.h"
 #include "coop/net/master_slots.h"  // which master a new lobby, the list and the update check use
-#include "coop/net/protocol.h"  // kProtocolVersion (the b<N> build rev), kDefaultPort
+#include "coop/net/build_number.h"
+#include "coop/net/protocol.h"  // kDefaultPort
 #include "coop/session/shutdown.h"
 #include "coop/text/name_filter.h"
 #include "coop/text/utf8_codec.h"

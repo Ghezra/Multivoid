@@ -199,7 +199,7 @@ namespace rug {
 constexpr uint8_t kStepLaid = 20;       // r1: a rug the host laid stands as the host's, and its roll is gone
 constexpr uint8_t kStepLaidLast = 21;   // r1: the same for the last of the three; the client answers
 constexpr uint8_t kStepPicked = 22;     // r2: the picture the host picked is the copy's
-constexpr uint8_t kStepRefuse = 23;     // r3: the client makes each of its own lay, take-up and picker calls
+constexpr uint8_t kStepRefuse = 23;     // r3: the client makes each of its own calls that ask nothing
 constexpr uint8_t kStepTaken = 24;      // r4: the rug the host took up is gone and its roll stands
 constexpr uint8_t kStepLife1Done = 25;  // the first life is over: the host lets the rejoin go
 constexpr uint8_t kStepJoinFirst = 26;  // r5: the first rug stands once in the rejoined world

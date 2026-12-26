@@ -779,10 +779,11 @@ CFG_ENUM(browser_state_drill, "browser_state_drill", "dev", "off", "off|green|re
     "'rig: VERDICT browser-state'. Writes the switcher index.")
 CFG_ENUM(connwords_drill, "connwords_drill", "dev", "off", "off|green|list|red_pane|red_list", "VOTVCOOP_CONNWORDS_DRILL",
     "Drill of the connection words. 'green' (solo, at the main menu, drill_cursor on, browser_autoopen off, "
-    "net.master_custom at tools/fake_master.py --conn-mix, an English interface): finds one shown row each of an Automatic game "
-    "with nobody in, an open-port game and an Automatic game with link counts, by the rows' data, reads each row's link cell, "
-    "presses it with posted mouse messages and reads the details pane's two lines, judging that Automatic shows no mark and no "
-    "counts, Open port shows its mark and Hosted with: Open port, and the counted game says what the host counted. "
+    "net.master_custom at tools/fake_master.py --conn-mix, an English interface): finds one shown row each of a NAT traversal "
+    "game with nobody in, a port forwarding game and a NAT traversal game with link counts, by the rows' data, reads each row's "
+    "link cell, presses it with posted mouse messages and reads the details pane's two lines, judging that a NAT traversal game "
+    "shows no mark and no counts, a port forwarding game shows Hosted with: Port forwarding (UDP), and the counted game says "
+    "what the host counted. "
     "'rig: VERDICT connwords'. 'red_pane' (developer red arm, never set) takes the pane's mode word from the link counts "
     "instead of the host's own mode and expects FAIL at the open-port row's pane. 'list' (two peers, on the host) judges the "
     "five words of the Players page and, after peer-world-ready, that the client's measured link reads Local network: "
@@ -869,9 +870,6 @@ CFG_FLAG(krampus_fireball_off, "krampus_fireball_off", "dev", false, "VOTVCOOP_K
 CFG_FLAG(body_muffles, "body_muffles", "dev", false, "VOTVCOOP_BODY_MUFFLES",
     "Developer red: a player's body goes on blocking the sound occlusion channel, so a skin's own shape muffles its wearer's "
     "sounds (entity_probe atvlook).")
-CFG_FLAG(dead_stands, "dead_stands", "dev", false, "VOTVCOOP_DEAD_STANDS",
-    "Developer red (the dying peer): its fall is not told while it is dead, so the other peers see it stand where it died "
-    "(entity_probe wisphunt).")
 CFG_FLAG(wisp_answer_off, "wisp_answer_off", "dev", false, "VOTVCOOP_WISP_ANSWER_OFF",
     "Developer red (host): the killer wisp's reach question about the host is not answered while it hunts a client, so it "
     "grabs the host who stands near (entity_probe wisphunt).")
@@ -974,9 +972,6 @@ CFG_STRING(ghost_birth_drill, "ghost_birth_drill", "dev", "", "VOTVCOOP_GHOST_BI
     "trigger, refused on the client while the host's runs), rune and waterrune (the host's rock into a rune box). "
     "poo_red and tpchamber_red leave their fix out and must FAIL. The host says `rig: VERDICT ghost-birth`: PASS when "
     "the birth reached the host and no ghost stayed, FAIL when one did. Lines tagged [GHOST-BIRTH].")
-CFG_FLAG(prop_act_parked_off, "prop_act_parked_off", "dev", false, "VOTVCOOP_PROP_ACT_PARKED_OFF",
-    "Never set in a shipped run: prop_act's fit census counts a host copy parked under a client's row as not driven, so "
-    "that client's own take of it is refused as fit_physics (the break-birth drill's vacuum red).")
 CFG_FLAG(verb_birth_off, "verb_birth_off", "dev", false, "VOTVCOOP_VERB_BIRTH_OFF",
     "Never set in a shipped run: coop/props/verb_birth takes no watch, so a client's verb on a shared prop leaves what it "
     "makes on that client alone (the break-birth drill's red).")

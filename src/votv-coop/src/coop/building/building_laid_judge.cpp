@@ -37,9 +37,8 @@ namespace E  = ue_wrap::engine;
 namespace CR = ue_wrap::class_resolve;
 namespace SR = ue_wrap::save_record;
 
-// A put's place is the holder's hit, the use trace's length from its body (mainPlayer's armLength is 200; a rug's or a candle's
-// hit reaches further down to the floor), and the piece laid lies within kPutSlackUU of it (a rug's spawnLoc sits ahead of the
-// hit). A take is of a piece within the same reach of its bounds.
+// A put's place is the holder's hit, the use trace's length from its body (mainPlayer's armLength is 200; a candle's hit
+// reaches further down to the floor), and the piece laid lies within kPutSlackUU of it. A take is of a piece within the same reach of its bounds.
 constexpr float kPutReachUU = 400.f;
 constexpr float kTakeReachUU = 300.f;
 constexpr float kPutSlackUU = 300.f;

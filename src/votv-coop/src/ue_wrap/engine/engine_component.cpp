@@ -418,6 +418,18 @@ bool SetComponentRelativeLocation(void* sceneComponent, const FVector& location)
     return Call(sceneComponent, f);
 }
 
+bool SetComponentRelativeRotation(void* sceneComponent, const FRotator& rotation) {
+    static void* fn = nullptr;
+    if (!sceneComponent) return false;
+    if (!fn && SceneCompClass()) fn = R::FindFunction(g_sceneCompClass, P::name::SetRelativeRotationFn);
+    ParamFrame f(fn);
+    if (!f.valid()) return false;
+    f.Set<FRotator>(L"NewRotation", rotation);
+    f.Set<bool>(L"bSweep", false);
+    f.Set<bool>(L"bTeleport", true);
+    return Call(sceneComponent, f);
+}
+
 bool DestroyComponent(void* component, void* contextObject) {
     if (!component || !ResolveDestroy()) {
         UE_LOGE("engine: DestroyComponent unresolved (cls=%p fn=%p)",
@@ -510,6 +522,18 @@ bool ClearStaticMesh(void* component) {
     ParamFrame f(g_setStaticMeshFn);
     f.Set<void*>(L"NewMesh", nullptr);
     return Call(component, f);
+}
+
+bool ReadStaticMesh(void* component, void*& mesh) {
+    mesh = nullptr;
+    if (!component || !R::IsLive(component) || !ResolveStaticMeshFn() ||
+        !R::IsDescendantOfAny(R::ClassOf(component), &g_staticMeshCompClass, 1))
+        return false;
+    static int32_t s_off = -1;  // the engine's, the same for every static mesh component
+    if (s_off < 0) s_off = R::FindPropertyOffset(g_staticMeshCompClass, L"StaticMesh");
+    if (s_off < 0) return false;
+    mesh = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(component) + s_off);
+    return true;
 }
 
 bool SetComponentMobility(void* component, uint8_t mobility) {
