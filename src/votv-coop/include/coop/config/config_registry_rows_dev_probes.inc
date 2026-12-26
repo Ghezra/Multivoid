@@ -559,3 +559,6 @@ CFG_ENUM(roll_act_red, "roll_act_red", "dev", "off",
 CFG_ENUM(roll_act_hold, "roll_act_hold", "dev", "off", "off|drop|ask", "VOTVCOOP_ROLL_ACT_HOLD",
     "Developer holds of a guest's lay from the hand: never set. drop: the drop waits. ask: the lay is not asked of the "
     "host.")
+CFG_FLAG(drop_record_withheld, "drop_record_withheld", "dev", false, "VOTVCOOP_DROP_RECORD_WITHHELD",
+    "Developer red of the host's wait for a dropped item's save record: never set. A client's drop sends its intent and "
+    "not the record behind it.")
