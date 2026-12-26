@@ -252,7 +252,7 @@ bool CarriedByAtv(const FVector& at) {
 // nothing a vehicle carries. A kerfur's or a hand's carry attaches the prop, which the raw pose read never serves, so it
 // never reaches here attached; a prop on a driven ATV's bed moves with it and is the vehicle lane's.
 bool Pushable(void* actor, const FVector& at) {
-    if (!coop::prop_hold_claim::IsArbitrated(actor)) return false;
+    if (!ue_wrap::prop::IsDescendantOfProp(actor) || !coop::prop_hold_claim::IsArbitrated(actor)) return false;
     if (ue_wrap::atv::IsAtv(actor) || coop::prop_drive_host::InAHand(actor)) return false;
     return !CarriedByAtv(at);
 }
