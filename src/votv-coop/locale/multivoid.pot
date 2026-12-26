@@ -597,6 +597,16 @@ msgstr ""
 msgid "%s, updates not checked"
 msgstr ""
 
+#: src/ui/mod_settings/mod_settings_profile.cpp
+#, c-format
+msgid "%s: checking..."
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_profile.cpp
+#, c-format
+msgid "%s: damaged or not allowed"
+msgstr ""
+
 #: src/ui/pause_players/pause_players_status.cpp
 #, c-format
 msgid "%u (UDP)"
@@ -1779,6 +1789,10 @@ msgstr ""
 msgid "Friends outside your network cannot reach your game: forward UDP port %u in your router"
 msgstr ""
 
+#: src/ui/mod_settings/mod_settings_profile.cpp
+msgid "From the game"
+msgstr ""
+
 #: src/ui/server_browser_pane.cpp
 msgid "Game"
 msgstr ""
@@ -2594,6 +2608,10 @@ msgstr ""
 msgid "One random gift or prank by the arirals, picked by your standing with them."
 msgstr ""
 
+#: src/ui/mod_settings/mod_settings_profile.cpp
+msgid "Only the first 200 skin files are shown."
+msgstr ""
+
 #: src/coop/interactables/world_repair.cpp
 msgid "Only the host can use this button."
 msgstr ""
@@ -3047,6 +3065,10 @@ msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
 msgid "Scare"
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_profile.cpp
+msgid "Scientists"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
@@ -5121,6 +5143,10 @@ msgstr ""
 #: src/coop/player/local_body.cpp
 #, c-format
 msgid "Your skin '%s' could not be loaded. You wear your backup skin."
+msgstr ""
+
+#: src/ui/mod_settings/mod_settings_profile.cpp
+msgid "Your skins"
 msgstr ""
 
 #: src/coop/object_content/kinds/whiteboard_lane.cpp

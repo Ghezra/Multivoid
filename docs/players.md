@@ -209,8 +209,13 @@ Where a pak cannot be worn, its player shows their backup, by design, and nothin
 from another peer. Each machine decides it for itself: for the other players' bodies in
 `coop/player/skin_shown`, the same code on host and guest, and for its own body in
 `coop/player/local_body`, by the same order: the pick, the backup, the stock body.
+A player's own skin file (`.mvskin` in `skins/` of the mod's data folder; `coop/skin_file`) is worn by that player
+alone: its name, `file-` and 40 hex digits of the file's id, never crosses the wire, and peers see the backup. The
+folder is read and checked on its own thread when the profile or a skin list is opened; a picked file is built into a
+pak, mounted, loaded and removed (`coop/skin_file/skin_maker`), and the body wears the backup until it is made. [?]
 The Settings > Multiplayer: Profile section lists the skins with a picture of each, shot from a live mannequin
-(`coop/player/skin_preview`, `ui/skin_thumbs`). While the skin picked is one another install may not have, a
+(`coop/player/skin_preview`, `ui/skin_thumbs`), in three groups, the game's bodies, the scientists and the
+player's own (pak skins and skin files; a file still being read, or refused, stands greyed). While the skin picked is one another install may not have, a
 second row under it, "Backup skin", picks the shipped skin seen by players who lack the picked one; a shipped pick
 becomes the backup, and a hidden row keeps its value (`ui/mod_settings/mod_settings_profile`). On the Players
 page a card's picture is the skin on that player's body here and "Skin" names what they wear; while that is a
@@ -504,7 +509,7 @@ dead peer through the ragdoll bit of its next pose. A joiner who holds a counted
 | the local player's outbound streams | `coop/player/local_streams`, `coop/player/movement_ledger` |
 | identity and the roster | `coop/player/players_registry`, `coop/player/roster_ledger`, `coop/player/roster`, `coop/player/nickname_arbiter` |
 | name, colour, nameplate | `coop/player/nameplate`, `coop/player/nick_color`, `ui/nameplate_widget` |
-| skins | `coop/player/client_model`, `coop/player/skin_registry`, `coop/player/skin_shown`, `coop/net/skin_record`, `coop/player/skin_effects`, `coop/player/local_body`, `coop/player/skin_preview`, `ui/skin_thumbs`, `ui/mod_settings/mod_settings_profile`, `assets/paks/` |
+| skins | `coop/player/client_model`, `coop/player/skin_registry`, `coop/skin_file/`, `coop/player/file_skin_source`, `coop/player/skin_shown`, `coop/net/skin_record`, `coop/player/skin_effects`, `coop/player/local_body`, `coop/player/skin_preview`, `ui/skin_thumbs`, `ui/mod_settings/mod_settings_profile`, `assets/paks/` |
 | held and toggled items | `coop/player/hand_item`, `coop/player/item_activate`, `coop/player/flashlight_click_sound` |
 | a held item's record on its mirrors, and what the host counts of the player's items | `coop/player/hand_record_sync`, `coop/items/item_contents` ([fuel-machines.md](fuel-machines.md)), `coop/player/player_profile_store` (the amender) |
 | an extinguisher's foam | `coop/props/fireext_sync`, `coop/props/fireext_thrust_sync`, `coop/props/fireext_runaway_ask` |

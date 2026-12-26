@@ -179,7 +179,7 @@ bool        ProfileAreaExpanded();           // the area's own bIsExpanded, read
 void*       ProfileHeader();                 // the area's header widget, the part a player presses to fold or open it; null when absent
 // The kit's picture list of the skin row `skinRow` (the skin's or the backup skin's); another row has none.
 bool        SkinListOpen(const coop::config_registry::Row* skinRow);              // it is open under the row
-size_t      SkinListRows(const coop::config_registry::Row* skinRow);              // rows it lists, 0 when not open
+size_t      SkinListRows(const coop::config_registry::Row* skinRow);              // skins it lists, 0 when not open
 std::string SkinListName(const coop::config_registry::Row* skinRow, size_t i);    // the skin its i-th picks, or empty
 void*       SkinListButton(const coop::config_registry::Row* skinRow, size_t i);  // its button, or null
 

@@ -610,6 +610,16 @@ msgstr "%s, сборка без подписи"
 msgid "%s, updates not checked"
 msgstr "%s, обновления не проверяются"
 
+#: src/ui/mod_settings/mod_settings_profile.cpp
+#, c-format
+msgid "%s: checking..."
+msgstr "%s: проверяется..."
+
+#: src/ui/mod_settings/mod_settings_profile.cpp
+#, c-format
+msgid "%s: damaged or not allowed"
+msgstr "%s: повреждён или не прошёл проверку"
+
 #: src/ui/pause_players/pause_players_status.cpp
 #, c-format
 msgid "%u (UDP)"
@@ -1805,6 +1815,10 @@ msgstr "Друзья из других сетей смогут подключи�
 msgid "Friends outside your network cannot reach your game: forward UDP port %u in your router"
 msgstr "Друзья из других сетей не могут подключиться к вашей игре: пробросьте UDP-порт %u на роутере"
 
+#: src/ui/mod_settings/mod_settings_profile.cpp
+msgid "From the game"
+msgstr "Из игры"
+
 #: src/ui/server_browser_pane.cpp
 msgid "Game"
 msgstr "Игра"
@@ -2630,6 +2644,10 @@ msgstr "Одну из ваших сумок не удалось заполнит
 msgid "One random gift or prank by the arirals, picked by your standing with them."
 msgstr "Один случайный подарок или розыгрыш от ариралов — в зависимости от вашей репутации у них."
 
+#: src/ui/mod_settings/mod_settings_profile.cpp
+msgid "Only the first 200 skin files are shown."
+msgstr "Показаны только первые 200 файлов со скинами."
+
 #: src/coop/interactables/world_repair.cpp
 msgid "Only the host can use this button."
 msgstr "Эта кнопка доступна только хосту."
@@ -3086,6 +3104,10 @@ msgstr "Сохранение отчёта..."
 #: src/coop/dev/event_trigger.cpp
 msgid "Scare"
 msgstr "Испуг"
+
+#: src/ui/mod_settings/mod_settings_profile.cpp
+msgid "Scientists"
+msgstr "Учёные"
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
 msgid "Screenshot"
@@ -5171,6 +5193,10 @@ msgstr "Для игрока %s снова действует ваша общая
 #, c-format
 msgid "Your skin '%s' could not be loaded. You wear your backup skin."
 msgstr "Не удалось загрузить ваш скин «%s». На вас запасной скин."
+
+#: src/ui/mod_settings/mod_settings_profile.cpp
+msgid "Your skins"
+msgstr "Ваши скины"
 
 #: src/coop/object_content/kinds/whiteboard_lane.cpp
 msgid "Your turn on this board has ended."

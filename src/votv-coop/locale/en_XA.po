@@ -485,6 +485,14 @@ msgid "%s, updates not checked"
 msgstr "[[%s, updates not checked]]"
 
 #, c-format
+msgid "%s: checking..."
+msgstr "[[%s: checking...]]"
+
+#, c-format
+msgid "%s: damaged or not allowed"
+msgstr "[[%s: damaged or not allowed]]"
+
+#, c-format
 msgid "%u (UDP)"
 msgstr "[[%u (UDP)]]"
 
@@ -1390,6 +1398,9 @@ msgstr "[[Friends outside your network can join only when this UDP port is forwa
 msgid "Friends outside your network cannot reach your game: forward UDP port %u in your router"
 msgstr "[[Friends outside your network cannot reach your game: forward UDP port %u in your router]]"
 
+msgid "From the game"
+msgstr "[[From the game]]"
+
 msgid "Game"
 msgstr "[[Game]]"
 
@@ -2015,6 +2026,9 @@ msgstr "[[One of your bags could not be filled when you joined, so what you carr
 msgid "One random gift or prank by the arirals, picked by your standing with them."
 msgstr "[[One random gift or prank by the arirals, picked by your standing with them.]]"
 
+msgid "Only the first 200 skin files are shown."
+msgstr "[[Only the first 200 skin files are shown.]]"
+
 msgid "Only the host can use this button."
 msgstr "[[Only the host can use this button.]]"
 
@@ -2360,6 +2374,9 @@ msgstr "[[Saving the report...]]"
 
 msgid "Scare"
 msgstr "[[Scare]]"
+
+msgid "Scientists"
+msgstr "[[Scientists]]"
 
 msgid "Screenshot"
 msgstr "[[Screenshot]]"
@@ -3941,6 +3958,9 @@ msgstr "[[Your setting for players' cheats now decides for %s.]]"
 #, c-format
 msgid "Your skin '%s' could not be loaded. You wear your backup skin."
 msgstr "[[Your skin '%s' could not be loaded. You wear your backup skin.]]"
+
+msgid "Your skins"
+msgstr "[[Your skins]]"
 
 msgid "Your turn on this board has ended."
 msgstr "[[Your turn on this board has ended.]]"
