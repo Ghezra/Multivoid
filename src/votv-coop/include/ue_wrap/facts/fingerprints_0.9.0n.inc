@@ -20,6 +20,8 @@ inline constexpr RefFn kRefFns[] = {
     {L"dirthole_c", L"bndevt__box_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", L"dirthole_c.bndevt__box_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0x134f59d93c00f450ull},
     {L"dirthole_c", L"receivebeginplay", L"dirthole_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x850fd6647220f15cull},
     {L"dirthole_item_goreslither_c", L"receivetick", L"dirthole_item_goreslither_c.receivetick", 0x6082ffdfa2cda429ull, 0x6538535211360d64ull},
+    {L"dreamer_c", L"receivebeginplay", L"dreamer_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0xa9bdeec048000076ull},
+    {L"dreamer_c", L"receivedestroyed", L"dreamer_c.receivedestroyed", 0x6a2d5d90ab51fa2dull, 0x545ec6c8a010b178ull},
     {L"easterzone_c", L"explode", L"easterzone_c.explode", 0x6a2d5d90ab51fa2dull, 0x79381fc0bb1afe8aull},
     {L"easterzone_c", L"receivetick", L"easterzone_c.receivetick", 0x6082ffdfa2cda429ull, 0xac615d702a887029ull},
     {L"eriechop_c", L"anim_clothes__finishedfunc", L"eriechop_c.anim_clothes__finishedfunc", 0x6a2d5d90ab51fa2dull, 0x537b0acbd8d8d5f5ull},

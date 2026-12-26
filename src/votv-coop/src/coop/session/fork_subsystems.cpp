@@ -180,6 +180,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::chair_seat::OnPeerLeft(slot);  // the chair it sat on is free
     coop::building_ask::OnPeerLeftSlot(slot);  // and its half-sent asks
     coop::kerfur_hold_sync::OnPeerLeftSlot(slot);
+    coop::furfur_haunt::OnPeerGone(static_cast<uint8_t>(slot));  // the Furfur that haunted it takes another
     coop::erie_sync::OnPeerLeftSlot(slot);
     coop::camera_watch_sync::OnPeerLeftSlot(slot);  // the leaver watches nothing
     coop::evil_ending_sync::OnPeerLeftSlot(slot);  // the Evil's ending waits for it no more

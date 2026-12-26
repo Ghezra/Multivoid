@@ -5,8 +5,8 @@
 // that player's body (coop/creatures/served_player). A wend skull's ten haunt its burner: the client whose light the
 // host ran on it, the player whose press started the microwave it burned in, or the player who last held or dragged
 // it (who put it in the fire); the nearest player when none is known. The natural one haunts a random player, chosen
-// again each time it hides. A Furfur haunting a client is hidden on the host's screen (its mesh, audio and radar
-// point); its showing and vanishing go to that client alone (FurfurState), whose copy shows and fades. CLIENT: no
+// again at its first try at a place after it hides, and at once when its player leaves. A Furfur haunting a client is
+// hidden on the host's screen (its mesh, audio and radar point); its showing and vanishing go to that client alone (FurfurState), whose copy shows and fades. CLIENT: no
 // copy's own `move` or `appear` runs. What it leaves (bones, totems) is the host's and crosses to all. Game thread.
 
 #pragma once
@@ -22,8 +22,11 @@ namespace coop::furfur_haunt {
 
 void Install(coop::net::Session* session);
 
-// HOST, per frame: choose and keep each Furfur's player.
+// Per frame: the births of the Furfurs and skulls. HOST: each new Furfur's player; who handles a standing skull.
 void Tick();
+
+// HOST: a player left: each Furfur haunting it is given another at once, shown or not.
+void OnPeerGone(uint8_t slot);
 
 // HOST: `furfur` runs its `disappear` (coop/creatures/furfur_sight's watch): the player it haunts is told.
 void OnHostDisappear(void* furfur);

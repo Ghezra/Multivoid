@@ -16,11 +16,12 @@
 #include "coop/props/prop_drop_intent.h"
 #include "coop/props/prop_hold.h"
 #include "coop/props/remote_prop.h"
+#include "coop/world/ambient_births.h"
 #include "coop/world/world_actor_sync.h"
 
 #include "ue_wrap/actors/furfur.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
@@ -28,6 +29,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <iterator>
 #include <random>
 #include <unordered_map>
 #include <vector>
@@ -40,6 +42,7 @@ UE_FACT_FN(kRowMicrowaveSkull, "furfur_haunt", L"prop_wendSkull_C", L"microwave"
 namespace coop::furfur_haunt {
 namespace {
 
+namespace AB = coop::ambient_births;
 namespace N = coop::net;
 namespace F = ue_wrap::furfur;
 namespace R = ue_wrap::reflection;
@@ -54,8 +57,7 @@ constexpr long long kBurnMs = 60000;     // a skull's ten are met within this of
 constexpr float kBurnCm = 1000.f;        // and within this of it
 constexpr long long kMicrowaveMs = 10000;  // its microwave's roll lights it a second after the run ends
 constexpr long long kHandledMs = 300000;   // who handled a skull last, this long: who put it in the fire
-constexpr long long kTickMs = 250;
-constexpr long long kScanMs = 2000;
+constexpr long long kSkullMs = 250;        // between two looks at a standing skull
 constexpr long long kFadeAgainMs = 3000;  // CLIENT: a vanishing told after its own sighting faded it
 
 std::atomic<N::Session*> g_session{nullptr};
@@ -65,14 +67,14 @@ DevCounts g_dev;
 struct Haunt {
     uint8_t slot = 0;
     bool skull = false;
-    bool wasShown = false;
+    bool hid = false;  // it ran its `disappear` since it was last given a player
     bool forced = false;
     int applied = -1;  // the slot the host's view was last set for
     bool toldUnserved = false;
 };
 std::unordered_map<void*, Haunt> g_haunts;
-std::vector<void*> g_known;
-long long g_nextTickMs = 0, g_nextScanMs = 0;
+std::vector<AB::Event> g_births;
+long long g_nextSkullMs = 0;
 
 // HOST: who burned each wend skull, where and when (its ten are born there seconds later), and who microwaved one.
 struct Burn {
@@ -85,7 +87,7 @@ std::vector<Burn> g_burns;
 std::unordered_map<void*, long long> g_burned;  // each skull's first ignite, once
 std::unordered_map<void*, std::pair<uint8_t, long long>> g_microwaved;
 std::unordered_map<void*, std::pair<uint8_t, long long>> g_handled;  // the player who last held or dragged each skull
-std::vector<void*> g_skulls;
+std::vector<ue_wrap::CachedObjRef> g_skulls;  // those that stand, from their births
 
 // CLIENT: the host's showing is running this copy's `appear`; when each copy last faded.
 bool g_appearing = false;
@@ -147,7 +149,7 @@ uint8_t RandomSlot() {
 void Apply(void* f, Haunt& h) {
     if (SP::ServedSlot(f) != h.slot) {
         if (h.slot == 0) SP::Unserve(f);
-        else if (!SP::Serve(f, h.slot, SP::kPlayerCamera) && !h.toldUnserved) {  // asked again next tick
+        else if (!SP::Serve(f, h.slot, SP::kPlayerCamera) && !h.toldUnserved) {  // asked again at its next try at a place
             h.toldUnserved = true;
             UE_LOGW("furfur_haunt: the Furfur %p's camera reads are not served yet -- it reads the host's", f);
         }
@@ -203,10 +205,60 @@ void SendState(void* f, uint8_t slot, bool shown) {
     if (s->SendReliableToSlot(slot, N::ReliableKind::FurfurState, &p, sizeof(p))) ++(shown ? g_dev.showsSent : g_dev.hidesSent);
 }
 
-SG::Verdict OnMovePre(const SG::Call&) {
+// HOST: a Furfur born or standing at the start: enrolled (the haunted client needs a copy) and given its player, once.
+void Meet(void* f) {
+    if (!F::IsFurfur(f)) return;
+    for (auto it = g_haunts.begin(); it != g_haunts.end();) it = R::IsLive(it->first) ? std::next(it) : g_haunts.erase(it);
+    auto [it, fresh] = g_haunts.emplace(f, Haunt{});
+    if (!fresh) return;
+    coop::world_actor_sync::HostEnroll(f);
+    it->second.skull = F::IsSkullBorn(f);
+    Choose(f, it->second, "first met");
+}
+
+// HOST, while a skull stands: who holds or drags it, and where a burning one lies (it may roll or fall before its ten are
+// born there). Read at steps, since the host's own hand on a prop is announced by nothing this lane can hear.
+void FollowSkulls() {
+    const long long now = NowMs();
+    if (now < g_nextSkullMs) return;
+    g_nextSkullMs = now + kSkullMs;
+    for (Burn& b : g_burns)
+        if (b.skull && (!R::IsLive(b.skull) || !ue_wrap::engine::TryGetActorLocation(b.skull, b.at))) b.skull = nullptr;
+    for (size_t i = 0; i < g_skulls.size();) {
+        void* const sk = g_skulls[i].Get();
+        if (!sk) {
+            g_skulls[i] = g_skulls.back();
+            g_skulls.pop_back();
+            continue;
+        }
+        const int d = coop::remote_prop::DrivingSlotOf(sk);
+        if (d >= 1 && d < N::kMaxPeers) g_handled[sk] = {static_cast<uint8_t>(d), now};
+        else if (coop::prop_hold::HostHolds(sk)) g_handled[sk] = {0, now};
+        ++i;
+    }
+}
+
+// HOST: `move` is each try at a place, by its player's camera, and runs only while it is hidden: the natural one that hid
+// since its last player gets another here, and a serve refused before is asked again.
+void BeforeMove(void* f) {
+    if (!F::IsFurfur(f)) return;
+    auto it = g_haunts.find(f);
+    if (it == g_haunts.end()) return Meet(f);
+    Haunt& h = it->second;
+    const bool hidden = F::IsHidden(f);
+    if (h.slot != 0 && !BodyOf(h.slot)) Choose(f, h, "its player has no body here");
+    else if (h.hid && hidden && !h.skull && !h.forced) Choose(f, h, "it hid");
+    else Apply(f, h);
+    if (hidden) h.hid = false;
+}
+
+SG::Verdict OnMovePre(const SG::Call& call) {
     // CLIENT: a copy never places itself; the host's showing places it.
     if (Live(N::Role::Client) && !Off()) return SG::Verdict::Cancel;
-    if (Live(N::Role::Host)) ++g_dev.moves;
+    if (Live(N::Role::Host)) {
+        ++g_dev.moves;
+        if (!Off()) BeforeMove(call.object);
+    }
     return SG::Verdict::Run;
 }
 
@@ -295,59 +347,35 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
+    g_births.clear();
+    AB::Drain(AB::Bit(AB::Class::Furfur) | AB::Bit(AB::Class::WendSkull), g_births);
     if (!Live(N::Role::Host) || Off()) return;
-    const long long now = NowMs();
-    if (now < g_nextTickMs) return;
-    g_nextTickMs = now + kTickMs;
-    if (now >= g_nextScanMs) {
-        g_nextScanMs = now + kScanMs;
-        g_known.clear();
-        void* const base = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(L"wendussy_C") : nullptr;
-        if (base)
-            ue_wrap::object_index::ForEachInstanceOfKind(
-                base, [](void*, void* o, int32_t) { g_known.push_back(o); }, nullptr);
-        g_skulls.clear();
-        void* const sk = ue_wrap::object_index::IsSeeded() ? ue_wrap::object_index::ClassByName(L"prop_wendSkull_C") : nullptr;
-        if (sk)
-            ue_wrap::object_index::ForEachInstanceOfKind(sk, [](void*, void* o, int32_t) { g_skulls.push_back(o); }, nullptr);
-    }
-    // A burning skull may roll or fall before its ten are born: where it lies is where they are.
-    for (Burn& b : g_burns)
-        if (b.skull && (!R::IsLive(b.skull) || !ue_wrap::engine::TryGetActorLocation(b.skull, b.at))) b.skull = nullptr;
-    // Who holds or drags each skull now: the host's own hand, or a client's drag.
-    for (void* sk : g_skulls) {
-        if (!sk || !R::IsLive(sk) || R::NameStartsWith(R::NameOf(sk), L"Default__")) continue;
-        const int d = coop::remote_prop::DrivingSlotOf(sk);
-        if (d >= 1 && d < N::kMaxPeers) g_handled[sk] = {static_cast<uint8_t>(d), now};
-        else if (coop::prop_hold::HostHolds(sk)) g_handled[sk] = {0, now};
-    }
-    for (void* f : g_known) {
-        if (!f || !R::IsLive(f) || R::NameStartsWith(R::NameOf(f), L"Default__") || !F::IsFurfur(f)) continue;
-        auto [it, fresh] = g_haunts.emplace(f, Haunt{});
-        Haunt& h = it->second;
-        if (fresh) {
-            coop::world_actor_sync::HostEnroll(f);  // the level's own Furfur too: the haunted client needs a copy
-            h.skull = F::IsSkullBorn(f);
-            Choose(f, h, "first met");
-            h.wasShown = !F::IsHidden(f);
+    for (const AB::Event& e : g_births) {
+        if (e.kind != AB::Kind::Birth || !R::IsLiveByIndex(e.obj, e.index)) continue;
+        if (e.cls == AB::Class::Furfur) {
+            Meet(e.obj);
             continue;
         }
-        const bool shown = !F::IsHidden(f);
-        if (h.slot != 0 && !BodyOf(h.slot)) Choose(f, h, "its player is gone");
-        else if (h.wasShown && !shown && !h.skull && !h.forced) Choose(f, h, "it hid");
-        else Apply(f, h);
-        h.wasShown = shown;
+        ue_wrap::CachedObjRef ref;
+        ref.Set(e.obj);
+        g_skulls.push_back(ref);
     }
-    for (auto it = g_haunts.begin(); it != g_haunts.end();) {
-        if (!R::IsLive(it->first) || !F::IsFurfur(it->first)) it = g_haunts.erase(it);
-        else ++it;
-    }
+    if (!g_skulls.empty()) FollowSkulls();
+}
+
+void OnPeerGone(uint8_t slot) {
+    if (slot == 0 || !Live(N::Role::Host) || Off()) return;
+    // Its puppet is gone by now, so no choice falls on it.
+    for (auto& [f, h] : g_haunts)
+        if (h.slot == slot && R::IsLive(f) && F::IsFurfur(f)) Choose(f, h, "its player left");
 }
 
 void OnHostDisappear(void* furfur) {
     if (!Live(N::Role::Host) || Off()) return;
     auto it = g_haunts.find(furfur);
-    if (it != g_haunts.end() && it->second.slot != 0) SendState(furfur, it->second.slot, false);
+    if (it == g_haunts.end()) return;
+    it->second.hid = true;
+    if (it->second.slot != 0) SendState(furfur, it->second.slot, false);
 }
 
 void OnState(const N::FurfurStatePayload& p) {
@@ -389,7 +417,6 @@ void DevHaunt(void* furfur, uint8_t slot) {
     Haunt& h = g_haunts[furfur];
     h.slot = slot;
     h.forced = true;
-    h.wasShown = !F::IsHidden(furfur);
     Apply(furfur, h);
     UE_LOGI("furfur_haunt: [dev] the Furfur %p haunts slot %u", furfur, slot);
 }
@@ -403,7 +430,7 @@ uint8_t DevHandler(void* skull) {
 
 void OnDisconnect() {
     g_haunts.clear();
-    g_known.clear();
+    g_births.clear();
     g_fadedMs.clear();
     g_burns.clear();
     g_burned.clear();
@@ -411,7 +438,7 @@ void OnDisconnect() {
     g_handled.clear();
     g_skulls.clear();
     g_appearing = false;
-    g_nextTickMs = g_nextScanMs = 0;
+    g_nextSkullMs = 0;
 }
 
 }  // namespace coop::furfur_haunt

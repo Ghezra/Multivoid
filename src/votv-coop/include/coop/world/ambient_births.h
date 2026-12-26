@@ -25,14 +25,14 @@ namespace coop::ambient_births {
 // walkingTree_C, susDirtHole_C, beehiveBranch_C, prop_waspnest_bee_C, arirShipVanishing_C, blackFog_C; the basalt pillar
 // (hexpillar_C, coop/world/hexpillar_sync); Wolfgang's head, young, nesting self, nest, segments, young's segments and
 // egg pile (coop/creatures/wolfgang_sync), whose births alone are asked for; the Halloween pumpkin and the alien dropper
-// (coop/world/halloween_sync), births alone too. Sixteen classes fill the Mask.
+// (coop/world/halloween_sync), births alone too; the Furfur and the wend skull (coop/creatures/furfur_haunt), births alone.
 enum class Class : uint8_t {
     Tree, Hole, Branch, Nest, Ship, BlackFog, Pillar, WolfHead, WolfJr, WolfParent, WolfNest, WolfSegment, WolfSegmentJr, WolfEggs,
-    Pumpkin, AlienDropper
+    Pumpkin, AlienDropper, Furfur, WendSkull
 };
 enum class Kind : uint8_t { Birth, Death };
 
-using Mask = uint16_t;
+using Mask = uint32_t;
 constexpr Mask Bit(Class c) { return static_cast<Mask>(1u << static_cast<unsigned>(c)); }
 constexpr Mask kWolfgang = Bit(Class::WolfHead) | Bit(Class::WolfJr) | Bit(Class::WolfParent) | Bit(Class::WolfNest) |
                            Bit(Class::WolfSegment) | Bit(Class::WolfSegmentJr) | Bit(Class::WolfEggs);

@@ -55,7 +55,8 @@ UE_FACT_FN(kRowSlotCommit, "camera_screen_sync", L"uicomp_camSlot_C",
            Declared);
 UE_FACT_FN(kRowSetAsSecurity, "camera_screen_sync", L"prop_tv2_C", L"setAsSecurity", Declared);
 UE_FACT_FN(kRowBindCamera, "camera_screen_sync", L"prop_tv2_C", L"bindCamera", Declared);
-constexpr int kTagName = 0x43535301, kTagTv = 0x43535302, kTagBind = 0x43535303;  // 'CSS'
+UE_FACT_FN(kRowSaveInit, "camera_screen_sync", L"prop_camera_bad_C", L"saveInit", Declared);
+constexpr int kTagName = 0x43535301, kTagTv = 0x43535302, kTagBind = 0x43535303, kTagSaveInit = 0x43535304;  // 'CSS'
 
 constexpr float kReachUU = 400.f;                // a screen device's camera slots, a TV's interface
 constexpr N::IntentBudget kBudget{4.0f, 4.0f};   // a rename or a pick is a press, not a held control
@@ -70,7 +71,7 @@ std::unordered_map<uint32_t, std::wstring> g_tvs;         // HOST: TV eid -> cam
 // HOST: camera key -> the name every client was last told, its default `CAM_<n>` too: a camera that comes after a
 // join (an Omega turned on, a camera built) is numbered apart on each machine unless the host names it.
 std::unordered_map<std::wstring, std::wstring> g_told;
-uint64_t g_nextSweep = 0;
+std::vector<ue_wrap::CachedObjRef> g_toName;   // HOST: the cameras that named themselves, not told yet
 // CLIENT: a host's name for a camera this client cannot name yet (a joiner's Kerfur camera before its Omega's element
 // id), tried again each half second for up to a minute.
 struct PendingName {
@@ -383,27 +384,42 @@ void Queue(N::IntentQueue<P>& q, Slot& sl, const P& p, int senderSlot) {
     }
 }
 
-// HOST, each second: a camera whose name its clients were not told (a new one, or a default the host's game gave it)
-// is named to every client.
-void SweepNames(uint64_t now) {
-    if (!IsHost() || !g_session->connected() || now < g_nextSweep) return;
-    g_nextSweep = now + 1000;
-    for (const wchar_t* cls : kCameraClasses) {
-        static void* found[128];
-        const int n = ue_wrap::world_instances::Find(cls, found, 128);
-        for (int i = 0; i < n; ++i) {
-            const std::wstring key = coop::interactable_sync::CameraKeyOf(found[i]);
-            std::wstring name;
-            if (key.empty() || !ReadName(found[i], name) || name.empty()) continue;
-            auto it = g_told.find(key);
-            if (it != g_told.end() && it->second == name) continue;
-            const N::CameraNamePayload p = NamePayload(key, name);
-            if (!Send(N::ReliableKind::CameraNameState, &p, sizeof(p), -1)) continue;
-            g_told[key] = name;
-            if (++g_defaultsTold <= 8)
-                UE_LOGI("camera_screen_sync: HOST camera '%ls' is '%ls' -- named to every client", key.c_str(), name.c_str());
+// HOST: a camera's saveInit gave it its place in the list of cameras and, unnamed, its default name: it is named to the
+// clients at the next tick (its key may be written after). With nobody here nothing is kept: a joiner is told every name.
+// The cursed camera's own scramble of its name, each tick of an hour, is each machine's and is not told.
+void OnSaveInitPost(const sg::Call& call) {
+    static const bool off = coop::config::ReadEnv("VOTVCOOP_CAMERA_NAMES_OFF") == "1";   // the camname probe's red
+    if (off || !IsHost() || !g_session->connected() || !call.object) return;
+    ue_wrap::CachedObjRef ref;
+    ref.Set(call.object);
+    g_toName.push_back(ref);
+}
+
+// HOST: the cameras that named themselves, each to every client. One with no key yet (an Omega's camera before the host has
+// given the Omega its element id) waits for it.
+void TellNames() {
+    size_t keep = 0;
+    for (size_t i = 0; i < g_toName.size(); ++i) {
+        void* const cam = g_toName[i].Get();
+        std::wstring name;
+        if (!cam || !ReadName(cam, name) || name.empty()) continue;
+        const std::wstring key = coop::interactable_sync::CameraKeyOf(cam);
+        if (key.empty()) {
+            g_toName[keep++] = g_toName[i];
+            continue;
         }
+        auto it = g_told.find(key);
+        if (it != g_told.end() && it->second == name) continue;
+        const N::CameraNamePayload p = NamePayload(key, name);
+        if (!Send(N::ReliableKind::CameraNameState, &p, sizeof(p), -1)) {
+            g_toName[keep++] = g_toName[i];
+            continue;
+        }
+        g_told[key] = name;
+        if (++g_defaultsTold <= 8)
+            UE_LOGI("camera_screen_sync: HOST camera '%ls' is '%ls' -- named to every client", key.c_str(), name.c_str());
     }
+    g_toName.resize(keep);
 }
 
 }  // namespace
@@ -415,14 +431,16 @@ void Install(N::Session* session) {
     const bool a = sg::WatchName(kRowSlotCommit, kTagName, &OnCommitPre, &OnCommitPost);
     const bool b = sg::WatchName(kRowSetAsSecurity, kTagTv, &OnSecurityPre, &OnSecurityPost);
     const bool c = sg::WatchName(kRowBindCamera, kTagBind, &OnBindPre, nullptr);
-    if (!a || !b || !c)
-        UE_LOGE("camera_screen_sync: a watch on the camera slot's name or the TV's bindCamera or setAsSecurity was refused");
+    const bool d = sg::WatchName(kRowSaveInit, kTagSaveInit, nullptr, &OnSaveInitPost);
+    if (!a || !b || !c || !d)
+        UE_LOGE("camera_screen_sync: a watch on the camera slot's name, a camera's saveInit or the TV's bindCamera or "
+                "setAsSecurity was refused");
 }
 
 void Tick() {
     const uint64_t now = ::GetTickCount64();
-    SweepNames(now);
     if (IsHost() && g_session->connected()) {
+        if (!g_toName.empty()) TellNames();
         N::Session& s = *g_session;
         for (uint8_t slot = 1; slot < N::kMaxPeers; ++slot) {
             Slot& sl = g_slots[slot];
@@ -518,6 +536,7 @@ void OnDisconnect() {
                 "refused %u, queue full %u", g_asks, g_states, g_defaultsTold, g_applied, g_denied, g_full);
     g_names.clear();
     g_told.clear();
+    g_toName.clear();
     g_defaultsTold = 0;
     g_tvs.clear();
     g_pendingNames.clear();
