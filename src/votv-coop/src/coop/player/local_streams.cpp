@@ -127,12 +127,11 @@ bool ReadLocalPose(void* local, void* controller, coop::net::PoseSnapshot& out) 
     // The away bit: this player's pause menu is up or another window is in front (coop/player/away_state).
     if (coop::away_state::Away() && !g_devNoAwayBit) out.stateBits |= coop::net::kStateBitAway;
     // The ragdoll bit: isRagdoll is the AnimBP gate every ragdoll cause flips (the C key, an
-    // exhaustion faint, a KO), synced as a display flag so the puppet flops on the other screens; a
-    // death is excluded by `dead`. One wrapper read.
+    // exhaustion faint, a KO, a death), synced as a display flag so the puppet falls on the other
+    // screens; a dead player's lies until it wakes. One wrapper read.
     {
         bool isRagdoll = false, dead = false;
-        if (ue_wrap::engine::ReadMainPlayerRagdollState(local, isRagdoll, dead) &&
-            isRagdoll && !dead) {
+        if (ue_wrap::engine::ReadMainPlayerRagdollState(local, isRagdoll, dead) && isRagdoll) {
             out.stateBits |= coop::net::kStateBitRagdoll;
         }
     }

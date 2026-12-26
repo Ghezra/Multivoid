@@ -1960,7 +1960,7 @@ inline uint32_t NowStateTimeMs24() {
 //   headYawDelta -- controller yaw minus actor yaw, in (-180, 180]: the head's lead over the body.
 //   speed        -- horizontal velocity magnitude (cm/s), the locomotion blend input.
 //   stateBits    -- bit 0 in air (the source's movement mode is falling; clears the puppet's foot
-//                   IK), bit 1 ragdolled and not dead (every ragdoll cause; the receiver toggles
+//                   IK), bit 1 ragdolled (every ragdoll cause, a death included; the receiver toggles
 //                   ragdollMode and forceGetUp on the edges), bit 2 burning (the source's burningTime
 //                   runs; the receiver shows the flame and nothing else), bit 3 crouched (ACharacter::bIsCrouched; the
 //                   puppet's stride doubles), bit 4 away (the source's pause menu is up or its game window is not
@@ -1998,7 +1998,7 @@ namespace match_form { constexpr uint8_t kNone = 0; constexpr uint8_t kPile = 1;
 
 // PoseSnapshot.stateBits flags. Single-byte field; flags assigned bit-by-bit.
 inline constexpr uint8_t kStateBitInAir   = 0x01;
-inline constexpr uint8_t kStateBitRagdoll = 0x02;  // the source is ragdolled (faint, manual, knock-out), not dead
+inline constexpr uint8_t kStateBitRagdoll = 0x02;  // the source is ragdolled (faint, manual, knock-out, death)
 inline constexpr uint8_t kStateBitBurning = 0x04;  // the source's body is on fire (its burningTime runs), display only
 inline constexpr uint8_t kStateBitCrouched = 0x08; // the source is crouched (ACharacter::bIsCrouched): its steps come twice as often
 inline constexpr uint8_t kStateBitAway     = 0x10; // the source's screen is away from the game (coop/player/away_state), display only

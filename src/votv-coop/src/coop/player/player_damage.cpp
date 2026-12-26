@@ -348,9 +348,9 @@ bool DeliverMachineHit(const sg::Call& c, uint8_t verb) {
 }
 
 // A walker tests its victim's isRagdoll (pwm 5763) and spares a ragdolled one, but a puppet's own flag is never written (the
-// ragdoll display is death-free: ue_wrap/engine/engine_playerragdoll.cpp:15, coop/player/peer_ragdoll.h). The
-// read that shows a peer lying down is the remote player's displayed ragdoll state, RemotePlayer::IsRagdollDisplayed.
-// Game thread.
+// display of a fallen peer writes neither isRagdoll nor dead: ue_wrap/engine/engine_playerragdoll.cpp:15,
+// coop/player/peer_ragdoll.h). The read that shows a peer lying down, a dead one too, is the remote player's displayed
+// ragdoll state, RemotePlayer::IsRagdollDisplayed. Game thread.
 bool WalkerSparesPuppet(void* caller, uint8_t slot) {
     if (!ue_wrap::ambient_creature::IsWalker(caller)) return false;
     coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(slot);
