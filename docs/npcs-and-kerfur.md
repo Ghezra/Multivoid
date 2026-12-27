@@ -35,7 +35,8 @@ coloured one's colour are the host's, sent as looks (`coop/creatures/npc_mirror_
 and the eight coloured wisps go further: a mirror's event graph is refused but for what a viewer sees (the footstep, the
 zombie's climb, the hound's per-viewer loop, a wisp's fade and look; `coop/creatures/npc_mirror_brain`; the wisps' effects on a guest, `wisp_field` and `wisp_touch` `[V]`). Krampus's is refused whole: its copy ran
 its chase, its timers and its stab radius, whose `lib.getMainPlayer` names the machine's own player, so every copy
-stabbed whoever stood by it (bg436); its mesh attach and hint are redone (`ue_wrap/actors/krampus`), and the host's
+stabbed whoever stood by it (bg436); its mesh attach, its owner and its hint are redone (`ue_wrap/actors/krampus`; the mesh shows to its owner
+alone, so the copy's is this machine's player `[V]`), and the host's
 stab on a puppet is delivered. The Mushroom Duende's is refused whole as well: its copy woke on its own roll, dug its own
 holes, knocked out its own player and left on its own timer. Its mesh attach is redone (`ue_wrap/actors/funguy`) and the
 host's knockout of a puppet is delivered. What a parked

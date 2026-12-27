@@ -791,6 +791,10 @@ void Tick(coop::net::Session* session) {
         WispZapStep(*session, host, t);
         return;
     }
+    if (KrampusTreeMode()) {
+        KrampusTreeStep(*session, host, t);
+        return;
+    }
     if (KrampusFireMode()) {
         KrampusFireStep(*session, host, t);
         return;

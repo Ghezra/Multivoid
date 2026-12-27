@@ -15,6 +15,7 @@
 #include "coop/element/mirror_managers.h"     // NpcMirrors
 #include "coop/dev/erie_red.h"
 #include "coop/element/npc.h"
+#include "coop/player/players_registry.h"
 #include "coop/net/protocol.h"              // kCreatureShowLooks
 
 #include "ue_wrap/actors/antibreather.h"
@@ -463,7 +464,12 @@ bool SetUpFossilhound(void* actor, bool adopted) {
 
 // A guest the Krampus meets is stabbed (the host's hit, delivered), so its arrival is said here too. He is not saved,
 // so a joiner's copy is a spawned one and is warned as well, while he is there.
-bool SetUpKrampus(void* actor, bool adopted) { return adopted || ue_wrap::krampus::ShowArrivalHint(actor); }
+// His mesh shows to his owner alone, whom the refused BeginPlay names: this machine's player, or nobody here sees him.
+bool SetUpKrampus(void* actor, bool adopted) {
+    static const bool ownerOff = coop::config::ResolveFlag(coop::config_registry::rows::krampus_owner_off);
+    const bool shown = ownerOff || ue_wrap::krampus::ShowTo(actor, coop::players::Registry::Get().Local());
+    return (adopted || ue_wrap::krampus::ShowArrivalHint(actor)) && shown;
+}
 
 // Every copy's: a twin's own count would bear a spawner as surely.
 bool SetUpFunguy(void* actor, bool) { return ue_wrap::funguy::HoldStepCount(actor); }

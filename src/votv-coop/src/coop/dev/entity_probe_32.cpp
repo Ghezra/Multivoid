@@ -16,13 +16,17 @@
 #include "coop/world/madness_sync.h"
 #include "ue_wrap/actors/wisp_zap.h"
 #include "ue_wrap/devices/serverbox.h"
+#include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/trace.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_pawn.h"
+#include "ue_wrap/engine/engine_pose_follower.h"
 #include "ue_wrap/world/flesh_rain.h"
+#include "harness/screenshot.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <cmath>
@@ -96,6 +100,95 @@ void KrampusFireStep(coop::net::Session& session, bool host, uint64_t t) {
     UE_LOGI("[KFIRE] slot %u t=%llu: fireballs %d (most at once %d), Krampus %d",
             static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u), n,
             s_peak, Live(L"npc_krampus_C"));
+}
+
+// VOTVCOOP_ENTITY_PROBE=krampustree: the Krampus a Christmas tree calls is seen by every player. HOST, once slot 1's world is
+// ready and t >= 50 s: a tree beside it and the tree's own spawnKrampus (its birth 500 m up; before the 5th day that calls none,
+// and one is spawned at such a place instead). Every peer, each 2 s (`[KTREE]`): its Krampus's place, its mesh's place from the
+// actor's, whether actor and mesh are shown, and, each player turned to face him, the camera's angle
+// off him and whether this peer's game drew him, and as a control another player's body, lately; six pictures while near. Its
+// verdict: his mesh shows to his owner alone and his owner is this player (red on a client: krampus_owner_off). 70 s on it ends.
+bool KrampusTreeMode() {
+    return ArmIs("krampustree");
+}
+
+void KrampusTreeStep(coop::net::Session& session, bool host, uint64_t t) {
+    void* const me = coop::players::Registry::Get().Local();
+    if (!me) return;
+    static int s_did = 0;
+    static uint64_t s_at = 0, s_next = 0;
+    ue_wrap::FVector mine{};
+    E::TryGetActorLocation(me, mine);
+    if (host && s_did == 0 && t >= 50000u && session.IsSlotWorldReady(1)) {
+        s_did = 1;
+        s_at = t;
+        void* const tree = SpawnStamped(L"prop_xmastree_C", ue_wrap::FVector{mine.X + 200.f, mine.Y, mine.Z});
+        const bool ran = tree && RunOn(L"prop_xmastree_C", L"spawnKrampus");
+        const bool called = First(L"npc_krampus_C") != nullptr;
+        const bool put = !called && SpawnStamped(L"npc_krampus_C", ue_wrap::FVector{mine.X + 1500.f, mine.Y, 50000.f});
+        UE_LOGI("[KTREE] host: a tree (ok=%d), its spawnKrampus (ran=%d) called one %d; put one instead %d", tree ? 1 : 0, ran ? 1 : 0,
+                called ? 1 : 0, put ? 1 : 0);
+    } else if (host && s_did == 1 && t >= s_at + 70000u) {
+        s_did = 2;
+        if (void* const k = First(L"npc_krampus_C")) E::DestroyActor(k);
+        UE_LOGI("[KTREE] host: the Krampus ended");
+        ArmDone();
+    }
+    static uint64_t s_look = 0;
+    if (t < s_look) return;
+    s_look = t + 100u;
+    void* const k = First(L"npc_krampus_C");
+    if (!k) return;
+    ue_wrap::FVector at{}, meshAt{};
+    E::TryGetActorLocation(k, at);
+    constexpr float kDeg = 57.29578f;
+    const float lx = at.X - mine.X, ly = at.Y - mine.Y, lz = at.Z - mine.Z - 60.f;
+    E::SetControlRotation(E::GetController(me), ue_wrap::FRotator{std::atan2(lz, std::hypot(lx, ly)) * kDeg, std::atan2(ly, lx) * kDeg, 0.f});
+    if (t < s_next) return;
+    s_next = t + 2000u;
+    const int n = Live(L"npc_krampus_C");
+    const int32_t mo = R::FindPropertyOffset(R::ClassOf(k), L"Mesh");
+    void* const mesh = mo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(k) + mo) : nullptr;
+    if (mesh) E::TryGetComponentLocation(mesh, meshAt);
+    int32_t ho = -1;
+    uint8_t hm = 0;
+    const int hidden = R::FindBoolProperty(R::ClassOf(k), L"bHidden", ho, hm) ? ((static_cast<const uint8_t*>(k)[ho] & hm) ? 1 : 0) : -1;
+    bool seen = false, other = false;
+    const bool asked = E::WasRecentlyRendered(k, 0.5f, seen);
+    float otherM = -1.f;
+    for (uint8_t s = 0; s < 3 && !other; ++s) {
+        void* const body = coop::puppet_drive::Puppet(s).GetActor();
+        ue_wrap::FVector b{};
+        if (!body || body == me || !E::TryGetActorLocation(body, b)) continue;
+        otherM = std::hypot(b.X - mine.X, b.Y - mine.Y) / 100.f;
+        E::WasRecentlyRendered(body, 0.5f, other);
+    }
+    bool ownerNoSee = false, onlyOwner = false;
+    const bool sight = mesh && E::ReadSight(mesh, ownerNoSee, onlyOwner);
+    const int32_t oo = R::FindPropertyOffset(R::ClassOf(k), L"Owner");
+    const bool mineOwned = oo >= 0 && *reinterpret_cast<void**>(static_cast<char*>(k) + oo) == me;
+    static bool s_judged = false;
+    if (!s_judged && !hidden) {
+        s_judged = true;
+        UE_LOGI("[KTREE] slot %u verdict %s -- his mesh shows to his owner alone %d (read %d), his owner is this player %d",
+                static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), sight && (!onlyOwner || mineOwned) ? "PASS" : "FAIL",
+                onlyOwner ? 1 : 0, sight ? 1 : 0, mineOwned ? 1 : 0);
+    }
+    const ue_wrap::FVector cam = E::GetCameraLocation();
+    const ue_wrap::FRotator view = E::GetCameraRotation();
+    const float cx = at.X - cam.X, cy = at.Y - cam.Y, cz = at.Z - cam.Z;
+    const float yawOff = std::remainder(std::atan2(cy, cx) * kDeg - view.Yaw, 360.f);
+    const float away = std::sqrt(cx * cx + cy * cy + cz * cz) / 100.f;
+    const unsigned slot = static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId());
+    static int s_pics = 0;
+    if (away < 16.f && s_pics < 6) {
+        const std::wstring file = L"ktree-" + std::to_wstring(slot) + L"-" + std::to_wstring(++s_pics) + L".png";
+        UE_LOGI("[KTREE] slot %u picture %d (ok=%d)", slot, s_pics, harness::screenshot::CaptureNamed(file.c_str()) ? 1 : 0);
+    }
+    UE_LOGI("[KTREE] slot %u t=%llu: %d Krampus, at (%.0f,%.0f,%.0f), %.0f m off, %.0f deg off the view, mesh from it (%.0f,%.0f,%.0f), "
+            "hidden %d, mesh shown %d, drawn %d (asked %d); another player %.0f m off drawn %d", slot,
+            static_cast<unsigned long long>(t / 1000u), n, at.X, at.Y, at.Z, away, yawOff, meshAt.X - at.X, meshAt.Y - at.Y,
+            meshAt.Z - at.Z, hidden, mesh && E::IsComponentVisible(mesh) ? 1 : 0, seen ? 1 : 0, asked ? 1 : 0, otherM, other ? 1 : 0);
 }
 
 // VOTVCOOP_ENTITY_PROBE=wispzap: the Thunder Wisp's zap is seen by every player. HOST, once slot 1's world is ready and

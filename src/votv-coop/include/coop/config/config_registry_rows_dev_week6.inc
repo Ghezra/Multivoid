@@ -7,3 +7,6 @@ CFG_ENUM(week6_red, "week6_red", "dev", "off", "off|flyover_host|hole_host|gravg
     "Rozital mothership and the drop saucers stay the host's alone, so a client must FAIL to see them. hole_host: the "
     "Hole Repair's bottom room is the host's alone, and a joiner's own controller may open a second Hole. "
     "gravgun_local: every player's gravity gun component shoots for this machine's player, as before.")
+CFG_FLAG(krampus_owner_off, "krampus_owner_off", "dev", false, "VOTVCOOP_KRAMPUS_OWNER_OFF",
+    "Developer red of the entity probe's krampustree (a client): its copy of the Krampus gets no owner, so nobody there sees "
+    "it, as before (coop/creatures/npc_mirror_families).")
