@@ -28,6 +28,7 @@
 #include "coop/props/prop_drive_host.h"    // Coast: the host's own throw streams to rest
 #include "coop/props/prop_drive_join.h"    // Owe: what a constraint ties to a prop the host takes joins its drive
 #include "coop/props/prop_drive_stream.h"  // IsParked: a parent a stream moves is not claimed
+#include "coop/props/prop_hold.h"          // NoteReleased: the lanes that ask who had a prop last
 #include "coop/props/prop_hold_claim.h"    // AdmitLocalGrab, IsOwnHoldRefused: one hold per keyed prop
 #include "coop/props/prop_syncer.h"        // Claim: a dragged swinger's parent prop
 #include "coop/props/prop_throw.h"        // ThrowSeqFor: a release of a prop the game's throw launched
@@ -407,6 +408,7 @@ void SendHeldRelease(coop::net::Session& session) {
     g_coasting = false;
     g_lastHeldEid = coop::element::kInvalidId;  // the cached held eid goes with the release
     if (released && session.role() == coop::net::Role::Host) {
+        coop::prop_hold::NoteReleased(released, 0);
         if (throwSeq != 0) coop::prop_drive_host::Coast(released, "throw");
         else if (plainLetGo) coop::prop_drive_host::CoastLetGo(released, "release");
     }

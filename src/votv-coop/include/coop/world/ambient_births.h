@@ -30,7 +30,7 @@ namespace coop::ambient_births {
 // (coop/creatures/furfur_haunt), births alone.
 enum class Class : uint8_t {
     Tree, Hole, Branch, Nest, Ship, BlackFog, Grave, Pillar, WolfHead, WolfJr, WolfParent, WolfNest, WolfSegment,
-    WolfSegmentJr, WolfEggs, Pumpkin, AlienDropper, Furfur, WendSkull
+    WolfSegmentJr, WolfEggs, Pumpkin, AlienDropper, Furfur
 };
 enum class Kind : uint8_t { Birth, Death };
 

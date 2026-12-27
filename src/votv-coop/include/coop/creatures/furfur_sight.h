@@ -22,8 +22,11 @@ namespace coop::furfur_sight {
 
 void Install(coop::net::Session* session);
 
-// HOST, per frame: twice a second, a vanished Furfur shown again is ready for its next `disappear`.
+// Per frame: the refusals' tally, no more.
 void Tick();
+
+// HOST: the Furfur's `appear` ran (coop/creatures/furfur_haunt watches it): a new showing, ready for its own `disappear`.
+void OnHostAppear(void* furfur);
 
 // HOST: a client saw the Furfur at the payload's place.
 void OnSeen(const coop::net::FurfurSeenPayload& p, uint8_t senderSlot);

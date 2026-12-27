@@ -56,6 +56,9 @@ struct DevCounts {
 };
 DevCounts DevRead();
 
+// [dev] HOST: the players a Furfur may be given now, by slot bit.
+uint64_t DevTargets();
+
 void OnDisconnect();
 
 }  // namespace coop::furfur_haunt

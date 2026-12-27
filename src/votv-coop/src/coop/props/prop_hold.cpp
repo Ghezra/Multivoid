@@ -35,6 +35,8 @@ struct Reservation {
 // (CVehicle.cpp:166-172).
 std::array<Reservation, kSlots> g_reservations;
 
+ReleasedFn g_released[4] = {};   // told of each let-go, one entry a lane
+
 bool InTable(int slot) { return slot >= 1 && slot < kSlots; }
 
 // Whether a hook other than the requester's own pulls the prop; a requester outside the roster owns no hook here.
@@ -51,6 +53,32 @@ bool HostHolds(void* actor) {
     void* local = coop::players::Registry::Get().Local();
     E::MainPlayerGrabState g{};
     return local && E::ReadMainPlayerGrabState(local, g) && (g.grabbingActor == actor || g.holdingActor == actor);
+}
+
+uint8_t HolderSlot(void* actor) {
+    UE_ASSERT_GAME_THREAD("prop_hold::HolderSlot");
+    if (!actor) return 0xFF;
+    const int driver = coop::remote_prop::DrivingSlotOf(actor);
+    if (driver >= 1 && driver < static_cast<int>(coop::players::kMaxPeers)) return static_cast<uint8_t>(driver);
+    return HostHolds(actor) ? 0 : 0xFF;
+}
+
+bool SubscribeReleased(ReleasedFn fn) {
+    UE_ASSERT_GAME_THREAD("prop_hold::SubscribeReleased");
+    for (ReleasedFn& held : g_released) {
+        if (held == fn) return true;
+        if (held) continue;
+        held = fn;
+        return true;
+    }
+    return false;
+}
+
+void NoteReleased(void* actor, uint8_t slot) {
+    UE_ASSERT_GAME_THREAD("prop_hold::NoteReleased");
+    if (!actor) return;
+    for (const ReleasedFn fn : g_released)
+        if (fn) fn(actor, slot);
 }
 
 Holder WhoHolds(void* actor, int requester) {

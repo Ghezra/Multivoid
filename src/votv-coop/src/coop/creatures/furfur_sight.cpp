@@ -16,15 +16,14 @@
 
 #include "ue_wrap/actors/furfur.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/facts/function_row.h"
 
 #include <atomic>
-#include <chrono>
 #include <cmath>
-#include <unordered_map>
 
 UE_FACT_FN(kRowDisappearWendussy, "furfur_sight", L"wendussy_C", L"disappear", Declared);
 
@@ -47,9 +46,8 @@ constexpr N::IntentBudget kBudget{10.0f, 10.0f};
 N::IntentBucket g_bucket[N::kMaxPeers];
 N::RefusalTally g_refusals{"furfur_sight"};
 
-// HOST: each Furfur that ran its `disappear`, and whether it has hidden since.
-std::unordered_map<void*, bool> g_vanishing;
-long long g_nextTickMs = 0;
+// HOST: each Furfur that ran its `disappear` in this showing; its next `appear` ends the entry.
+ue_wrap::ObjectMap<bool> g_vanishing;
 
 // CLIENT: where this player saw the Furfur on screen, for its next dream.
 bool g_dreamPending = false;
@@ -60,11 +58,6 @@ ue_wrap::FVector g_dreamAt{};
 bool Off() {
     static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::furfur_sight_off);
     return off;
-}
-
-long long NowMs() {
-    using namespace std::chrono;
-    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
 N::Session* Live(N::Role role) {
@@ -105,8 +98,7 @@ SG::Verdict OnDisappearPre(const SG::Call& call) {
     if (!Live(N::Role::Host) || Off()) return SG::Verdict::Run;
     if (g_holdOwn && !g_inSeen) return SG::Verdict::Cancel;
     // HOST: one `disappear` a showing. Its own sight loop may still call one while it fades after a client's.
-    auto [it, fresh] = g_vanishing.emplace(call.object, false);
-    if (!fresh) {
+    if (!g_vanishing.Emplace(call.object, true).second) {
         UE_LOGI("furfur_sight: a second disappear of the Furfur %p in one showing refused", call.object);
         return SG::Verdict::Cancel;
     }
@@ -127,24 +119,6 @@ void Install(N::Session* session) {
 
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
-    if (!Live(N::Role::Host) || g_vanishing.empty()) return;
-    const long long now = NowMs();
-    if (now < g_nextTickMs) return;
-    g_nextTickMs = now + 500;
-    for (auto it = g_vanishing.begin(); it != g_vanishing.end();) {
-        void* const f = it->first;
-        if (!ue_wrap::reflection::IsLive(f) || !F::IsFurfur(f)) {
-            it = g_vanishing.erase(it);
-            continue;
-        }
-        const bool hidden = F::IsHidden(f);
-        if (hidden) it->second = true;
-        if (it->second && !hidden) {
-            it = g_vanishing.erase(it);  // shown again: its next sighting is its own
-            continue;
-        }
-        ++it;
-    }
 }
 
 void OnSeen(const N::FurfurSeenPayload& p, uint8_t senderSlot) {
@@ -168,12 +142,14 @@ void OnSeen(const N::FurfurSeenPayload& p, uint8_t senderSlot) {
     // The host's own copy there vanishes as its own sighting would; a level's Furfur each machine holds apart (or one
     // away here) leaves the sighting's bones alone, dropped here so they cross.
     // A Furfur there that is already vanishing (its own sight test met the sender's view first) left its bones.
-    for (const auto& [v, hid] : g_vanishing) {
+    void* vanishing = nullptr;
+    g_vanishing.ForEach([&](void* v, bool&) {
         ue_wrap::FVector q{};
-        if (ue_wrap::reflection::IsLive(v) && ue_wrap::engine::TryGetActorLocation(v, q) && Dist2(q, at) <= kFindCm * kFindCm) {
-            UE_LOGI("furfur_sight: slot %u saw the Furfur %p that is already vanishing", senderSlot, v);
-            return;
-        }
+        if (ue_wrap::engine::TryGetActorLocation(v, q) && Dist2(q, at) <= kFindCm * kFindCm) vanishing = v;
+    });
+    if (vanishing) {
+        UE_LOGI("furfur_sight: slot %u saw the Furfur %p that is already vanishing", senderSlot, vanishing);
+        return;
     }
     void* const f = F::NearestShown(at, kFindCm);
     if (f) {
@@ -214,16 +190,17 @@ void NoteSeen(float x, float y, float z) {
     g_dreamAt = ue_wrap::FVector{x, y, z};
 }
 
+void OnHostAppear(void* furfur) { g_vanishing.Erase(furfur); }
+
 DevCounts DevRead() { return g_dev; }
 
 void DevHoldOwnSight(bool held) { g_holdOwn = held; }
 
 void OnDisconnect() {
-    g_vanishing.clear();
+    g_vanishing.Clear();
     for (N::IntentBucket& b : g_bucket) b.Reset();
     g_refusals.Clear();
     g_dreamPending = false;
-    g_nextTickMs = 0;
 }
 
 }  // namespace coop::furfur_sight

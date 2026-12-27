@@ -17,6 +17,7 @@
 #include "coop/interactables/atv_drill_events.h"    // NoteMirrorBound: the ATV drill's arrival event
 #include "coop/interactables/swinger_join_pose.h"   // Forget: a release supersedes a parked connect pose
 #include "coop/props/active_drive.h"   // the delayed snapshot interp, shared with the trash carry stream
+#include "coop/props/prop_hold.h"       // NoteReleased: the lanes that ask who had a prop last
 #include "coop/props/prop_hold_claim.h"  // OnSlotLeft: the leaver's wait line is forgotten with its hold gate
 #include "coop/props/prop_sound.h"
 #include "coop/props/trash_mirror.h"   // Retire (a trash mirror retires whole, pin released after the destroy)
@@ -384,6 +385,8 @@ void OnRelease(int senderSlot, const coop::net::PropReleasePayload& payload, voi
         if (heldEid != coop::element::kInvalidId && heldEid != 0u)
             g_releaseListener(static_cast<uint32_t>(heldEid), static_cast<uint8_t>(senderSlot));
     }
+    if (lastHolder && propActor && senderSlot >= 1 && coop::prop_element_tracker::SessionIsHost())
+        coop::prop_hold::NoteReleased(propActor, static_cast<uint8_t>(senderSlot));
     void* thrownActor = nullptr;   // set where the release simulates the copy: the one branch an election follows
     // Someone else moves the prop -- this peer's own player, another slot's drive, the host's
     // driven-prop channel parking it: that owner has its physics and its flags, and this release

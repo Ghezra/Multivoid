@@ -14,6 +14,16 @@ namespace coop::prop_hold {
 // The host player's own hand holds `actor`: its grab or its hold.
 bool HostHolds(void* actor);
 
+// Who holds or drags `actor` now: 0 the host's own player, a slot whose drive is on it, or 0xFF nobody.
+uint8_t HolderSlot(void* actor);
+
+// HOST: a player let go of a world prop it held or dragged (`slot` 0 the host's own), told where each release is judged,
+// so a lane that must know who had a prop last asks HolderSlot and hears this, and polls nobody's hand. The table is
+// fixed; a second subscription of the same function is a no-op. False when it is full. Game thread.
+using ReleasedFn = void (*)(void* actor, uint8_t slot);
+bool SubscribeReleased(ReleasedFn fn);
+void NoteReleased(void* actor, uint8_t slot);
+
 // A peer other than `requester` holds or reserves `actor`: another slot's drive, another player's hook pulling it
 // (the requester's own hook never counts, as its own drag does not; a hook anchored to the world or placed by the
 // level is no player's hold), the host's own hold or last-held actor (when `requester` is not 0), or another slot's
