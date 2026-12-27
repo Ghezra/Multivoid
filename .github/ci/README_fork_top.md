@@ -8,7 +8,7 @@
 >
 > Every player in a game needs this same build: a fork build and an official build can't share a game.
 >
-> **Online services start on** in this build, so the server list, join codes and the relay work at once. To keep Multivoid from contacting any server, turn off **Settings > Multiplayer: Connection > Online services**.
+> **Master server and relay starts on** in this build, so the server list, join codes and the relay work at once. To keep Multivoid from contacting any server, turn off **Settings > Multiplayer: Connection > Master server and relay**.
 >
 > ### Moving over from the official build
 >
