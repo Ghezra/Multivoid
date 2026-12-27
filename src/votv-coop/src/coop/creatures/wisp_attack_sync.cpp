@@ -2,8 +2,6 @@
 
 #include "coop/creatures/wisp_attack_sync.h"
 
-#include "coop/config/config.h"
-#include "coop/config/config_registry.h"
 #include "coop/element/element.h"
 #include "coop/element/mirror_manager.h"
 #include "coop/element/mirror_managers.h"  // PropMirrors/NpcMirrors/WaMirrors
@@ -13,19 +11,24 @@
 #include "coop/net/session.h"
 #include "coop/creatures/npc_sync.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/puppet_events.h"
 #include "coop/player/remote_player.h"
+#include "coop/player/revive_protection.h"
 #include "coop/creatures/wisp_grab_hold.h"
 #include "coop/creatures/wisp_tear_mirror.h"
 
-#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/trace.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/facts/function_row.h"
+#include "ue_wrap/engine/engine_mainplayer.h"
+#include "ue_wrap/engine/engine_nav.h"
+#include "ue_wrap/actors/vitals.h"
 #include "ue_wrap/actors/wisp.h"
 
 #include <atomic>
@@ -45,7 +48,7 @@ namespace sg = ue_wrap::script_gate;
 namespace E = ue_wrap::engine;
 
 // The tear length: the victim ragdolls and the wisp goes this long after the grab, so the tear
-// animation plays first. Host-decided; carried in the grab and the tear.
+// animation plays first. Host-decided; carried in the grab.
 constexpr uint32_t kKillDelayMs = 3500;
 
 std::atomic<coop::net::Session*> g_session{nullptr};
@@ -66,21 +69,23 @@ struct GrabWindow { ue_wrap::CachedObjRef wisp; uint32_t eid; uint8_t victimSlot
 std::vector<GrabWindow> g_grabWindows;
 Counters g_counts;  // [dev] what Read() answers; no session's end clears it
 
-// A victim is no candidate from its grab until its death was seen here and it has lived again for kWakeMs: the death is on
-// its way for a while, and one who wakes at a bed near the wisp gets that start on it. A victim that never died (its game
-// refused it) counts again after the bound.
-struct Taken { bool taken = false; bool sawDead = false; uint64_t wokeMs = 0; uint64_t untilMs = 0; };
-Taken g_taken[coop::players::kMaxPeers];
-constexpr uint64_t kTakenMs = 15000;
-constexpr uint64_t kWakeMs = 20000;
+// A victim is held by what happened to it, per client slot: a relayed grab holds it (Grabbed) until its pose says it died
+// (Down, whatever the death), and it is no candidate until it lives again, which protects it for the revive window its own
+// machine holds. A kill that never took there would hold it for good, and no message says "I did not die": the one clock
+// releases a Grabbed slot that still reads alive kUntakenMs after its wisp's window ended.
+enum class Hold : uint8_t { None, Grabbed, Down };
+Hold g_hold[coop::players::kMaxPeers] = {};
+uint64_t g_protectedUntil[coop::players::kMaxPeers] = {};  // alive again: no candidate until then
+uint64_t g_windowEndedAt[coop::players::kMaxPeers] = {};   // a Grabbed slot's window ended then; 0 = it has not
+constexpr uint64_t kUntakenMs = 5000;
 
 // The aggro selector, the host-authoritative owner of the wisp's Target. While at least one
 // player candidate (the host pawn or a live puppet) is inside the native acquire radius and
 // visible, we own the wisp's target: a uniform random pick among the eligible (the blueprint's
 // own nearest pick made the host the perpetual victim), sticky (the victim is held while it
-// stays valid and in range, re-rolled only on death, leaving or going out of range). A target
-// written into the field moves nothing: only the blueprint's own scan starts the walk, and it
-// starts none for a target already set, so each write is followed by the blueprint's moveToTarg.
+// stays valid and in range, re-rolled when it can no longer be hunted, leaves or goes out of range). A
+// target written into the field moves nothing by itself: the blueprint walks to it from moveToTarg
+// (its scan's) and from walk() (a valid target), so each write is followed by moveToTarg.
 // With no eligible player the native scan owns the target, so the kerfur and hound hunting is
 // preserved. A documented divergence: natively a kerfur closer than any player would win the
 // nearest pick; the selector prefers players whenever one is eligible, since the killer wisp
@@ -116,78 +121,93 @@ uint64_t NowMs() {
         duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
 }
 
-// [dev] The wisphunt drill's reds: the graph asks about player 0 as it does alone; a written target is not walked to.
-bool AnswerOff() {
-    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::wisp_answer_off);
-    return off;
+// [dev] The wisp_hunt_drill's stage: the slot the next pick takes when it is a candidate (-1 for the roll), a slot no pick
+// takes (-1 for none), and its reds: the reach question left unanswered, a pick not walked to, no hold on a victim.
+int g_firstPick = -1;
+int g_neverPick = -1;
+bool g_redAnswer = false, g_redWalk = false, g_redHold = false;
+
+bool HostRole() {
+    auto* s = g_session.load(std::memory_order_acquire);
+    return s && s->role() == coop::net::Role::Host;
 }
-bool MoveOff() {
-    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::wisp_move_off);
-    return off;
-}
-int g_firstPick = -1;  // [dev] the slot the next pick takes when it is a candidate, -1 for the roll
 
 bool IsHost() {
     auto* s = g_session.load(std::memory_order_acquire);
     return s && s->connected() && s->role() == coop::net::Role::Host;
 }
 
-// Whether `wisp`'s graph may not take the host now: this lane's pick is a client, or, with no pick, its target is a puppet
-// or a host who is no candidate yet.
+// Whether the player of `slot` lives: the host's own by its health and the game's dead flag, a client by its puppet.
+bool SlotAlive(uint8_t slot) {
+    auto& reg = coop::players::Registry::Get();
+    if (slot != coop::players::kPeerIdHost) return reg.LifeOf(slot) == coop::players::PuppetLife::Alive;
+    float health = 0.f;
+    bool ragdoll = false, dead = false;
+    return ue_wrap::vitals::Read(ue_wrap::vitals::Field::Health, &health) && health > 0.f &&
+           !(E::ReadMainPlayerRagdollState(reg.Local(), ragdoll, dead) && dead);
+}
+
+// Whether slot `slot` can be hunted: alive, and not held or protected. The host's own protection is its game's revive
+// window; a client is hunted only with a world to die in.
+bool Huntable(uint8_t slot) {
+    if (slot >= coop::players::kMaxPeers || slot == g_neverPick || !SlotAlive(slot)) return false;
+    if (slot == coop::players::kPeerIdHost) return !coop::revive_protection::Active();
+    auto* s = g_session.load(std::memory_order_acquire);
+    return s && s->IsSlotWorldReady(slot) && (g_redHold || (g_hold[slot] == Hold::None && NowMs() >= g_protectedUntil[slot]));
+}
+
+// Whether `wisp`'s graph may not take the host now. A wisp in its grab window may not, whoever is connected: the last guest
+// can leave inside it, and the lifted wisp must not take the host left alone before it goes. The rest is for a host with
+// guests: this lane's pick is a client, or, with no pick, the target is a puppet or a host who cannot be hunted.
 bool HostNotItsPrey(void* wisp) {
+    for (const GrabWindow& w : g_grabWindows)
+        if (w.wisp.Get() == wisp) return true;
+    if (!IsHost()) return false;
     for (const auto& [eid, a] : g_aggro)
         if (a.wisp == wisp) return a.slot != coop::players::kPeerIdHost;
     auto& reg = coop::players::Registry::Get();
     ue_wrap::wisp::State st;
     if (!ue_wrap::wisp::ReadState(wisp, st) || !st.target) return false;
-    return reg.IsPuppet(st.target) || (reg.IsLocal(st.target) && g_taken[coop::players::kPeerIdHost].taken);
+    return reg.IsPuppet(st.target) || (reg.IsLocal(st.target) && !Huntable(coop::players::kPeerIdHost));
 }
 
 // HOST: canReach traces to player 0 for any player target, so a wisp on a client captured, and then grabbed the host who
-// stood near. Then the answer is no: the graph never captures, and this lane closes on the client itself.
+// stood near. Then the answer is no: the graph never captures, and this lane closes on the client itself. With no guest
+// nothing is answered, but for a wisp that still holds a guest who left.
 sg::Verdict OnCanReachPre(const sg::Call& call) {
-    if (!call.object || !call.locals || !IsHost() || AnswerOff() || !HostNotItsPrey(call.object)) return sg::Verdict::Run;
-    static void* sFn = nullptr;
-    static int32_t sRetOff = -1;
-    if (call.function != sFn) {
-        sFn = call.function;
-        sRetOff = R::FindParamOffset(call.function, L"ReturnValue");
-    }
-    if (sRetOff < 0) return sg::Verdict::Run;
-    *(call.locals + sRetOff) = 0;
+    if (!call.object || !call.locals || !HostRole() || g_redAnswer || !HostNotItsPrey(call.object)) return sg::Verdict::Run;
+    static R::ParamOffset s_return(L"ReturnValue");
+    const int32_t at = call.function ? s_return.Of(call.function) : -1;
+    if (at < 0) return sg::Verdict::Run;
+    *(call.locals + at) = 0;
     if (call.result) *static_cast<uint8_t*>(call.result) = 0;
+    ++g_counts.reachAnswers;
     return sg::Verdict::Cancel;
 }
 
 // HOST: the scan's whole work is the target and the walk to it, which this lane owns while it holds a pick.
 sg::Verdict OnScanPre(const sg::Call& call) {
-    if (!call.object || !IsHost() || MoveOff()) return sg::Verdict::Run;
+    if (!call.object || !IsHost()) return sg::Verdict::Run;
     for (const auto& [eid, a] : g_aggro)
-        if (a.wisp == call.object) return sg::Verdict::Cancel;
+        if (a.wisp == call.object) {
+            ++g_counts.scanCancels;
+            return sg::Verdict::Cancel;
+        }
     return sg::Verdict::Run;
 }
 
-// Whether slot `slot` can be hunted: alive, and not a victim whose death is still on its way.
-bool Huntable(uint8_t slot) {
-    return slot < coop::players::kMaxPeers && !g_taken[slot].taken && coop::players::Registry::Get().SlotAlive(slot);
+// A remote player's death or return, as its pose says it. It only records: it runs inside the pose receive.
+void OnLife(uint8_t slot, bool alive) {
+    if (slot >= coop::players::kMaxPeers) return;
+    g_hold[slot] = alive ? Hold::None : Hold::Down;
+    if (alive) g_protectedUntil[slot] = NowMs() + coop::revive_protection::kReviveWindowMs;
+    g_windowEndedAt[slot] = 0;
 }
 
-void TickTaken() {
-    const uint64_t now = NowMs();
-    for (uint8_t slot = 0; slot < coop::players::kMaxPeers; ++slot) {
-        Taken& k = g_taken[slot];
-        if (!k.taken) continue;
-        if (!coop::players::Registry::Get().SlotAlive(slot)) {
-            k.sawDead = true;
-            k.wokeMs = 0;
-        } else if (!k.sawDead) {
-            if (now >= k.untilMs) k = Taken{};
-        } else if (!k.wokeMs) {
-            k.wokeMs = now;
-        } else if (now - k.wokeMs >= kWakeMs) {
-            k = Taken{};
-        }
-    }
+void ForgetHold(uint8_t slot) {
+    g_hold[slot] = Hold::None;
+    g_protectedUntil[slot] = 0;
+    g_windowEndedAt[slot] = 0;
 }
 
 using coop::element::NpcMirrors;   // canonical accessor (coop/element/mirror_managers.h)
@@ -216,20 +236,20 @@ void RelayGrab(coop::net::Session* s, void* wispActor, uint32_t wispEid, void* v
     coop::net::WispTearPayload t{};
     t.wispElementId = wispEid;
     t.victimSlot    = victimSlot;
-    t.holdMs        = kKillDelayMs;
     s->SendReliable(coop::net::ReliableKind::WispTear, &t, sizeof(t));
 
     // The host does not receive its own broadcast: run the tear on its own wisp directly, and hold
     // the victim's puppet at the socket (third peers do the same on the tear message).
     coop::wisp_tear_mirror::PlayTearOnWisp(wispActor, victimSlot);
-    coop::wisp_grab_hold::EngagePuppet(wispEid, victimSlot, kKillDelayMs);
+    coop::wisp_grab_hold::EngagePuppet(wispEid, victimSlot);
 
     const uint64_t now = NowMs();
     ue_wrap::CachedObjRef wisp;
     wisp.Set(wispActor);
     g_grabWindows.push_back({wisp, wispEid, victimSlot, now + kKillDelayMs, now});
     ++g_counts.grabsRelayed;
-    g_taken[victimSlot] = Taken{true, false, 0, now + kTakenMs};
+    g_hold[victimSlot] = Hold::Grabbed;
+    g_windowEndedAt[victimSlot] = 0;
     UE_LOGI("wisp_attack: RELAYED grab -- wispEid=%u victimSlot=%u victimEid=%u (WispGrab->slot, "
             "WispTear->all, local tear+hold, lift armed, the wisp goes in %ums)",
             wispEid, victimSlot, victimEid, kKillDelayMs);
@@ -258,13 +278,26 @@ void DischargeGrabWindows() {
             ++i;
             continue;
         }
-        // The hunt is over: the wisp goes, and its destroy takes every peer's copy. The holds end by their own clocks.
+        // The hunt is over: the wisp goes, and its destroy takes every peer's copy, with which each hold of the victim ends.
         if (actor) {
             UE_LOGI("wisp_attack: wisp eid=%u finished its hunt and goes", g_grabWindows[i].eid);
             E::DestroyActor(actor);
             ++g_counts.despawns;
         }
+        g_windowEndedAt[g_grabWindows[i].victimSlot] = now;
         g_grabWindows.erase(g_grabWindows.begin() + i);
+    }
+}
+
+// The one clock of the holds (see g_hold): a grab whose kill did not take on the victim's machine.
+void ReleaseUntakenGrabs() {
+    const uint64_t now = NowMs();
+    for (uint8_t slot = 1; slot < coop::players::kMaxPeers; ++slot) {
+        if (g_hold[slot] != Hold::Grabbed || !g_windowEndedAt[slot] || now - g_windowEndedAt[slot] < kUntakenMs) continue;
+        if (!SlotAlive(slot)) continue;
+        UE_LOGW("wisp_attack: slot %u was grabbed and still reads alive %llu ms after the grab window -- the kill did not take "
+                "there, the slot is free to be hunted", slot, static_cast<unsigned long long>(kUntakenMs));
+        ForgetHold(slot);
     }
 }
 
@@ -273,6 +306,7 @@ void DischargeGrabWindows() {
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
     if (g_watchTried.exchange(true, std::memory_order_acq_rel)) return;
+    coop::puppet_events::AddLifeListener(&OnLife);
     // A name watch registers at the call, and a refusal is final for this game build: one attempt, said once.
     const bool reach = sg::WatchName(kRowCanReach, kReachTag, &OnCanReachPre, nullptr);
     const bool scan = sg::WatchName(kRowScan, kScanTag, &OnScanPre, nullptr);
@@ -287,7 +321,6 @@ void Tick() {
         DischargeGrabWindows();   // a host alone: the open windows still end
         return;
     }
-    TickTaken();
     // Walk the host's tracked NPC Elements, a small set, not the object array, and find the
     // killer wisps.
     std::vector<coop::element::Npc*> npcs;
@@ -307,12 +340,13 @@ void Tick() {
         void* victim = st.target;
         auto& reg = coop::players::Registry::Get();
 
-        // The graph's kill of the host is a finished hunt too: the wisp goes once its grab is over. The host is no other
-        // wisp's candidate until it has woken.
-        if (st.killed && !st.grab) {
-            g_taken[coop::players::kPeerIdHost] = Taken{true, false, 0, NowMs() + kTakenMs};
-            UE_LOGI("wisp_attack: wisp eid=%u killed the host and goes", eid);
+        // The graph's kill of the host is a finished hunt too. The wisp stays until the host lives again: the graph gives the
+        // kill's achievement one second after it, by a delay on the wisp, which a destroy would drop. `killed` keeps it from
+        // another grab meanwhile, and the lane keeps its hands off it (midSequence below).
+        if (st.killed && !st.grab && SlotAlive(coop::players::kPeerIdHost)) {
+            UE_LOGI("wisp_attack: wisp eid=%u killed the host, who lives again -- it goes", eid);
             E::DestroyActor(actor);
+            ++g_counts.hostEnds;
             continue;
         }
 
@@ -341,37 +375,51 @@ void Tick() {
                 struct Cand { uint8_t slot; void* a; };
                 Cand cands[coop::players::kMaxPeers + 1];
                 int n = 0;
-                void* hostPawn = reg.Local();
-                if (hostPawn && R::IsLive(hostPawn) && Huntable(coop::players::kPeerIdHost) &&
-                    ue_wrap::wisp::DistanceTo(actor, hostPawn) <= kAcquireRadius &&
-                    ue_wrap::wisp::CanReach(actor, hostPawn))
-                    cands[n++] = {coop::players::kPeerIdHost, hostPawn};
-                for (uint8_t s2 = 0; s2 < coop::players::kMaxPeers; ++s2) {
-                    coop::RemotePlayer* rp = reg.Puppet(s2);
-                    if (!rp || !rp->valid() || !Huntable(s2)) continue;
-                    void* pa = rp->GetActor();
-                    if (!pa || !R::IsLive(pa)) continue;
-                    if (ue_wrap::wisp::DistanceTo(actor, pa) > kAcquireRadius) continue;
-                    if (!ue_wrap::wisp::CanReach(actor, pa)) continue;
-                    cands[n++] = {s2, pa};
-                }
+                struct Passed { const char* why; void* by; } passed[coop::players::kMaxPeers] = {};
+                const auto consider = [&](uint8_t slot, void* body) {
+                    if (!body || !R::IsLive(body)) return;
+                    ue_wrap::trace::Hit wall{};
+                    if (!Huntable(slot))
+                        passed[slot] = {"dead, held, protected or not in its world", nullptr};
+                    else if (ue_wrap::wisp::DistanceTo(actor, body) > kAcquireRadius)
+                        passed[slot] = {"out of range", nullptr};
+                    else if (!ue_wrap::wisp::CanReach(actor, body, wall))
+                        passed[slot] = {wall.actor ? "out of the wisp's sight, behind" : "its sight met nothing it can name",
+                                        wall.actor};
+                    else
+                        cands[n++] = {slot, body};
+                };
+                consider(coop::players::kPeerIdHost, reg.Local());
+                for (uint8_t s2 = 0; s2 < coop::players::kMaxPeers; ++s2)
+                    if (coop::RemotePlayer* rp = reg.Puppet(s2); rp && rp->valid()) consider(s2, rp->GetActor());
                 if (n > 0) {
                     int at = UniformPick(n);
                     for (int i = 0; g_firstPick >= 0 && i < n; ++i)
                         if (cands[i].slot == g_firstPick) { at = i; g_firstPick = -1; }
                     const Cand& c = cands[at];
                     g_aggro[eid] = Aggro{c.slot, c.a, R::InternalIndexOf(c.a), actor};
+                    ++g_counts.picks;
                     haveValid = true;
                     UE_LOGI("wisp_aggro: wisp eid=%u picked victim slot=%u (%d eligible; "
                             "uniform random + sticky)", eid, c.slot, n);
+                    for (int s2 = 0; s2 < coop::players::kMaxPeers; ++s2)
+                        if (passed[s2].why)
+                            UE_LOGI("wisp_aggro: slot %d passed over: %s %ls", s2, passed[s2].why,
+                                    passed[s2].by ? R::ClassNameOf(passed[s2].by).c_str() : L"");
                 }
             }
             if (haveValid) {
-                // The blueprint lets a target go 10 s after each walk began, so the write and the walk come again then.
+                // The blueprint lets a target go 10 s after each moveToTarg (walk() arms nothing), so the write and the
+                // walk come again then.
                 Aggro& a = g_aggro.find(eid)->second;
                 if (st.target != a.actor) {
                     ue_wrap::wisp::WriteTarget(actor, a.actor);
-                    if (!MoveOff()) ue_wrap::wisp::MoveToTarget(actor);
+                    if (g_redWalk) {
+                        E::StopPawnMove(actor);  // [dev red] nor the walk it was already on
+                    } else {
+                        ue_wrap::wisp::MoveToTarget(actor);
+                        ++g_counts.walks;
+                    }
                 }
                 victim = a.actor;  // downstream classification sees OUR pick this tick
             }
@@ -399,11 +447,12 @@ void Tick() {
         // at contact).
         if (pickedPuppet) {
             const bool relayed = g_relayed.count(eid) != 0;
+            ue_wrap::trace::Hit wall{};
             auto cit = g_closing.find(eid);
             if (cit == g_closing.end()) {
                 // The arm edge: in the blueprint's grab radius and visible, the native grab arm's
                 // own line-of-sight gate; distance alone was a wall-through divergence.
-                if (!relayed && inRange && ue_wrap::wisp::CanReach(actor, victim)) {
+                if (!relayed && inRange && ue_wrap::wisp::CanReach(actor, victim, wall)) {
                     g_closing[eid] = Closing{victim, R::InternalIndexOf(victim), NowMs()};
                     UE_LOGI("wisp_attack: CLOSING -- wispEid=%u armed (550u + LOS), swooping to "
                             "%.0fu (timeout %llu ms)",
@@ -417,8 +466,8 @@ void Tick() {
                     const float d = ue_wrap::wisp::DistanceTo(actor, victim);
                     const bool timeout = (NowMs() - c.armedAtMs) >= kCloseTimeoutMs;
                     if (d <= kContactRadius || timeout) {
-                        if (ue_wrap::wisp::CanReach(actor, victim)) {
-                            // Relay once a window; the victim is no candidate again until it lives again.
+                        if (ue_wrap::wisp::CanReach(actor, victim, wall)) {
+                            // Relay once a window; the victim is held from here.
                             if (!relayed) { RelayGrab(s, actor, eid, victim); g_relayed.insert(eid); }
                             UE_LOGI("wisp_attack: CONTACT%s -- wispEid=%u d=%.0f -> grab fired",
                                     timeout ? " (timeout)" : "", eid, d);
@@ -441,6 +490,7 @@ void Tick() {
     }
 
     DischargeGrabWindows();
+    ReleaseUntakenGrabs();
 
     // Drop state for wisps that despawned, no longer tracked, so a recycled eid starts clean.
     for (auto it = g_aggro.begin(); it != g_aggro.end();)
@@ -457,11 +507,22 @@ void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
     g_relayed.clear();
     // A host whose last guest left lives on, and a wisp still holding that guest goes at its deadline.
     if (edge == coop::subsystems::DisconnectEdge::SessionEnd) g_grabWindows.clear();
-    for (Taken& k : g_taken) k = Taken{};
-    g_firstPick = -1;
+    for (uint8_t slot = 0; slot < coop::players::kMaxPeers; ++slot) ForgetHold(slot);
+    g_firstPick = g_neverPick = -1;
+    g_redAnswer = g_redWalk = g_redHold = false;
+}
+
+void OnPeerLeft(uint8_t slot) {
+    if (slot < coop::players::kMaxPeers) ForgetHold(slot);
 }
 
 void DevPickFirst(uint8_t slot) { g_firstPick = slot; }
+void DevNeverPick(uint8_t slot) { g_neverPick = slot; }
+void DevSetReds(bool noAnswer, bool noWalk, bool noHold) {
+    g_redAnswer = noAnswer;
+    g_redWalk = noWalk;
+    g_redHold = noHold;
+}
 
 bool HoldsSlot(uint8_t slot) {
     for (const GrabWindow& w : g_grabWindows)

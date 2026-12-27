@@ -1391,11 +1391,11 @@ enum class ReliableKind : uint16_t {
     // again at its landing (its mirror's begin play rolls its own and its movement never lands). Not relayed, not
     // pre-world. Late join: every tree again at the ready edge, to the joiner alone. AmbientTreeStatePayload.
     AmbientTreeState = 221,
-    // HOST->ALL: a dirt hole's or a beehive branch's place, once, and a branch's end (a hole ends by each viewer alone, so none
-    // crosses); a branch carries the key its nest was born with and whether it holds the nest now, and goes again when
-    // that changes. Not relayed, not pre-world. Late join: every one again to the joiner alone, then a census-end
-    // (family 2), by which the joiner ends each loaded branch nothing named; a peer that has the number keeps what it has.
-    // AmbientFixtureStatePayload.
+    // HOST->ALL: the place of a dirt hole, a beehive branch, a picnic warp arrow or a murder kerfur's grave, once, and
+    // the end of all but a hole (a hole ends by each viewer alone). A branch carries the key its nest was born with and
+    // whether it holds the nest now, a grave its step, and each goes again when that changes. Not relayed, not
+    // pre-world. Late join: every one again to the joiner alone, then a census-end (family 2), by which the joiner ends
+    // each loaded one of these nothing named; a peer that has the number keeps what it has. AmbientFixtureStatePayload.
     AmbientFixtureState = 222,
     // CLIENT->HOST: a thing this client's own spawner rolled around its camera and did not bear: the product and the
     // place. Never relayed, not pre-world. The host judges it and makes the thing, which reaches every peer as any host
@@ -1438,13 +1438,13 @@ enum class ReliableKind : uint16_t {
     // lane. Late join: none, an act sent to its requester, not state. PROVISIONAL number, final at landing.
     // KerfurCommandAnswerPayload.
     KerfurCommandAnswer = 234,
-    // CLIENT->HOST: whether the player a walking mannequin hunts has it on screen, a LEVEL sent on each change of it, when that
-    // client becomes the walker's target (WalkerState); a copy's end sends nothing. The host answers the walker's own gaze reads
-    // with it while this client is the walker's target. Only the target's is taken; never relayed, not pre-world, nothing at
-    // late join (a joiner who is a target sends its level when it learns it). WalkerSeenPayload.
+    // CLIENT->HOST: whether this client's player has a walking mannequin's copy on screen, a LEVEL for every copy it has, sent for
+    // a new copy at once and then on each change; a copy's end takes back a "seen". The host answers the walker's own gaze reads
+    // true while a living client within reach says "seen". Never relayed, not pre-world, nothing at late join (a joiner judges
+    // its copies as it binds them). WalkerSeenPayload.
     WalkerSeen = 230,
-    // HOST->ALL: a walking mannequin of the host's: whether it stands still (`looking`) and the player it hunts, sent on each
-    // change of either and again to a joiner alone at its ready edge. A client holds one for a copy that is not here yet and
+    // HOST->ALL: a walking mannequin of the host's: whether it stands still (`looking`) and the player it hunts, sent at its
+    // claim, on each change of either and again to a joiner alone at its ready edge. A client holds one for a copy not here yet and
     // applies it at the copy's birth. Not relayed, not pre-world. WalkerStatePayload.
     WalkerState = 231,
     // HOST->ALL: the host's base computer shorted (a liquid on it, the host's own or a client's it judged): every client
@@ -1959,11 +1959,11 @@ enum class ReliableKind : uint16_t {
     GeneratorState = 270,
     GeneratorIntent = 271,
 
-    // Client to host: this client's shovel or rake scooped a trash pile, asked instead of run (its own turnIntoScrap
-    // is cancelled). The host queues the ask per sender and judges it (a live asker holding a shovel or a rake, in
-    // reach of a live pile) and runs the pile's turnIntoScrap on its copy; the scrap and the pile's end cross as props.
-    // Never relayed; not pre-world. Late join: none, an ask is an act. ChipScrapAskPayload.
-    ChipScrapAsk = 303,
+    // Client to host: this client's shovel or rake scooped a trash pile or dug a murder kerfur's grave, asked instead
+    // of run (its own turnIntoScrap or digOut is cancelled). The host queues the ask per sender and judges it (a live
+    // asker holding a shovel or a rake, in reach of a live pile or grave) and runs the pile's turnIntoScrap or the
+    // grave's digOut on its own. Never relayed; not pre-world. Late join: none, an ask is an act. ScoopAskPayload.
+    ScoopAsk = 303,
     // HOST->ALL: a finished garden hose of the host's, as its own save record, when it is new or changed, or its key once
     // when it went. A client lays it on its copy, tied to its faucet and sprinkler. Not relayed, not pre-world. Late
     // join: every hose again at the ready edge. BlobChunkPayload: [u8 op 1 state | 2 gone | 3 answer][wstr key][record if
@@ -2280,8 +2280,8 @@ struct PoseSnapshot {
     float   speed;
     uint8_t stateBits;
     // Vitals: each peer packs its own, the receiver draws the nameplate and never writes them
-    // back to a save. Continuous and lossy. One reader acts on one: the host's hit judge refuses a
-    // swinger whose healthFrac is 0 (only a health of zero or less encodes as 0).
+    // back to a save. Continuous and lossy. A healthFrac of 0 means dead: the sender encodes it for a
+    // health of zero or less and for its game's dead flag, and every judge of a player's life reads it.
     uint8_t healthFrac;  // health / maxHealth, quantized 0..255 (maxHealth is per-peer)
     uint8_t foodFrac;    // food  / kVitalScalarMax, quantized 0..255
     uint8_t sleepFrac;   // sleep / kVitalScalarMax, quantized 0..255
@@ -2435,7 +2435,7 @@ struct EntityPoseSnapshot {
                                          // NPCs carry it; the rest leave it zero with the bit clear.
     float    bodyYaw;     // 4  -- the visible body yaw of a kerfur, or of a mesh that turns apart from the actor
                           //       root (the fossil hound, the living Erie); valid iff kEntityPoseBitHasBodyYaw
-    uint8_t  stateBits;   // 1  -- bit0=inAir, bit1=hasLookAt, bit2=hasBodyYaw, bit3=hasKerfurState, bit4=kerfurSpooky, bit5=kerfurOnAtv
+    uint8_t  stateBits;   // 1  -- bit0=inAir, bit1=hasLookAt, bit2=hasBodyYaw, bit3=hasKerfurState; 0x10 is free
     uint8_t  kerfState;   // 1  -- the kerfur's command state; valid iff bit 3. Drives the parked mirror's state machine.
     uint8_t  kerfFace;    // 1  -- the kerfur's face material index; valid iff bit 3.
     uint8_t  _pad;        // 1  -- 4-byte alignment
@@ -2446,8 +2446,7 @@ static_assert(sizeof(EntityPoseSnapshot) == 44, "EntityPoseSnapshot must be 44 b
 inline constexpr uint8_t kEntityPoseBitHasLookAt = 0x02;  // lookAt{X,Y,Z} carries a valid head-look world target
 inline constexpr uint8_t kEntityPoseBitHasBodyYaw = 0x04;  // bodyYaw carries a valid visible-body world yaw
 inline constexpr uint8_t kEntityPoseBitHasKerfurState = 0x08;  // kerfState + kerfFace carry valid kerfur command/face
-inline constexpr uint8_t kEntityPoseBitKerfurSpooky   = 0x10;  // the kerfur is in its spooky/kill state
-inline constexpr uint8_t kEntityPoseBitKerfurOnAtv    = 0x20;  // the kerfur rides an ATV (attached to one on the host)
+// 0x10 is free.
 
 // The header of a pose batch datagram; N entries follow.
 struct EntityPoseBatchHeader {
@@ -2673,14 +2672,23 @@ struct ChildPropHitAskPayload {
 };
 static_assert(sizeof(ChildPropHitAskPayload) == 80, "ChildPropHitAskPayload must be 80 bytes");
 
-// A client's scoop of a trash pile (ChipScrapAsk): the pile's element id (element::kInvalidId, 0xFFFFFFFF, for a pile with
-// none) and its place. An id the host cannot resolve to a live pile is refused; only an ask with no id is found by place.
-struct ChipScrapAskPayload {
+// A client's dig with a shovel or a rake (ScoopAsk), `what` naming what it dug. A trash pile: its element id
+// (element::kInvalidId, 0xFFFFFFFF, for a pile with none) and its place; an id the host cannot resolve to a live pile
+// is refused, and only an ask with no id is found by place. A murder kerfur's grave: elementId is the host's fixture
+// number (AmbientFixtureState), and the place is not used to find it.
+namespace scoop_what {
+inline constexpr uint8_t kPile = 0;
+inline constexpr uint8_t kGrave = 1;
+inline constexpr uint8_t kLeaves = 200;  // Ghezra/Multivoid: a rake's sweep of fallen leaves, the place the leaf's
+}  // namespace scoop_what
+struct ScoopAskPayload {
     uint32_t elementId;
     float    x, y, z;
+    uint8_t  what;     // scoop_what
+    uint8_t  _pad[3];  // zero
 };
-static_assert(sizeof(ChipScrapAskPayload) == 16, "ChipScrapAskPayload must be 16 bytes");
-static_assert(sizeof(ChipScrapAskPayload) <= 256 - 20 - 8, "ChipScrapAskPayload must fit in one reliable datagram");
+static_assert(sizeof(ScoopAskPayload) == 20, "ScoopAskPayload must be 20 bytes");
+static_assert(sizeof(ScoopAskPayload) <= 256 - 20 - 8, "ScoopAskPayload must fit in one reliable datagram");
 
 // What the host counts of one item a player owns (ItemContentState), sent to that player alone. `op` 0 sets the contents of the
 // item named by `key` to `value` (the held item and the record of that key in the inventory); 1 gives back `value` to the item
@@ -3086,19 +3094,23 @@ inline constexpr uint8_t kBranch = 1;
 inline constexpr uint8_t kCensusEnd = 2;
 // An Ariral warp arrow the picnic leaves (arirShipVanishing_C), a saved actor that stands where it was put.
 inline constexpr uint8_t kShip = 3;
+// The grave a murder kerfur climbs out of (murderKerfuroDig_C), a saved actor that stands where it was dug.
+inline constexpr uint8_t kGrave = 4;
+// The step its kerfur comes out at; a higher one is sent as this.
+inline constexpr uint8_t kGraveLastStep = 7;
 }  // namespace ambient_fixture
 
-// A dirt hole, a beehive branch or a picnic warp arrow (AmbientFixtureState), or the end of a joiner's census (family
-// kCensusEnd, the rest zero).
+// A dirt hole, a beehive branch, a picnic warp arrow or a murder kerfur's grave (AmbientFixtureState), or the end of a
+// joiner's census (family kCensusEnd, the rest zero).
 struct AmbientFixtureStatePayload {
     uint32_t id;                // 4 -- the host's number for it
     float    x, y, z;           // 12
     float    pitch, yaw, roll;  // 12
     uint8_t  family;            // 1 -- ambient_fixture
-    uint8_t  alive;             // 1 -- 0: the branch or the warp arrow ended (a hole's end never crosses)
+    uint8_t  alive;             // 1 -- 0: the branch, the warp arrow or the grave ended (a hole's end never crosses)
     uint8_t  _pad[2];           // 2 -- zero
     WireKey  birthKey;          // 32 -- a branch: the key its nest had when the host first read it; a hole: len 0
-    uint8_t  hasNest;           // 1 -- a branch: the host's branch holds its nest now (read at every send)
+    uint8_t  state;             // 1 -- a branch: 1 while the host's holds its nest; a grave: its step; else 0
     uint8_t  _pad2[3];          // 3 -- zero
 };
 static_assert(sizeof(AmbientFixtureStatePayload) == 68, "AmbientFixtureStatePayload must be 68 bytes");
@@ -3348,14 +3360,14 @@ struct PhotoFlashAskPayload {
 static_assert(sizeof(PhotoFlashAskPayload) == 16, "PhotoFlashAskPayload must be 16 bytes");
 
 // A state family's prop (PropActState): its element id, the family's state kind (1 a treasure chest, 2 a bee box, 3 a switch, 4 a
-// butter churn's crank, 5 its level, 6 a vending machine, 7 a wasp nest, 8 a dodecahedron, 9 a rune, 10 fire, 11 an arir crate's alarm, 12 a stock prop (six bytes, coop/props/prop_act_kit), 13 a kitchen machine (ten), 14 a gadget (six), 15 a safe's lock and code (six), 16 a curio (six), 17 a critter (six), 18 a custom picture's name (0 to 60 bytes), 19 a prop's health (a float and the sync-time context byte, five bytes)) and the
+// butter churn's crank, 5 its level, 6 a vending machine, 7 a wasp nest, 8 a dodecahedron, 9 a rune, 10 fire, 11 an arir crate's alarm, 12 a stock prop (six bytes, coop/props/prop_act_kit), 13 a kitchen machine (ten), 14 a gadget (six), 15 a safe's lock and code (six), 16 a curio (six), 17 a critter (six), 18 a custom picture's name (0 to 60 bytes), 19 a prop's health (a float and the sync-time context byte, five bytes), 22 a kerfur box's colour (twelve bytes)) and the
 // family's own bytes of
 // state, `len` of them (a chest's one byte of flags; a hive's flags byte and its honey; a switch's on byte and its level byte; a
 // churn's crank one byte, its level the milk as a float and a butter byte; a vending machine's balance as an int32, a count byte and
 // that many int16 stocks; a nest's active byte; a dodecahedron's isActive byte; a rune's active byte; a crate's alarm byte; a stock
 // prop's class byte, flags byte and int32 value; a kitchen machine's the same six and then a float, a running microwave's seconds
 // left: ten; a gadget's the same six, a tripod's angles or a clock's alarm packed in the int32; a safe's the same six, its flags bit 0 `locked` and bits 1..4 the password's digit count, the int32 the
-// digits; a curio's and a critter's the same six, the prop's place in the family's class list, its flags and an int32 value).
+// digits; a curio's and a critter's the same six, the prop's place in the family's class list, its flags and an int32 value; a kerfur box's hue, saturation and value as floats).
 // The wire carries the 8 bytes before `bytes` and `len` bytes after them (the ShotReport shape). `join` is 1 for a joiner's
 // snapshot, which plays no transition. `pad` is zero, and a receiver refuses a message that sets it; the family's own `valid`
 // demands its exact length. The host sends every kind; a CLIENT sends one kind only, 19 (a prop it authors, damaged: its health),
@@ -3654,7 +3666,7 @@ inline constexpr uint8_t kAnomalyAskDigPillar = 1;   // the basalt pillar's ston
 inline constexpr uint8_t kAnomalyAskNisseWoken = 2;  // the sender woke with the Christmas tree up; the place is its body
 inline constexpr uint8_t kAnomalyAskPumpkinTake = 3; // the sender took the Halloween pumpkin at the place
 inline constexpr uint8_t kAnomalyAskTreeGifts = 4;   // the sender slept through midnight with the Christmas tree up
-inline constexpr uint8_t kAnomalyAskMurderfurDig = 5;  // the sender dug the buried murderfur at the place
+// 5 is free.
 inline constexpr uint8_t kAnomalyAskBloodSkeleton = 6; // the blood skeleton's trigger at the place ran on the sender
 inline constexpr uint8_t kAnomalyAskStepper = 7;       // the stepper at the place was triggered on the sender
 inline constexpr uint8_t kAnomalyAskRoz = 8;           // the Rozital ship at the place was triggered on the sender
@@ -3924,7 +3936,7 @@ struct PropPropsStatePayload {
 };
 static_assert(sizeof(PropPropsStatePayload) == 9, "PropPropsStatePayload must be 9 bytes");
 
-// Whether a client's player has the walking mannequin it is hunted by on screen (WalkerSeen).
+// Whether a client's player has a walking mannequin's copy on screen (WalkerSeen).
 struct WalkerSeenPayload {
     WireKey key;       // 32 -- the walker's prop key
     uint8_t seen;      // 1  -- 0 or 1
@@ -4914,6 +4926,10 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // Piece (a guest takes up a laid rug or poster, coop/building/roll_act) names the
                                      // building piece by `eid` and carries op 1 in verb[0]. No state kind.
                                      Piece = 43,
+                                     // KerfurColour (a guest's pick on a coloured kerfur box, coop/props/prop_act_kerfur_colour)
+                                     // carries the colour's red, green and blue in `verb`, three floats; its state kind is 22,
+                                     // the box's hsv.
+                                     KerfurColour = 44,
                                      // Ghezra/Multivoid's families, from 201: a client's goose plush break, run by the host
                                      // (coop/props/prop_act_goose); op 1, no argument, no state kind. Snowman
                                      // (coop/props/prop_act_snowman): op 1 a growth (verb[1..4] the snowball's eid), op 2 a
@@ -6174,12 +6190,14 @@ inline constexpr uint8_t kItemActivateFlag_HasActorKey = 0x01;
 // victim's puppet, rebuilt on the victim's own player with only the arguments the Blueprint reads.
 // `hit` of addDamage travels as a default hit result and `skipSetting` as false. Host-authored, so
 // the receiver checks the format only: a zero-damage knock-down and a lethal 1E+27 are both real.
-// The last verb is no hit: a creature that takes what a player holds asks for it, and the victim's own
+// ForceDrop is no hit: a creature that takes what a player holds asks for it, and the victim's own
 // player lets go of it, which the game's puppet, holding nothing of its own, cannot do for it.
+// Plain is a hit made by `Add Player Damage` itself, which adds no bleeding, as the murder kerfur's spike is.
 inline constexpr uint8_t kPlayerHitVerbAddDamage = 0;  // v0 = impact
 inline constexpr uint8_t kPlayerHitVerbPunch     = 1;  // v0 = fullBody, v1 = boneImp, v2 = damageLocation
 inline constexpr uint8_t kPlayerHitVerbForceDrop = 2;  // the player's forceDrop(); nothing else of the payload is read
-inline constexpr uint8_t kPlayerHitVerbIgnite    = 3;  // damage = the ignite's fuel; a creature's flame (the Firetank)
+inline constexpr uint8_t kPlayerHitVerbPlain     = 3;  // v0 = damageLocation; no blood
+inline constexpr uint8_t kPlayerHitVerbIgnite    = 4;  // damage = the ignite's fuel; a creature's flame (the Firetank)
 inline constexpr uint8_t kPlayerHitBoneCount     = 6;  // bone: None, chest, head, pelvis, torso, lowlegs
 // cue: a sound the hit's maker plays in 2D beside the verb, which the host refused and the victim plays.
 inline constexpr uint8_t kPlayerHitCueNone       = 0;
@@ -6195,8 +6213,8 @@ struct PlayerHitPayload {
     uint8_t  bone;             // punch's bn1 as an index into the six names; 0 (None) for addDamage
     uint8_t  cue;              // kPlayerHitCue*
     uint8_t  pad;              // 0, ignored
-    uint32_t sourceEid;        // the creature's Npc element, which addDamage's `actor` becomes on the victim's
-                               // machine; 0 = a null actor
+    uint32_t sourceEid;        // the creature's element (an Npc's, or a creature prop's), whose copy on the victim's
+                               // machine becomes addDamage's `actor` or the damage verb's source; 0 = a null actor
     float    damage;           // raw amount; the victim's armor and branches act on it
     float    v0[3];
     float    v1[3];
@@ -6278,7 +6296,7 @@ struct CrematorHitPayload {
 static_assert(sizeof(CrematorHitPayload) == 40, "CrematorHitPayload must be 40 bytes");
 static_assert(sizeof(CrematorHitPayload) <= 256 - 20 - 8, "CrematorHitPayload must fit in one reliable datagram");
 
-// WispGrab, host to one victim: the host's wisp is grabbing this client's puppet, and the host
+// WispGrab, host to one victim: the host's wisp is grabbing this client's puppet; the host
 // tells the victim to ragdoll-die after a fixed delay. The
 // receiver requires slot 0 as sender and its own element id as victim.
 struct WispGrabPayload {
@@ -6290,14 +6308,13 @@ static_assert(sizeof(WispGrabPayload) == 12, "WispGrabPayload must be exactly 12
 static_assert(sizeof(WispGrabPayload) <= 256 - 20 - 8,
               "WispGrabPayload must fit in one reliable datagram");
 
-// WispTear, host to all: play the tear on the local wisp mirror and hold the victim's puppet at
-// its grab socket for holdMs, after which the wisp hunts on; on the victim's own machine there is no self-puppet.
+// WispTear, host to all: play the tear on the local wisp mirror and attach the victim's puppet to
+// its grab socket; on the victim's own machine there is no self-puppet.
 struct WispTearPayload {
     uint32_t wispElementId;    // the killerwisp NPC Element id -> resolve the local mirror
     uint32_t victimSlot;       // cross-peer Registry slot of the victim (whose puppet to hold)
-    uint32_t holdMs;           // how long it is held, the victim's killDelayMs
 };
-static_assert(sizeof(WispTearPayload) == 12, "WispTearPayload must be exactly 12 bytes");
+static_assert(sizeof(WispTearPayload) == 8, "WispTearPayload must be exactly 8 bytes");
 static_assert(sizeof(WispTearPayload) <= 256 - 20 - 8,
               "WispTearPayload must fit in one reliable datagram");
 
@@ -6402,10 +6419,6 @@ struct FireflySpawnPayload {
     float z;
 };
 static_assert(sizeof(FireflySpawnPayload) == 12, "FireflySpawnPayload must be 12 bytes");
-
-// A ChipScrapAskPayload whose element id is kChipScrapLeavesId is a rake's sweep of fallen leaves, not a pile's scoop, its
-// place the leaf's (coop/props/chip_scrap_sync).
-inline constexpr uint32_t kChipScrapLeavesId = 0xFFFFFFFEu;
 
 // One cosmetic emitter cue (EventCue): the registry index and the world position. cueId is on the
 // wire and the registry is append-only.

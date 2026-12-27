@@ -550,8 +550,6 @@ void PowerThePc(void* me, uint64_t t);
 int EnterPcOn(coop::net::Session& session, void* me, uint64_t t, int tab);
 bool ParkedMode();
 void ParkedStep(coop::net::Session& session, bool host, uint64_t t);
-bool WispHuntMode();
-void WispHuntStep(coop::net::Session& session, bool host, uint64_t t);
 bool BreakerMode();
 void BreakerStep(coop::net::Session& session, bool host, uint64_t t);
 bool NailHammerMode();

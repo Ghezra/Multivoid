@@ -58,15 +58,13 @@ const LookAt* PlaceOf(void* target, const B::Look& look) {
     for (const LookAt& at : g_lookAt)
         if (at.cls == cls && at.look == &look) return at.offset < 0 ? nullptr : &at;
     LookAt at{cls, &look, -1, 0};
-    if (look.kind == B::Look::Kind::Int || look.kind == B::Look::Kind::Float || look.kind == B::Look::Kind::Asset ||
-        look.kind == B::Look::Kind::Timeline || look.kind == B::Look::Kind::Player ||
-        look.kind == B::Look::Kind::PropMesh) {
-        at.offset = R::FindPropertyOffset(cls, look.property);
-    } else {
+    if (look.kind == B::Look::Kind::Bool || ActorFlag(look)) {
         const wchar_t* const name = look.kind == B::Look::Kind::ActorHidden  ? L"bHidden"
                                     : look.kind == B::Look::Kind::ActorSolid ? L"bActorEnableCollision"
                                                                              : look.property;
         if (!R::FindBoolProperty(cls, name, at.offset, at.mask)) at.offset = -1;
+    } else {
+        at.offset = R::FindPropertyOffset(cls, look.property);
     }
     g_lookAt.push_back(at);
     return at.offset < 0 ? nullptr : &g_lookAt.back();
@@ -106,7 +104,7 @@ void* BodyOf(int32_t slot) {
     return puppet && puppet->valid() ? puppet->actor() : nullptr;
 }
 
-// The component a PropMesh look names on `creature`; null when the class has no such member.
+// The component (a mesh, an arrow, a timeline, a sound) the look's property names; null when the class has none.
 void* ComponentOf(void* creature, const B::Look& look) {
     void* const target = HolderOf(creature, look);
     const LookAt* const at = target ? PlaceOf(target, look) : nullptr;
@@ -154,18 +152,11 @@ bool WritePropMesh(void* mirror, const B::Look& look, uint32_t hash) {
     return ue_wrap::engine::SetComponentVisible(component, true, false);
 }
 
-// The timeline a Timeline look names on `creature`; null when the class has no such member.
-void* TimelineOf(void* creature, const B::Look& look) {
-    void* const target = HolderOf(creature, look);
-    const LookAt* const at = target ? PlaceOf(target, look) : nullptr;
-    return at ? ObjectAt(target, at->offset) : nullptr;
-}
-
 // The copy's timeline set to the host's: one already running goes on by itself, so a look told again restarts nothing;
 // a resting one is started and moved to the host's place, its update moving what it moves in this very call. The host's
 // at rest ends one still running here, and one that never ran is not touched.
 bool WriteTimeline(void* mirror, const B::Look& look, int32_t value) {
-    void* const timeline = TimelineOf(mirror, look);
+    void* const timeline = ComponentOf(mirror, look);
     TL::State state;
     if (!TL::Read(timeline, state)) return false;
     if (value >= 0) {
@@ -180,10 +171,108 @@ bool WriteTimeline(void* mirror, const B::Look& look, int32_t value) {
            TL::Stop(timeline);
 }
 
+constexpr float kAimStep = 4.f;
+constexpr int32_t kAimYaws = 90, kAimPitches = 46;
+static_assert(kAimYaws * kAimPitches - 1 == B::kAimMax);
+
+bool ReadAim(void* creature, const B::Look& look, int32_t& out) {
+    ue_wrap::FRotator turn;
+    if (!ue_wrap::engine::TryGetComponentRelativeRotation(ComponentOf(creature, look), turn) ||
+        !std::isfinite(turn.Pitch) || !std::isfinite(turn.Yaw))
+        return false;
+    out = AimValue(turn.Pitch, turn.Yaw);
+    return true;
+}
+
+bool WriteAim(void* mirror, const B::Look& look, int32_t value) {
+    void* const component = ComponentOf(mirror, look);
+    ue_wrap::FRotator turn;
+    AimTurn(value, turn.Pitch, turn.Yaw);
+    return component && ue_wrap::engine::SetComponentRelativeRotation(component, turn);
+}
+
+bool ReadFade(void* creature, const B::Look& look, int32_t& out) {
+    TL::State state;
+    if (!TL::Read(ComponentOf(creature, look), state)) return false;
+    out = !state.reverse && state.position > 0.f ? 1 : 0;
+    return true;
+}
+
+// The copy's timeline turned the way the host's heads, from where it stands: nothing when it heads that way already.
+bool WriteFade(void* mirror, const B::Look& look, bool on) {
+    void* const timeline = ComponentOf(mirror, look);
+    TL::State state;
+    if (!TL::Read(timeline, state)) return false;
+    if (on == (!state.reverse && (state.playing || state.position > 0.f))) return true;
+    return on ? TL::Play(timeline) : TL::Reverse(timeline);
+}
+
+bool ReadPitch(void* creature, const B::Look& look, int32_t& out) {
+    float pitch = 0.f;
+    if (!ue_wrap::component_calls::ReadPitchMultiplier(ComponentOf(creature, look), pitch) || !std::isfinite(pitch))
+        return false;
+    out = static_cast<int32_t>(std::clamp(std::round(pitch * 10.f), static_cast<float>(look.min),
+                                          static_cast<float>(look.max)));
+    return true;
+}
+
+// The steps of a Hue look's three parts.
+constexpr uint32_t kHueSteps = 4095, kShadeSteps = 1023;
+
+uint32_t HueStep(float part, float top, uint32_t steps) {
+    return static_cast<uint32_t>(std::lround(std::clamp(part, 0.f, top) / top * static_cast<float>(steps)));
+}
+
+bool ReadHue(void* creature, const B::Look& look, int32_t& out) {
+    void* const target = HolderOf(creature, look);
+    const LookAt* const at = target ? PlaceOf(target, look) : nullptr;
+    if (!at) return false;
+    ue_wrap::FVector hsv;
+    std::memcpy(&hsv, static_cast<const uint8_t*>(target) + at->offset, sizeof(hsv));
+    return HueValue(hsv.X, hsv.Y, hsv.Z, out);
+}
+
+bool WriteHue(void* mirror, const B::Look& look, int32_t value) {
+    ue_wrap::FVector hsv;
+    HueParts(value, hsv.X, hsv.Y, hsv.Z);
+    void* const target = HolderOf(mirror, look);
+    return target && ue_wrap::field_io::WriteVectorProperty(target, look.property, hsv);
+}
+
 }  // namespace
+
+bool HueValue(float hue, float saturation, float value, int32_t& out) {
+    if (!std::isfinite(hue) || !std::isfinite(saturation) || !std::isfinite(value)) return false;
+    out = static_cast<int32_t>((HueStep(hue, 360.f, kHueSteps) << 20) | (HueStep(saturation, 1.f, kShadeSteps) << 10) |
+                               HueStep(value, 1.f, kShadeSteps));
+    return true;
+}
+
+void HueParts(int32_t packed, float& hue, float& saturation, float& value) {
+    const uint32_t bits = static_cast<uint32_t>(packed);
+    hue = static_cast<float>(bits >> 20) * 360.f / static_cast<float>(kHueSteps);
+    saturation = static_cast<float>((bits >> 10) & kShadeSteps) / static_cast<float>(kShadeSteps);
+    value = static_cast<float>(bits & kShadeSteps) / static_cast<float>(kShadeSteps);
+}
+
+int32_t AimValue(float pitch, float yaw) {
+    const int32_t turns = static_cast<int32_t>(std::lround(yaw / kAimStep)) % kAimYaws;
+    const int32_t rise =
+        std::clamp(static_cast<int32_t>(std::lround((pitch + 90.f) / kAimStep)), 0, kAimPitches - 1);
+    return (turns + kAimYaws) % kAimYaws + kAimYaws * rise;
+}
+
+void AimTurn(int32_t value, float& pitch, float& yaw) {
+    yaw = static_cast<float>(value % kAimYaws) * kAimStep;
+    pitch = static_cast<float>(value / kAimYaws) * kAimStep - 90.f;
+}
 
 bool Read(void* creature, const B::Look& look, const T::Lists* lists, int32_t& out) {
     if (look.kind == B::Look::Kind::PropMesh) return ReadPropMesh(creature, look, out);
+    if (look.kind == B::Look::Kind::Aim) return ReadAim(creature, look, out);
+    if (look.kind == B::Look::Kind::Fade) return ReadFade(creature, look, out);
+    if (look.kind == B::Look::Kind::Pitch) return ReadPitch(creature, look, out);
+    if (look.kind == B::Look::Kind::Hue) return ReadHue(creature, look, out);
     void* const target = ActorFlag(look) ? creature : HolderOf(creature, look);
     const LookAt* const at = target ? PlaceOf(target, look) : nullptr;
     if (!at) return false;
@@ -228,6 +317,16 @@ bool Write(void* mirror, uint32_t eid, const B::Family& family, const B::Look& l
         if (!WriteAsset(mirror, family, look, asset)) return false;
     } else if (look.kind == B::Look::Kind::Timeline) {
         if (!WriteTimeline(mirror, look, value)) return false;
+    } else if (look.kind == B::Look::Kind::Aim) {
+        if (!WriteAim(mirror, look, value)) return false;
+    } else if (look.kind == B::Look::Kind::Fade) {
+        if (!WriteFade(mirror, look, value != 0)) return false;
+    } else if (look.kind == B::Look::Kind::Hue) {
+        if (!WriteHue(mirror, look, value)) return false;
+    } else if (look.kind == B::Look::Kind::Pitch) {
+        if (!ue_wrap::component_calls::SetPitchMultiplier(ComponentOf(mirror, look),
+                                                          static_cast<float>(value) / 10.f))
+            return false;
     } else {
         void* const target = HolderOf(mirror, look);
         namespace F = ue_wrap::field_io;
@@ -246,7 +345,10 @@ bool Write(void* mirror, uint32_t eid, const B::Family& family, const B::Look& l
 }
 
 bool Same(B::Look::Kind kind, int32_t a, int32_t b) {
-    return kind == B::Look::Kind::Timeline ? (a < 0) == (b < 0) : a == b;
+    if (kind == B::Look::Kind::Timeline) return (a < 0) == (b < 0);
+    // A roll's pitch follows its speed: a tenth is no news, or each run-up would be ten messages.
+    if (kind == B::Look::Kind::Pitch) return std::abs(a - b) < 2;
+    return a == b;
 }
 
 int32_t AgedPlace(int32_t value, uint64_t waitedMs, int32_t lengthMs) {
@@ -258,7 +360,7 @@ int32_t AgedPlace(int32_t value, uint64_t waitedMs, int32_t lengthMs) {
 
 int32_t LengthMs(void* creature, const B::Look& look) {
     float seconds = 0.f;
-    if (!TL::Length(TimelineOf(creature, look), seconds) || !std::isfinite(seconds) || !(seconds > 0.f)) return 0;
+    if (!TL::Length(ComponentOf(creature, look), seconds) || !std::isfinite(seconds) || !(seconds > 0.f)) return 0;
     return static_cast<int32_t>(std::min(std::lround(seconds * 1000.f), static_cast<long>(B::kTimelineMaxMs)));
 }
 

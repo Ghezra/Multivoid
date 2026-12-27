@@ -23,8 +23,11 @@
 #include <atomic>
 #include <chrono>
 #include <mutex>
+#include <set>
 
 namespace coop::local_body {
+
+coop::subscription::SubscriberList<> skinMoved{"local_body::skinMoved"};
 
 namespace {
 
@@ -52,6 +55,8 @@ std::string g_lastUnwearable;
 std::string g_pickedHere;       // the skin file picked in this process: a failure of it is told
 bool        g_filesRead = false;   // the skin folder was asked for, for a pick of an earlier run
 bool        g_toldOnlyYou = false; // told this session that others see the backup of a skin file
+bool        g_onStandIn = false;   // this body wears another than the pick, as last told to skinMoved
+std::set<std::string> g_saidGone;  // the skin files said to be gone, each once a process
 
 std::mutex  g_uiMutex;          // guards g_skinUi and g_backupUi
 std::string g_skinUi, g_backupUi;
@@ -91,6 +96,16 @@ void TellOnlyYou() {
 }  // namespace
 
 uint32_t SaidOnlyYou() { return g_saidOnlyYou; }
+
+void SayPickGone() {
+    UE_ASSERT_GAME_THREAD("local_body::SayPickGone");
+    if (!coop::skins::IsFileSkin(g_skin) || !g_saidGone.insert(g_skin).second) return;
+    UE_LOGW("local_body: the skin folder holds no good file of the pick -- the backup is worn; the choice is kept");
+    coop::hint_feed::Say(l10n::T("The skin file you chose is gone or damaged: you wear your backup skin."),
+                         coop::hint_feed::Kind::Refusal);
+}
+
+uint32_t SaidPickGone() { return static_cast<uint32_t>(g_saidGone.size()); }
 
 void SetInitialSkin(const std::string& pick, const std::string& backup) {
     // A MALFORMED ini value falls back to the STOCK BODY. The retired `kDefaultSkinName`
@@ -184,12 +199,14 @@ void RequestSkin(const std::string& name) {
         }
         if (!kept) SayNotKept();
         if (g_pickListener.picked) g_pickListener.picked(name);  // what the server gives out, before the record
+        const bool moved = g_skin != name;
         SetSkinInternal(name);
         g_applied = false;  // Tick re-applies to the local pawn (also un-latches a pak-missing skip)
         UE_LOGI("local_body: skin -> '%s' (%s; applying to local body + announcing)", name.c_str(),
                 kept ? "persisted" : "NOT persisted");
         AnnounceIfChanged(before);
         if (g_pickListener.announced) g_pickListener.announced();
+        if (moved) skinMoved.Call();
         g_lastUnwearable.clear();  // a new pick's failure is said anew
         if (file) {
             g_pickedHere = name;
@@ -277,6 +294,10 @@ void Tick() {
     // Asked each tick (BodySkin): the body moves to the pick once a probe finds it.
     const std::string& worn = BodySkin();
     const bool cannotWear = worn != g_skin;
+    if (cannotWear != g_onStandIn) {
+        g_onStandIn = cannotWear;
+        skinMoved.Call();
+    }
     if (cannotWear && coop::skins::IsFileSkin(g_skin)) {
         // Nothing while it is being made; once per choice when it cannot be.
         if (g_lastUnwearable != g_skin && coop::client_model::CanWear(g_skin) == coop::client_model::Wearable::No) {
@@ -284,7 +305,8 @@ void Tick() {
             UE_LOGW("local_body: the skin file %s cannot be worn -- wearing '%s'; the choice is kept",
                     g_skin.c_str(), worn.c_str());
             char line[256];
-            if (g_pickedHere == g_skin &&
+            // A file the folder no longer holds is said by SayPickGone instead.
+            if (g_pickedHere == g_skin && coop::file_skins::Held(g_skin) &&
                 l10n::Fmt(line, sizeof(line), l10n::T("Your skin '%s' could not be loaded. You wear your backup skin."),
                           coop::skin_label::Of(g_skin).c_str()) >= 0)
                 coop::hint_feed::Say(std::string(line), coop::hint_feed::Kind::Refusal);

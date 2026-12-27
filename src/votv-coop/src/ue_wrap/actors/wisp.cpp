@@ -99,7 +99,8 @@ bool ResolveFromClass(void* cls) {
 
     void* moveFn = R::FindFunction(cls, L"moveToTarg");
     void* walkFn = R::FindFunction(cls, L"Walk");
-    if (!moveFn || !walkFn) UE_LOGW("wisp: moveToTarg=%p or Walk=%p not found -- a picked target is not walked to", moveFn, walkFn);
+    if (!moveFn || !walkFn)
+        UE_LOGW("wisp: moveToTarg=%p or Walk=%p not found -- a picked target is not walked to", moveFn, walkFn);
 
     g_wispCls      = cls;
     g_tryGrabOff   = tryGrabOff;
@@ -183,15 +184,16 @@ bool WriteTarget(void* wisp, void* pawnOrNull) {
     return true;
 }
 
-bool CanReach(void* wisp, void* target) {
+bool CanReach(void* wisp, void* target, ue_wrap::trace::Hit& hit) {
+    hit = {};
     if (!wisp || !target) return false;
-    // canReach parity: the native gate traces lib_obj.obj_statDyn = {WorldStatic, WorldDynamic} --
-    // exactly trace::LineBlockedStatDyn's set, the primitive this shares with nameplate occlusion.
-    // Unresolvable (-1) -> blocked, the native default.
+    // canReach parity: the native gate traces lib_obj.obj_statDyn = {WorldStatic, WorldDynamic} with the target
+    // itself ignored. Unresolvable -> blocked, the native default.
     ue_wrap::FVector start{}, end{};   // unread: blocked, as unresolvable is
     if (!ue_wrap::engine::TryGetActorLocation(wisp, start) || !ue_wrap::engine::TryGetActorLocation(target, end))
         return false;
-    return ue_wrap::trace::LineBlockedStatDyn(wisp, start, end) == 0;
+    const uint8_t types[2] = {0, 1};
+    return ue_wrap::trace::LineHitForObjects(wisp, start, end, types, 2, &target, 1, &hit) && !hit.blocked;
 }
 
 bool GrabSocketWorldLocation(void* wisp, ue_wrap::FVector& out) {
@@ -334,10 +336,9 @@ bool Walk(void* wisp) { return EnsureResolved() && CallVerb(wisp, g_walkFn); }
 // ---- tear-mirror substrate -----------------------------------------------------------
 
 namespace {
-// The killerWispAnim1 montage asset (the `fatality` section lives in it). Resolved once via
-// FindObject by leaf name; held by its slot, so one the collector took is found again. UAnimMontage
-// objects are cooked assets, present once the wisp class loads. Empty until resolvable.
-ue_wrap::CachedObjRef g_fatalityMontage;
+// The killerWispAnim1 montage asset (the `fatality` section lives in it): found by its
+// leaf name at a use, held while it lives, found again after it is gone.
+CachedObjRef g_fatalityMontage;
 void* g_montagePlayFn   = nullptr;  // UAnimInstance::Montage_Play
 void* g_montageJumpFn   = nullptr;  // UAnimInstance::Montage_JumpToSection
 
@@ -480,11 +481,9 @@ bool ReadGlow(void* wispActor, Glow& out) {
 bool PlayFatalityMontage(void* wisp) {
     void* anim = BodyAnimInstance(wisp);
     if (!anim) { UE_LOGW("wisp: PlayFatalityMontage -- no live body AnimInstance"); return false; }
-    // Resolve the montage asset + the two AnimInstance UFunctions once.
+    // The montage goes with the wisp's class, so it is held by slot; the two AnimInstance functions stay.
     if (!g_fatalityMontage.Alive())
         g_fatalityMontage.Set(R::FindObject(L"killerWispAnim1_Skeleton_Montage", L"AnimMontage"));
-    if (!g_fatalityMontage.Alive())
-        g_fatalityMontage.Set(R::FindObject(L"killerWispAnim1_Skeleton_Montage", nullptr));  // class-agnostic retry
     void* const montage = g_fatalityMontage.Get();
     if (!g_montagePlayFn || !g_montageJumpFn) {
         if (void* aiCls = R::FindClass(L"AnimInstance")) {

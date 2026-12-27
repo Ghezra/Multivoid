@@ -26,6 +26,7 @@
 #include "coop/creatures/creature_show_copy.h"
 #include "coop/creatures/creature_show_wire.h"
 #include "coop/creatures/kerfur_command_wire.h"
+#include "coop/creatures/murderfur_target.h"
 #include "coop/creatures/walker_target_rule.h"
 #include "coop/element/intent_authority.h"
 #include "coop/element/portable_identity.h"
@@ -70,7 +71,12 @@
 #include "coop/server_skins/server_skins.h"
 #include "coop/skin_convert/skin_convert.h"
 #include "coop/skin_file/skin_file.h"
+#include "coop/skin_import/skin_import.h"
 #include "coop/world/explosion_recipe.h"
+#include "ui/native_row_heights.h"
+#include "ui/skins_screen/convert_list.h"
+#include "ui/skins_screen/convert_words.h"
+#include "ui/skins_screen/skins_view.h"
 
 namespace harness::session_selftests {
 
@@ -140,6 +146,8 @@ void RunAll() {
     coop::chat_rate::RunChatRateSelftest();
     // And the walker's target rule (keep, lose, acquire, fall back): no honest run reads the players with another one nearer.
     coop::walker_target::RunSelftest();
+    // And the murder kerfur's (keep by its own count of unseen looks, acquire, nobody): a run gives it no chosen looks.
+    coop::murderfur_target::RunSelftest();
     // And the commands' line splitter, target resolver, registry and dispatcher: a resolver that
     // picks the wrong player kicks the wrong player, and a wrong pick reads as working until then.
     coop::commands::RunSelftest();
@@ -261,8 +269,20 @@ void RunAll() {
     // And the host's skin row: no honest host sends one out of its bounds.
     coop::server_skins::RunSelftest();
     // And the model converter: a joint laid in the wrong place or a byte read past a stranger's file shows only on the
-    // one model that meets it, and nothing calls it yet but this.
+    // one model that meets it.
     coop::skin_convert::RunSelftest();
+    // And skin import: a title that names a path or a device, or a title written over the wrong bytes, shows only on the
+    // one file that meets it.
+    coop::skin_import::RunSelftest();
+    // And the places of a windowed list's rows: a row with a head is met only by the screen that has one.
+    ui::native_row_heights::RunSelftest();
+    // And what the skins screen lists: a sixth file, a refused one and a folder past its bound are states a player's folder
+    // has and a rig's seldom does.
+    ui::skins_view::RunSelftest();
+    // And the list of models to convert and its words: a path on another computer, a hundred and first model and most
+    // refusals are met by no rig's folder.
+    ui::convert_list::RunSelftest();
+    ui::convert_words::RunSelftest();
     // And the module selftests no LAN drill stages (join beacon, nickname arbiter and trims, novelty cap, the prop turn).
     coop::boot_selftests::RunOnce();
 }

@@ -16,6 +16,18 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/host_bar.cpp
     src/ui/native_screen_page.cpp
     src/ui/native_row_list.cpp
+    src/ui/native_row_heights.cpp
+    src/ui/skins_screen/skins_entry.cpp
+    src/ui/skins_screen/skins_pane.cpp
+    src/ui/skins_screen/skins_pieces.cpp
+    src/ui/skins_screen/skins_screen.cpp
+    src/ui/skins_screen/skins_tabs.cpp
+    src/ui/skins_screen/skins_tiles.cpp
+    src/ui/skins_screen/skins_view.cpp
+    src/ui/skins_screen/convert_list.cpp
+    src/ui/skins_screen/convert_page.cpp
+    src/ui/skins_screen/convert_pane.cpp
+    src/ui/skins_screen/convert_words.cpp
     src/ui/native_tabs.cpp
     src/ui/skin_thumbs.cpp
     src/ui/native_screen_picture_list.cpp
@@ -81,6 +93,7 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/boot_warning_dialog.cpp
     src/ui/game_build_dialog.cpp
     src/ui/open_in_windows.cpp
+    src/ui/file_window.cpp
     src/ui/content_offer_dialog.cpp
     src/ui/settings_check_dialog.cpp
     src/ui/end_reason_dialog.cpp

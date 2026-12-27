@@ -4,7 +4,7 @@
 
 #include "coop/session/subsystems.h"
 #include "coop/session/world_event_subsystems.h"  // the world-event lanes' teardown
-#include "coop/props/chip_scrap_sync.h"  // a shovel's or rake's scoop of a trash pile is the host's
+#include "coop/props/scoop.h"  // a shovel's or rake's dig at a trash pile or a grave is the host's
 #include "coop/creatures/erie_sync.h"  // the Erie family's world actors
 #include "coop/element/registry.h"  // ReportBandPeaksAtSessionEnd
 #include "ue_wrap/core/gc_pin.h"
@@ -46,7 +46,7 @@
 #include "coop/player/level_visit.h"
 #include "coop/player/puppet_hide.h"
 #include "coop/player/sleep_sync.h"
-#include "coop/creatures/wisp_attack_sync.h"  // Killer Wisp coop: host detect + neutralize + relay
+#include "coop/creatures/wisp_attack_sync.h"  // Killer Wisp coop: the host's pick, close and relay
 #include "coop/creatures/wisp_grab_hold.h"  // Killer Wisp: grab-window body placement (per-slot/full teardown)
 #include "coop/creatures/wisp_tear_mirror.h"  // Killer Wisp coop: victim kill + tear mirror
 #include "coop/items/player_inventory_sync.h"  // per-player inventory (host file scaffold)
@@ -125,6 +125,8 @@
 #include "coop/creatures/kerfur_dress_sync.h"   // an Omega's outfit and its pat
 #include "coop/creatures/creature_show_copy.h"  // the states held for unbound mirrors
 #include "coop/creatures/creature_show_host.h"  // the hooks and the marks of the shows
+#include "coop/creatures/family_prop.h"  // the prop copies of creature families
+#include "coop/creatures/murderfur_hunt.h"  // whom the host's murder kerfur hunts
 #include "coop/creatures/follower_host.h"  // the following Ariral's shove mark
 #include "coop/creatures/creature_carry.h"  // what a host's creature carries
 #include "coop/creatures/creature_shove.h"  // the props a creature's shove moved
@@ -208,7 +210,6 @@
 #include "coop/world/easter_sync.h"
 #include "coop/creatures/hunt_target.h"
 #include "coop/creatures/erie_hunt_sync.h"
-#include "coop/creatures/murderfur_sync.h"
 #include "coop/world/world_relay_sync.h"
 #include "coop/world/shared_scare_sync.h"
 #include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
@@ -371,6 +372,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::npc_mirror_brain::OnDisconnect();  // what the graph watches refused, and every mark
     coop::creature_show_copy::OnDisconnect();  // the states held for unbound mirrors, the host's words about them
     coop::creature_show_host::OnDisconnect();  // the last guest left or the session ended: hooks and marks off
+    coop::family_prop::OnDisconnect();  // the prop copies forgotten
     coop::wisp_field::OnDisconnect();  // the gravity a blue wisp's copy still holds goes back
     coop::follower_host::OnDisconnect();  // the shove run's mark
     coop::let_go_request::OnDisconnect();  // the open requests end, the holds let pass are forgotten
@@ -388,7 +390,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::orb_authority::OnDisconnect(edge);  // the encounters the host was judging; on LastPeerLeft it keeps them
     coop::ufo_sync::OnDisconnect();  // the paths sent and pending
     coop::puppet_identity::OnDisconnect();  // the resolved classes and stubs, the grunt window
-    coop::chip_scrap_sync::OnDisconnect();
+    coop::scoop::OnDisconnect();
     coop::erie_sync::OnDisconnect();
     coop::roach_sync::OnDisconnect();  // drop snapshot assembly + tracked set + baselines
     coop::hook_sync::OnDisconnect();  // same, for every hook mirror, anchored included
@@ -429,7 +431,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::level_visit::OnDisconnect(edge);
     coop::puppet_hide::OnDisconnect();  // every copy hidden for a dream or a visit is shown
     coop::sleep_rest::OnDisconnect(edge);  // the session ended: a rest goes back; a host's last client left: its sleep is declared again
-    coop::wisp_attack_sync::OnDisconnect(edge);  // the picks and the victims taken; on LastPeerLeft the open grab windows stay
+    coop::wisp_attack_sync::OnDisconnect(edge);  // the picks and the holds; on LastPeerLeft the open grab windows stay
     coop::wisp_tear_mirror::OnDisconnect();  // clear any armed victim-death deadline
     coop::wisp_grab_hold::OnDisconnect();  // release a live self-grab (un-strand MOVE_None) and drop the holds
     coop::player_inventory_sync::OnDisconnect();  // client: clear the send-dedup and any pending apply; host: nothing
@@ -444,6 +446,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::verb_lanes::OnDisconnect();  // and each verb lane's counters and summary line (a sender's queue goes with its slot)
     coop::kerfus_lanes::OnDisconnect();  // and the Kerfus lanes' records and waiting states
     coop::served_player::OnDisconnect();  // and every served robot's record: its seams disarm
+    coop::murderfur_hunt::OnDisconnect();  // the murder kerfurs' hunts forgotten
     coop::storm_target::OnDisconnect();
     coop::broom_push::OnDisconnect();  // forget pushes not yet handed on
     coop::puppet_carry_drive::OnDisconnect();  // drop all puppet-held clump drives
@@ -500,7 +503,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::easter_sync::OnDisconnect();
     coop::hunt_target::OnDisconnect();
     coop::erie_hunt_sync::OnDisconnect();
-    coop::murderfur_sync::OnDisconnect();
     coop::world_relay_sync::OnDisconnect();
     coop::shared_scare_sync::OnDisconnect();
     coop::kerfur_hold_sync::OnDisconnect();

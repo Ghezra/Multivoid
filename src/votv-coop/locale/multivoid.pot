@@ -29,6 +29,11 @@ msgstr[1] ""
 msgid "%1$d of %2$d"
 msgstr ""
 
+#: src/coop/dev/skins_convert_drill.cpp src/ui/skins_screen/convert_page.cpp
+#, c-format
+msgid "%1$d ready, %2$d not made"
+msgstr ""
+
 #: src/ui/server_browser_table.cpp
 #, c-format
 msgid "%1$d/%2$d"
@@ -912,12 +917,20 @@ msgstr ""
 msgid "Add a channel"
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc src/coop/dev/skins_screen_drill_press.cpp src/ui/skins_screen/skins_tiles.cpp
+msgid "Add a skin"
+msgstr ""
+
 #: src/ui/host_tools/host_tools_world.cpp
 msgid "Add or remove"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_records.cpp
 msgid "Address"
+msgstr ""
+
+#: src/ui/skins_screen/convert_pane.cpp src/ui/skins_screen/skins_pane.cpp
+msgid "Adults only"
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -1052,7 +1065,7 @@ msgstr ""
 msgid "Away mark"
 msgstr ""
 
-#: src/ui/bug_report_window.cpp src/ui/chat/chat_editor.cpp src/ui/content_offer_dialog.cpp src/ui/host_access_window.cpp src/ui/host_session_settings_build.cpp src/ui/host_tools/host_tools_event_pane.cpp src/ui/moderation_window.cpp src/ui/pause_players/pause_players_page.cpp src/ui/settings_check_dialog.cpp src/ui/world_rules_window.cpp
+#: src/ui/bug_report_window.cpp src/ui/chat/chat_editor.cpp src/ui/content_offer_dialog.cpp src/ui/host_access_window.cpp src/ui/host_session_settings_build.cpp src/ui/host_tools/host_tools_event_pane.cpp src/ui/moderation_window.cpp src/ui/pause_players/pause_players_page.cpp src/ui/settings_check_dialog.cpp src/ui/skins_screen/skins_tabs.cpp src/ui/world_rules_window.cpp
 msgid "Back"
 msgstr ""
 
@@ -1302,6 +1315,10 @@ msgstr ""
 msgid "Checking your saved keybinds against the game's keys..."
 msgstr ""
 
+#: src/ui/skins_screen/convert_page.cpp
+msgid "Choose files..."
+msgstr ""
+
 #: src/coop/config/setting_words.cpp
 msgid "Christmas"
 msgstr ""
@@ -1409,12 +1426,20 @@ msgstr ""
 msgid "Continue anyway"
 msgstr ""
 
+#: include/ui/mod_settings/mod_settings_rows.inc src/ui/skins_screen/skins_tabs.cpp
+msgid "Convert a model"
+msgstr ""
+
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "Copied"
 msgstr ""
 
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "Copy"
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "Copy the file to this PC first."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -1600,6 +1625,11 @@ msgstr ""
 msgid "Default"
 msgstr ""
 
+#: src/ui/skins_screen/skins_screen.cpp
+#, c-format
+msgid "Delete %s?"
+msgstr ""
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Deletes what servers sent. A server can tell whether this PC already has a file it names, also one from another server; clearing takes that away."
 msgstr ""
@@ -1706,6 +1736,11 @@ msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
 msgid "Fallen players look like the plush Kel"
+msgstr ""
+
+#: src/ui/skins_screen/skins_pane.cpp
+#, c-format
+msgid "File: %s"
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_content.cpp
@@ -1822,7 +1857,7 @@ msgstr ""
 msgid "Friends outside your network cannot reach your game: forward UDP port %u in your router"
 msgstr ""
 
-#: src/ui/mod_settings/mod_settings_profile.cpp
+#: src/coop/player/skin_label.cpp
 msgid "From the game"
 msgstr ""
 
@@ -1848,6 +1883,10 @@ msgstr ""
 
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "Getting a code..."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "Give it a name."
 msgstr ""
 
 #: src/ui/pause_players/pause_players_rights.cpp
@@ -1898,8 +1937,21 @@ msgstr ""
 msgid "Guests can download the skin file you wear, to see you in it."
 msgstr ""
 
+#: src/ui/skins_screen/skins_pane.cpp
+msgid "Guests download it again."
+msgstr ""
+
+#: src/ui/skins_screen/skins_pane.cpp
+#, c-format
+msgid "Guests who allow player skins see it. Others see your backup skin: %s."
+msgstr ""
+
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "HUD stats"
+msgstr ""
+
+#: src/ui/skins_screen/convert_page.cpp
+msgid "Half-Life player models: .mdl files. If <name>T.mdl lies beside one, it is read too."
 msgstr ""
 
 #: src/coop/config/setting_words.cpp
@@ -1940,6 +1992,10 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Hide the thanks list in the main menu"
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "Holes in the texture were filled."
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -2016,6 +2072,11 @@ msgstr ""
 
 #: src/coop/building/roll_ask.cpp
 msgid "It could not be laid."
+msgstr ""
+
+#: src/ui/skins_screen/convert_pane.cpp
+#, c-format
+msgid "It is not on the list: the folder holds more than %d skins."
 msgstr ""
 
 #: src/ui/host_tools/host_tools_creatures.cpp
@@ -2154,6 +2215,10 @@ msgstr ""
 
 #: src/ui/link_format.cpp
 msgid "Local network"
+msgstr ""
+
+#: src/ui/skins_screen/skins_tiles.cpp
+msgid "Made by a newer version of the mod."
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -2325,6 +2390,10 @@ msgstr ""
 msgid "Mute this player?"
 msgstr ""
 
+#: src/ui/skins_screen/skins_tabs.cpp
+msgid "My skins"
+msgstr ""
+
 #: src/ui/host_tools/host_tools_myself.cpp
 msgid "Myself"
 msgstr ""
@@ -2333,7 +2402,7 @@ msgstr ""
 msgid "NAT traversal / relay"
 msgstr ""
 
-#: src/ui/server_browser_pane.cpp
+#: src/ui/server_browser_pane.cpp src/ui/skins_screen/convert_pane.cpp
 msgid "Name"
 msgstr ""
 
@@ -2510,6 +2579,10 @@ msgstr ""
 msgid "None"
 msgstr ""
 
+#: src/ui/skins_screen/convert_words.cpp
+msgid "Not a Half-Life model (.mdl, version 10)."
+msgstr ""
+
 #: src/ui/pause_players/pause_players_rights.cpp
 msgid "Not allowed"
 msgstr ""
@@ -2529,6 +2602,10 @@ msgstr ""
 
 #: src/coop/interactables/atv_spawn_ask.cpp
 msgid "Not connected to the host."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp src/ui/skins_screen/skins_screen.cpp
+msgid "Not enough memory. Try again."
 msgstr ""
 
 #: src/coop/props/container_act_request.cpp
@@ -2657,7 +2734,7 @@ msgstr ""
 msgid "One random gift or prank by the arirals, picked by your standing with them."
 msgstr ""
 
-#: src/ui/mod_settings/mod_settings_profile.cpp
+#: src/ui/mod_settings/mod_settings_profile.cpp src/ui/skins_screen/skins_tiles.cpp
 msgid "Only the first 200 skin files are shown."
 msgstr ""
 
@@ -2685,6 +2762,11 @@ msgstr ""
 msgid "Only you can lift a ban."
 msgstr ""
 
+#: src/ui/skins_screen/skins_pane.cpp
+#, c-format
+msgid "Only you see it. Others see your backup skin: %s."
+msgstr ""
+
 #: src/coop/player/local_body.cpp
 msgid "Only you see this skin. The others see your backup skin."
 msgstr ""
@@ -2695,6 +2777,14 @@ msgstr ""
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "Open mic"
+msgstr ""
+
+#: src/ui/skins_screen/skins_tabs.cpp
+msgid "Open the folder"
+msgstr ""
+
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Opens the Skins screen: a Half-Life model (.mdl) becomes a skin."
 msgstr ""
 
 #: src/ui/pause_players/pause_players_page.cpp
@@ -2725,7 +2815,7 @@ msgstr ""
 msgid "Other players see a box instead of your model \"%1$s\": %2$s."
 msgstr ""
 
-#: src/coop/server_skins/server_skins_host.cpp
+#: src/coop/server_skins/server_skins_host.cpp src/ui/skins_screen/skins_pane.cpp
 msgid "Others see your backup skin: adult skins are not shared yet."
 msgstr ""
 
@@ -2850,6 +2940,11 @@ msgstr ""
 msgid "Players who don't have your skin see this one."
 msgstr ""
 
+#: src/ui/skins_screen/skins_pane.cpp
+#, c-format
+msgid "Players without this pack see your backup skin: %s."
+msgstr ""
+
 #: src/ui/pause_players/pause_players_records.cpp
 msgid "Playing"
 msgstr ""
@@ -2927,6 +3022,10 @@ msgstr ""
 msgid "Radio reaches everyone"
 msgstr ""
 
+#: src/coop/dev/skins_convert_drill.cpp src/ui/skins_screen/convert_pane.cpp
+msgid "Ready"
+msgstr ""
+
 #: src/ui/pause_players/pause_players_records.cpp
 msgid "Reason"
 msgstr ""
@@ -2991,6 +3090,10 @@ msgstr ""
 
 #: src/ui/host_tools/host_tools_world.cpp
 msgid "Remove"
+msgstr ""
+
+#: src/ui/skins_screen/convert_pane.cpp
+msgid "Remove from the list"
 msgstr ""
 
 #: include/coop/permissions/rights_lines.h
@@ -3128,7 +3231,7 @@ msgstr ""
 msgid "Scare"
 msgstr ""
 
-#: src/ui/mod_settings/mod_settings_profile.cpp
+#: src/coop/player/skin_label.cpp
 msgid "Scientists"
 msgstr ""
 
@@ -3164,6 +3267,10 @@ msgstr ""
 
 #: src/ui/server_browser_panels.cpp
 msgid "Searching players..."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "See-through parts were left out."
 msgstr ""
 
 #: src/ui/pause_players/pause_players_records.cpp
@@ -3234,6 +3341,10 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc src/ui/settings_check_dialog.cpp
 msgid "Settings file"
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "Shiny parts look flat."
 msgstr ""
 
 #: src/ui/content_offer_dialog.cpp src/ui/host_access_window.cpp src/ui/pause_players/pause_players_status.cpp
@@ -3345,6 +3456,10 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Skin changes"
+msgstr ""
+
+#: src/ui/skins_screen/skins_entry.cpp src/ui/skins_screen/skins_screen.cpp
+msgid "Skins"
 msgstr ""
 
 #: include/coop/config/config_registry_rows.inc
@@ -3674,6 +3789,10 @@ msgstr ""
 msgid "The base power cuts out, then fluorescent tubes fall from above."
 msgstr ""
 
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The body is not shaped like a player's."
+msgstr ""
+
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "The change holds until you close the game: the settings file could not be written."
 msgstr ""
@@ -3725,6 +3844,42 @@ msgstr ""
 
 #: src/coop/net/end_reason.cpp
 msgid "The download of the host's world stopped part way through."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp src/ui/skins_screen/skins_tiles.cpp
+msgid "The file cannot be opened."
+msgstr ""
+
+#: src/ui/skins_screen/skins_screen.cpp src/ui/skins_screen/skins_tiles.cpp
+msgid "The file is damaged or not allowed."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The file is damaged or too complex."
+msgstr ""
+
+#: src/ui/skins_screen/skins_screen.cpp
+msgid "The file is deleted for good."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp src/ui/skins_screen/skins_tiles.cpp
+msgid "The file is empty or cut short."
+msgstr ""
+
+#: src/ui/skins_screen/skins_screen.cpp
+msgid "The file is gone or was changed."
+msgstr ""
+
+#: src/ui/skins_screen/skins_screen.cpp
+msgid "The file is in use. Try again."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The file is larger than 32 MB."
+msgstr ""
+
+#: src/ui/skins_screen/skins_tiles.cpp
+msgid "The file is larger than 4 MB."
 msgstr ""
 
 #: src/ui/mod_settings/mod_settings_content.cpp
@@ -4083,6 +4238,11 @@ msgstr ""
 msgid "The language of the mod's texts. Automatic follows the game's language. A change applies at once."
 msgstr ""
 
+#: src/ui/skins_screen/convert_words.cpp
+#, c-format
+msgid "The list holds at most %d models."
+msgstr ""
+
 #: src/coop/items/player_profile_notices.cpp
 #, c-format
 msgid "The mod was updated: %u of your bags came back empty. The host keeps your old profile."
@@ -4090,12 +4250,32 @@ msgid_plural "The mod was updated: %u of your bags came back empty. The host kee
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The model has nothing to show."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The model has other looks; the first was taken."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The model has too many polygons or too large a picture."
+msgstr ""
+
 #: include/coop/config/config_registry_rows.inc
 msgid "The more players, the slower everyone gets hungry: 0.74 of the usual speed with two, 0.54 with four, 0.40 with eight."
 msgstr ""
 
+#: src/ui/skins_screen/convert_pane.cpp
+msgid "The name and this mark are written into the file."
+msgstr ""
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "The name other players see. Up to 20 characters. Changed during a game, it renames you there at once. Reset keeps your name."
+msgstr ""
+
+#: src/ui/skins_screen/skins_screen.cpp
+msgid "The new name is saved, but the old file is in use."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -4245,6 +4425,46 @@ msgstr ""
 msgid "The server list refused to list this game."
 msgstr ""
 
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The skeleton does not fit: no bone for the calf."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The skeleton does not fit: no bone for the forearm."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The skeleton does not fit: no bone for the head."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The skeleton does not fit: no bone for the pelvis."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The skeleton does not fit: no bone for the spine."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The skeleton does not fit: no bone for the thigh."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The skeleton does not fit: no bone for the upper arm."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The skin cannot be saved in the folder \"skins\"."
+msgstr ""
+
+#: src/ui/skins_screen/skins_screen.cpp
+msgid "The skin cannot be saved in the folder."
+msgstr ""
+
+#: src/coop/player/local_body.cpp
+msgid "The skin file you chose is gone or damaged: you wear your backup skin."
+msgstr ""
+
 #: src/coop/dev/event_trigger.cpp
 msgid "The sky goes pitch black, then comes back with a black hole in it."
 msgstr ""
@@ -4275,6 +4495,15 @@ msgstr ""
 #: src/coop/comms/chat_words.cpp
 #, c-format
 msgid "The tab \"%1$s\", and a line that starts with %2$s, is heard by players within %3$d m."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "The texture was made smaller."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+#, c-format
+msgid "The textures are missing: %sT.mdl must lie beside the model."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -4329,6 +4558,10 @@ msgstr ""
 
 #: src/coop/cheats/cheat_request.cpp
 msgid "There are too many creatures here already."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "There is no .mdl file there."
 msgstr ""
 
 #: src/ui/content_offer_dialog.cpp
@@ -4393,6 +4626,10 @@ msgstr ""
 
 #: src/ui/host_tools/event_words.cpp
 msgid "This event can wreck a save, so only a Ctrl combination can be bound to it."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "This folder could not be read to its end."
 msgstr ""
 
 #: src/coop/dev/hs_drill_host.cpp src/coop/session/host_state.cpp
@@ -4546,6 +4783,11 @@ msgstr ""
 
 #: src/coop/net/end_reason.cpp
 msgid "Too many connections from you in a short time. Try again shortly."
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+#, c-format
+msgid "Too many files there: only the first %d were looked at."
 msgstr ""
 
 #: src/coop/creatures/kerfur_command_answer.cpp
@@ -4939,6 +5181,10 @@ msgstr ""
 msgid "World rules"
 msgstr ""
 
+#: src/ui/skins_screen/skins_pieces.cpp src/ui/skins_screen/skins_tiles.cpp
+msgid "Worn"
+msgstr ""
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Write a report"
 msgstr ""
@@ -4965,6 +5211,10 @@ msgstr ""
 
 #: src/ui/voice_lines.cpp
 msgid "You (whisper)"
+msgstr ""
+
+#: src/ui/skins_screen/convert_words.cpp
+msgid "You already have this skin."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -5029,6 +5279,10 @@ msgstr ""
 #: src/ui/pause_players/pause_players_band.cpp
 #, c-format
 msgid "You banned %s."
+msgstr ""
+
+#: src/ui/skins_screen/skins_screen.cpp
+msgid "You can also pick a skin in Settings > Multiplayer: Profile."
 msgstr ""
 
 #: src/ui/world_rules_window.cpp
@@ -5151,6 +5405,14 @@ msgstr ""
 
 #: src/coop/net/end_reason.cpp
 msgid "You were sent to the crematorium."
+msgstr ""
+
+#: src/ui/skins_screen/skins_pane.cpp
+msgid "You will wear it in the game."
+msgstr ""
+
+#: src/ui/skins_screen/skins_screen.cpp
+msgid "You will wear your backup skin."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp
@@ -5280,7 +5542,7 @@ msgstr ""
 msgid "Your skin '%s' could not be loaded. You wear your backup skin."
 msgstr ""
 
-#: src/ui/mod_settings/mod_settings_profile.cpp
+#: src/coop/player/skin_label.cpp
 msgid "Your skins"
 msgstr ""
 
@@ -5356,8 +5618,16 @@ msgstr ""
 msgid "chat"
 msgstr ""
 
+#: src/ui/skins_screen/skins_pane.cpp src/ui/skins_screen/skins_tiles.cpp
+msgid "checking..."
+msgstr ""
+
 #: src/ui/chat/chat_editor_preview.cpp
 msgid "come here, look at this"
+msgstr ""
+
+#: src/ui/skins_screen/convert_pane.cpp
+msgid "converting..."
 msgstr ""
 
 #: src/coop/bug_report/report_files.cpp
@@ -5551,6 +5821,10 @@ msgstr ""
 msgid "on my way"
 msgstr ""
 
+#: src/ui/skins_screen/convert_page.cpp
+msgid "or type a path: .mdl or a folder"
+msgstr ""
+
 #: src/ui/server_browser_table.cpp
 msgid "other version"
 msgstr ""
@@ -5719,9 +5993,25 @@ msgstr ""
 msgid "yourself"
 msgstr ""
 
-#: src/ui/chat/chat_editor.cpp
+#: src/ui/skins_screen/convert_words.cpp
+#, c-format
+msgctxt "a file and why it is refused"
+msgid "%1$s: %2$s"
+msgstr ""
+
+#: src/ui/chat/chat_editor.cpp src/ui/skins_screen/skins_pane.cpp src/ui/skins_screen/skins_screen.cpp
 msgctxt "button"
 msgid "Cancel"
+msgstr ""
+
+#: src/ui/skins_screen/skins_tabs.cpp
+msgctxt "button"
+msgid "Convert"
+msgstr ""
+
+#: src/ui/skins_screen/skins_pane.cpp src/ui/skins_screen/skins_screen.cpp
+msgctxt "button"
+msgid "Delete"
 msgstr ""
 
 #: src/ui/chat/chat_editor.cpp
@@ -5759,12 +6049,17 @@ msgctxt "button"
 msgid "Mute"
 msgstr ""
 
+#: src/ui/skins_screen/skins_pane.cpp
+msgctxt "button"
+msgid "Rename"
+msgstr ""
+
 #: src/ui/chat/chat_editor.cpp
 msgctxt "button"
 msgid "Replace"
 msgstr ""
 
-#: src/ui/host_access_window.cpp
+#: src/ui/host_access_window.cpp src/ui/skins_screen/skins_pane.cpp
 msgctxt "button"
 msgid "Save"
 msgstr ""
@@ -5772,6 +6067,11 @@ msgstr ""
 #: src/ui/host_session_settings_build.cpp src/ui/server_browser_actions.cpp
 msgctxt "button"
 msgid "Turn on"
+msgstr ""
+
+#: src/ui/skins_screen/convert_pane.cpp src/ui/skins_screen/skins_pane.cpp
+msgctxt "button"
+msgid "Wear"
 msgstr ""
 
 #: src/coop/comms/chat_words.cpp

@@ -23,11 +23,15 @@ save-persisted character, the kerfur above all, is materialised on a joiner by t
 load at an unpredictable moment, so the joiner adopts its own local twin by class after a deferred
 poll instead of spawning a second one (`coop/creatures/npc_adoption`).
 
-On a client the mirror is the game's actor with its brain parked: the AI timers neutralised and
-the movement tick off, with the actor tick kept where the class's tick is per-viewer cosmetic,
-such as the wisp's fade and bob (`ue_wrap/actors/kerfur`, `ue_wrap/actors/wisp`). A wisp's touch runs for this
+On a client the mirror is the game's actor with its brain parked: the movement tick off, with the
+actor tick kept where the class's tick is per-viewer cosmetic, such as the wisp's fade and bob
+(`ue_wrap/actors/wisp`). A wisp's touch runs for this
 machine's own player (`coop/player/puppet_identity`): a puppet's touch of wisp_g's backrooms sphere or wisp_blu's
-float field is cancelled, and wisp_red's blast at itself is the host's copy's alone, for any toucher. The zombie family, the fossilhound
+float field is cancelled, and wisp_red's blast at itself is the host's copy's alone. The kerfur Omega's mirror has its event graph refused too, but for what a
+viewer sees and the guest's own pat, equipment and take-the-object; its face, its murder mode and a
+coloured one's colour are the host's, sent as looks (`coop/creatures/npc_mirror_omega`, `ue_wrap/actors/kerfur`)
+`[V]` (`kerfur_colour_drill`). A coloured box's colour is the host's too, and a guest's pick on it is asked of the host
+(`coop/props/prop_act_kerfur_colour`) `[V]`. The zombie family, the fossilhound
 and the eight coloured wisps go further: a mirror's event graph is refused but for what a viewer sees (the footstep, the
 zombie's climb, the hound's per-viewer loop, a wisp's fade and look; `coop/creatures/npc_mirror_brain`; the wisps' effects on a guest, `wisp_field` and `wisp_touch` `[V]`). Krampus's is refused whole: its copy ran
 its chase, its timers and its stab radius, whose `lib.getMainPlayer` names the machine's own player, so every copy
@@ -99,21 +103,6 @@ from the dark.
 ### The Omega's carried object and murder mode
 
 The host reads each Omega's held prop (`holdObject`, attached to its `grabPivot`) and murder mode (`kill`) twice a second and sends a change to every client (`KerfurHoldState`), the whole set to a joiner at its world-ready; a client attaches its copy of the prop to its copy of the Omega and runs `startKill` on a copy whose host is in murder mode (`coop/creatures/kerfur_hold_sync`). A client's `take_object` is cancelled at the seat and asked of the host (`KerfurHoldAsk`): a give carries the hand item's record, which the host builds in the puppet's hand (`kerfur_disc_carry::HandScope`) for the Omega's own `holdObject_kerf`, and the answer (`KerfurHoldAnswer`) ends the client's item; a take back ends the host's held prop and sends its record, which the client makes and puts into its own inventory. `kill` is a relayed command (`kerfur_command`, wire id 6). Asmodena's Omega throws fireballs at creatures on a timer of its own: a client's copy no longer does (`spawn_authority`), and the host's throw and blast cross. `[V]` (`coop/dev/entity_probe`, `omegahold`: slot 1's banana given, held by the Omega and attached on the client's copy, taken back into slot 1's inventory, slot 1's `kill` run on the host and shown on its copy; every one of the client's Asmodena timers refused). The fireball in flight is not mirrored: a client sees the throw and the blast.
-
-### The murderfur
-
-A buried killer Kerfur (`murderKerfuroDig_C`, which the Kerfus possessor mints on the host) rises one step on a 600 s
-timer and on each dig of a player's hand or rake; at its seventh step it mints the murderfur (`murderKerfur_C`, a prop)
-and ends. The dig is the host's (`coop/creatures/murderfur_sync`): its birth, each step and its end are sent (`EventCue`
-177 to 179), a joiner gets each dig and, for a copy it makes, its steps (183); a client's copy runs no timer
-(`coop/world/spawn_authority`) and skips the last step, whose tick would mint a murderfur there; a client's own dig is
-cancelled and asked of the host (`AnomalyAsk` op 5). The murderfur crosses as a prop: served the nearest player
-(`coop/creatures/hunt_target`), its copy's tick, detect timer, jump, attack sphere and damage events refused, its hits
-delivered (`coop/creatures/creature_hit`). `[V]` (`gaps`, three peers: the host's dig reached slot 1 and its seven steps
-with it, slot 1's dig ran on the host, the joiner got the dig, one murderfur on every peer at the host's place; red
-`entity_gaps_off`: no dig on a client, two ghost cars on each client). The dig's random tilt is the host's too: sent
-behind its birth and in a joiner's catch-up (`EventCue` 196), so each copy leans as the host's (`[V]`, `auditleft`:
-a dig turned (12, 40, 7) on the host stood at (12, 40, 7) on every client).
 
 ### The Erie family
 
@@ -199,7 +188,7 @@ prop only when that one has no id (`[V]`, `auditleft`: three bulbs 50 cm apart, 
 | hexahive | tick refused | a hexahive is a field of dirt holes, so the host's holes cross by place (`coop/world/ambient_fixture_sync`) |
 | beehive | the timer's handler (`spawn`) refused | it runs on a repeating timer with no tick to take off, so the row is on the handler. The host's branch crosses by place and by the key its nest was born with, its nest as a prop; a joiner binds the loaded branch of that key, spawns a copy only when none is, and a census-end ends the loaded branches the host lacks. A class that answers to its name only after the births record began is seeded when it first does (`coop/world/ambient_births`), so the host names every standing branch; before, a joiner's census ended all 21 of the rig save's `[RD]` (the fork's run of the same change: 0 ended) |
 | sus hole | left running | rolled by each peer's own spawner around its own camera and made by the host: a client's hole is never born, its birth refused and its place sent (`coop/world/spawner_roll_intent`), and the host's holes cross by place (`coop/world/ambient_fixture_sync`) |
-| walking mannequin | tick refused | its tick is the only root of the spawner's graph, so the walker's spawn, its delays and the reap of its walkers are refused with it `[?]`. The host's walker crosses as a prop, its brain gated on a client (every entry of its graph but the begin play and the destroy is refused, and its nav pawn takes no controller, `coop/creatures/walker_brain` `[?]`), and the host's drive stream carries its walking. A walker freezes while watched and resumes when all players look away `[V]` (the walker drill's step 9, three players). Each client evaluates the frustum and recent rendering of its bound copies within 30000 uu and reports visibility changes with `WalkerSeen`. The host keeps one viewer bit per client and walker, clears it on death or departure, and treats the gaze reads as true while any client bit is set. The host's own readings apply when the mask is empty. The Blueprint's timer still controls when movement resumes (`coop/creatures/walker_gaze_host`, `walker_gaze` `[?]`). The host's `world.walker_any_gaze` (on by default, "Any player's gaze stops a walking mannequin") picks that rule; off, only the hunted player's gaze freezes it, as in single player: a client target's level answers the reads, the host's camera included, and a host target leaves them to the game. The host sends `WalkerState` {key, `looking`, target slot} on each edge of either field (the `looking` edge is the Blueprint's own damping write, a post hook on `SetAngularDamping` armed only while a walker is held, `coop/creatures/walker_state_host` `[?]`) and again to a joiner at its ready edge; a client writes `looking` onto its copy's `anim.stand` and holds a state whose copy is not born yet until the prop lane binds it (`coop/creatures/walker_state_client` `[?]`). The walker's anger does not cross: its `looking` reads false while it is angry and crosses as such. The ticker's statue route runs on the host alone: the statue's end, the broken mannequin left in its place and the walker at a spawn point nobody sees each reach a client on their own lanes |
+| walking mannequin | tick refused | its tick is the only root of the spawner's graph, so the walker's spawn, its delays and the reap of its walkers are refused with it `[?]`. The host's walker crosses as a prop, its brain gated on a client (every entry of its graph but the begin play and the destroy is refused, and its nav pawn takes no controller, `coop/creatures/walker_brain` `[?]`), and the host's drive stream carries its walking. A walker freezes while any living player looks at it, its prey or not. Each client judges the game's own test (`bpCodeLib.isBoxInFrustum` and the mesh's `WasRecentlyRendered`) on every walker copy it has, each frame, and sends the level as `WalkerSeen`: a new copy's first judgement, then a "seen" at once, and an "unseen" once it has held for 100 ms. The host keeps one bit per walker and client, and at each of the walker's own gaze reads (post hooks that act only at the walker graph's pinned calls) answers true while a client that is alive and within 300 m of the walker says "seen"; with none the host's own camera answers, as in single player. The hooks are armed only while some client's bit is set, so a host alone runs the game's own walker (`coop/creatures/walker_gaze_host`, `walker_gaze` `[?]`); the walker's own timer then releases it, as in single player, and an angry walker ignores every look. The host's `world.walker_any_gaze` (on by default) picks that rule; off, only the hunted player's gaze freezes it, as in single player. The host sends `WalkerState` {key, `looking`, target slot} when it claims the walker, on each edge of either field (the `looking` edge is the Blueprint's own damping write, a post hook on `SetAngularDamping` armed only while a walker is held, `coop/creatures/walker_state_host` `[?]`) and again to a joiner at its ready edge; a client writes `looking` onto its copy's `anim.stand` and holds a state whose copy is not born yet until the prop lane binds it (`coop/creatures/walker_state_client` `[?]`). The walker's anger does not cross: its `looking` reads false while it is angry and crosses as such. The ticker's statue route runs on the host alone: the statue's end, the broken mannequin left in its place and the walker at a spawn point nobody sees each reach a client on their own lanes |
 | bp7, bush, tick | left running | the product has no mirror of its own for these, and refusing a spawner whose output nothing replaces would just remove the content |
 | winter bush ticker | spawn refused | its timer plants one bush on a random trace, and a bush is a `growingPlant_C`: the host's crosses as `PlantState` (`coop/world/plant_sync`, `docs/events-and-weather.md`), so a client's own would stand beside it under another key `[?]` |
 | mushroom spore | hit refused | a spore's hit plants a `shroom_7` plant where it lands. The host's plant crosses as `PlantState`; a client's own spore hit is refused and plants nothing on either peer `[V]` (`harness/autotest/autotest_mushroom`, driving the spore's hit on grass) |
@@ -220,8 +209,10 @@ delay (`coop/creatures/wisp_attack_sync`, `coop/creatures/wisp_tear_mirror`). Th
 where the native choreography puts them on every screen: the victim replays the capture against
 its own player and its wisp mirror, and the host and the third peers hold the victim's puppet at
 the wisp (`coop/creatures/wisp_grab_hold`). The tear plays on every peer's wisp mirror. Then the
-wisp's hunt is over and it goes on every screen, after a kill of the host too and when its victim
-leaves mid-grab; a victim counts for another wisp 20 s after it lives again.
+wisp's hunt is over and it goes on every screen, when its victim leaves mid-grab too; after a kill of the host it goes
+once the host lives again, so the game's own achievement for that death is given (a host with no guest keeps it, as the
+game does). A grabbed victim is no candidate for any wisp until it has died, lives again and its revive protection has run
+out (`wisp_hunt_drill`); one whose death never took is free again 5 s after the grab `[?]`.
 
 ### The black orb
 
@@ -341,7 +332,16 @@ brain runs on the host alone, a client shows the host's state and drive, its ver
 host, and one a client turns on follows that client (`coop/creatures/kerfus_lanes`). The Kerfus haunting is the
 host's too: a client's `kerfusPossessor_C` runs neither `possssss` (its timer's roll, which possesses every Kerfus and
 may dig a murderfur) nor `manualSpawnMurderfur` (`coop/world/spawn_authority`; drill `coop/dev/possessor_drill`, red
-`possessor_rows_off`). No lane carries the host's murderfur, buried or walking, so a client does not see it. The upgraded
+`possessor_rows_off`). The host's walking murderfur crosses as a prop whose copy has its brain off
+(`coop/creatures/family_prop`) and wears the host's shape, spike and its aim, light, theme and roll, each a look of its
+row in `coop/creatures/npc_mirror_families` `[V]`. The grave it is buried in (`murderKerfuroDig_C`) is the host's: it
+crosses with its step, a client's copy digs nothing by itself, and the kerfur and the dirt hole come out of the host's
+alone (`coop/world/ambient_fixture_sync`, `coop/world/murderfur_grave`); a guest's shovel or rake asks the host to dig
+it (`coop/props/scoop`) `[V]`. The host claims the kerfur into the drive
+stream after each of its ticks (`coop/creatures/murderfur_host`), its hit on a guest is delivered to the guest
+(`coop/player/player_damage`), and a guest's swing or shot at the copy damages the host's own `[V]`. It hunts any
+player, not the host alone: whom is chosen on the host by sight, lost after ten looks without it below its third
+shape, and taken over by a touch (`coop/creatures/murderfur_hunt`) `[V]`. The upgraded
 one, the kerfur Omega, is a character with ten actions and is what follows.
 
 The kerfus rolls on a wheel that is an actor of its own (`prop_kerfurWheel_C`, spawned by its `wheel` child-actor slot),
@@ -368,14 +368,9 @@ gate refuses its own turn-on or turn-off and asks the host, which runs the real 
 never converts a kerfur itself; the host's verb converges at its return on the successor actor
 captured deterministically at its spawn through the gate's window
 (`coop/creatures/kerfur_form_assembler`), and every client takes the new form from the broadcast.
-The gamer Omega's prop (`prop_kerfurOmega_col_gamer_C`) and the custom-colour Omega's (`prop_kerfurOmega_col_C`) turn
-on in their own `actionOptionIndex`, spawning their Omega themselves without `spawnKerfuro`, so they used to convert on
-their own machine alone: the host's reached no client (VOTV-MP/Multivoid#185). In a session that action is refused and
-`spawnKerfuro` run in its place, with the prop's empty `spawnKerfur` set to its Omega, and the host's return writes the
-prop's `Type`, `sentient` and, for the custom colour, `hsv` on the new Omega as the prop's body does, and repaints it. Its rainbow is its tick's alone, each frame into its materials' `color`, and a
-client's copy is inert, so it stood black there; a client now writes the same rainbow on such a copy 30 times a second `[V]`
-(`coop/dev/kgamer_probe`, three peers: before, the host's gamer Omega had no element and no client had it; after, both
-clients had it at the host's element through a turn-off and on again, coloured, where it had stood at a zero colour).
+The gamer Omega's box (`prop_kerfurOmega_col_gamer_C`) and the custom-colour one's (`prop_kerfurOmega_col_C`) turn on in
+their own `actionOptionIndex`, without `spawnKerfuro`; the host converges that turn-on too, a client's is asked of it
+(`coop/creatures/kerfur_convert`), and the gamer's rainbow runs on each copy by itself.
 
 The radial menu (follow, idle, patrol, fix the servers, get the reports, fix the transformers) is
 relayed host-authoritatively (`coop/creatures/kerfur_command`): the host cancels the local
@@ -403,28 +398,19 @@ on [players.md](players.md).
 Get the reports walks the dishes once, on the host alone (`coop/creatures/kerfur_reports_guard`). In state 4 the
 Omega's `move` takes the held disc and starts `doTask`, a chain that walks to each of the day's required dishes; each
 dish's montage completes by adding its report to the disc and spending one read-write, and done, the Omega walks back
-and tosses the disc. A client's copy follows the host's state and disc, and its idle walk's failure handlers call
-`move` many times a second, so the copy ran the chain too: each `move` in state 4 with a disc cleared the done dishes
-and restarted it, a `move` without one took the disc the client held, and the copy could toss a short disc of its
-own. The host's own press also starts a second chain, through the interrupted idle walk's `move`. Now a client's
-copy refuses its `doTask`, its state-4 `move` and its disc toss, and the host refuses a `move` that would restart a
+and tosses the disc. A client's copy runs none of it: its graph is parked. The host's own press also starts a second
+chain, through the interrupted idle walk's `move`, so the host refuses a `move` that would restart a
 running chain. `[V]` (`coop/dev/entity_probe`, `kreports`, three peers, the Omega set down at each dish target since
 the rig's walks there fail): with the host pressing and with a client pressing, the host's Omega spent one read-write
-per dish (32 to 29 over three dishes) and tossed a disc of 29 read-writes and 3 reports that every player saw; with
-the guard, both clients refused their copy's get-reports `move` and the host its second chain. The doubled spend a
+per dish (32 to 29 over three dishes) and tossed a disc of 29 read-writes and 3 reports that every player saw, and
+the host refused its second chain. The doubled spend a
 player reported was not reproduced on the rig.
 
-A custom-colour Omega or Kerfus (`prop_kerfurOmega_col_C`, `kerfurOmega_col_C`, `p_kerfus_col_C`) holds its colour in
-`hsv`. The game's colour picker calls the prop's `intComs_applyColor`, which stores `RGBToHSV` of the colour and repaints
-that copy alone, so a colour one player picked was seen by nobody else. The colour is the host's
-(`coop/props/prop_act_color`), on the prop-verb lane: a client's pick is refused on its copy and asked of the host, one
-ask at a time with the newest pick following at its answer, and the host applies it on its own copy for a sender within
-800 cm. The colour is a state of the element, told after the host's own apply, after a kerfur changes form (the new form
-took its colour from the old on the host alone) and to a joiner, and held for a copy not bound yet, a walking Omega's
-too. A client writes `hsv` and runs the class's own paint (`setColor`, `SetStyle`, `upd`).
-`[V]` (`coop/dev/kgamer_probe`, `VOTVCOOP_KGAMER_COLOR=1`, three peers: a client's green on the Omega's prop held on
-every peer through a turn-on, a turn-off and a turn-on again, its material green on each; on the Kerfus every peer held
-the green; a client joining after it all took the green Omega.)
+A custom-colour Kerfus (`p_kerfus_col_C`) holds its colour in `hsv`, which the picker's `intComs_applyColor` writes on one
+copy alone. The colour is the host's (`coop/props/prop_act_color`), on the prop-verb lane: a client's pick is refused on
+its copy and asked of the host, one ask at a time with the newest pick following at its answer, and the host applies it
+for a sender within 800 cm. It is told after the host's own apply and to a joiner, and held for a copy not bound yet. The
+coloured Omega and its box have lanes of their own (`coop/props/prop_act_kerfur_colour`, the Omega's looks).
 The same lane carries the colourable glowstick (`prop_glowstick_col_C`) and the wind machine (`prop_winder_C`), whose
 apply is their whole effect (a glowstick's light, the world's wind): the host keeps the last picked colour, and each copy
 runs the class's own apply with it. `[V]` (`coop/dev/entity_probe` `states`, three peers): slot 1's red glowstick and its
@@ -486,6 +472,7 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 | the roach infestation | the host | a paged snapshot; a client's stomp is an intent |
 | the kerfur's identity across forms | the host | one id, rebound in place, one transition signal |
 | the kerfur's conversions and commands | the host | a client's verb is a request the host performs |
+| a coloured kerfur box's colour | the host | a client's pick is a request the host performs; the box's state tells it |
 
 ## Wire messages
 
@@ -530,7 +517,7 @@ to `[V]` (`show_drill`).
 | Only one stalker class is owned per peer so far | `[V]` `coop/creatures/owner_entity_sync`, the member table |
 | The conversion is detected by a poll, five times a second, not at the verb | `[V]` `coop/creatures/kerfur_convert`; the lane reads the result rather than the call, because a peer's own conversion has already happened by the time any watch of ours runs |
 | Three ambient spawner families (bp7, the bush and the tick) are neither mirrored nor refused, so each peer grows its own | `[V]` they appear in no lane under `coop/creatures` and in no row of `coop/world/spawn_authority` |
-| A walking mannequin freezes while any player watches it, or with the host's `world.walker_any_gaze` off only while the player it hunts does `[V]` (the walker drill's step 9, three players). It goes for the nearest player within its range and keeps that player until it is lost (the player left, died, the host included, or is beyond the range), and the host's walker lands the hit, which runs on the victim's machine with its sound: the host refuses its own 2D copy of a hit on a peer. Its anger does not cross: a copy holds the host's `looking`, which reads false while the walker is angry | `[V]` `prop_wMannequin_C`'s tick and `timer_damage`; `coop/player/player_damage` (the hit relay and the sound hush), `coop/creatures/walker_target` (its target, and the walker served as that player: `coop/creatures/served_player`), `coop/creatures/walker_state_host`, `coop/creatures/walker_gaze_host` |
+| A walking mannequin stands still while the host, or any living client within 300 m of it, looks at it, and a client's look reaches the host a moment late, so it can slide on for that long. With the host's `world.walker_any_gaze` off only the hunted player's look counts. It goes for the nearest player within its range and keeps that player until it is lost (the player left, died, the host included, or is beyond the range), and the host's walker lands the hit, which runs on the victim's machine with its sound: the host refuses its own 2D copy of a hit on a peer. Its anger does not cross: a copy holds the host's `looking`, which reads false while the walker is angry | `[V]` `prop_wMannequin_C`'s tick and `timer_damage`; `coop/player/player_damage` (the hit relay and the sound hush), `coop/creatures/walker_target` (its target, and the walker served as that player: `coop/creatures/served_player`), `coop/creatures/walker_state_host`, `coop/creatures/walker_gaze_host` |
 | A dirt hole's own end is each viewer's: past 10 minutes, one its viewer has not had on screen in the last second and is not within 50 m of goes for that viewer, and a client's copy can go while the host's stands. No hole's end crosses: each peer's copy ends by its own viewer, the host's included | `[V]` `susDirtHole_C`'s begin play; `coop/world/ambient_fixture_sync` |
 | A client's sus hole roll can be lost: the host judges the point (100 to 500 m from the player's body, on grass by its own trace, at most 4 of that player's holes standing, a burst of 2 then one in 300 s) and a refusal costs that roll, the next being 300 to 600 s away. A drone's camera can be far from the body, so its roll is refused | the distance `[V]`, the rest `[?]`; `coop/world/spawner_roll_intent` |
 | A client's forest drop can be lost: the host judges it only within 107 m of the player's body, a burst of 2 then one in 15 s (a crystal: one, then one in 600 s, past day 10, or day 20 for the exploding one), so a roll judged late at a join or made under a drone's camera far from the body is refused | the distance, the crystal's day and the late roll at a join `[V]`, the rest `[?]`; `coop/world/spawner_roll_intent` |
@@ -549,10 +536,10 @@ to `[V]` (`show_drill`).
 | roaches | `coop/creatures/roach_sync`, `roach_glide`, `roach_consume` |
 | zombies and Halloween | `coop/creatures/creature_show_looks`, `coop/world/halloween_sync` |
 | the hunters | `coop/creatures/hunt_target`, `coop/creatures/served_player`, `coop/creatures/erie_hunt_sync` |
-| the murderfur | `coop/creatures/murderfur_sync`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`gaps`) |
 | the Mushroom Duende and the Nisse | `coop/creatures/creature_show_looks`, `ue_wrap/actors/funguy`, `coop/creatures/nisse_sync` |
-| the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry` (the floppy rule and the Omega's gates of the hand carry, `coop/player/hand_carry`), `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/props/prop_act_color` |
+| the murder kerfur | `coop/creatures/murderfur_host`, `coop/creatures/murderfur_hunt`, `coop/creatures/family_prop`, `coop/world/murderfur_grave` |
+| the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry` (the floppy rule and the Omega's gates of the hand carry, `coop/player/hand_carry`), `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/props/prop_act_kerfur_colour`, `coop/props/prop_act_color` |
 | the living Erie | `coop/creatures/npc_mirror_families` (its row), `coop/props/prop_act_erie`; its carry in `coop/creatures/erie_carry_sync`; its drags, chop and rises in `coop/creatures/erie_sync`; its refusal rows in `coop/world/spawn_authority`, its births in `coop/creatures/npc_world_enum`; `coop/dev/erie_drill` |
 | the dingus | `coop/props/dingus_sync` with `dingus_judge`; `ue_wrap/actors/dingus` |
 | the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |
-| tests | `harness/autotest/autotest_kwisp_probe.cpp`, `harness/autotest/autotest_wisplane.cpp`, `coop/dev/wisp_drill` (the coloured wisps' copies and touches, both peers, `wisp_drill`), `coop/dev/kerfur_convert_drill` (a client turns a kerfur off and on beside a disc of its own), `coop/dev/kerfur_serve_drill` (a client's commands to the Omega run for that client), `coop/dev/kerfus_drill` (a kerfus a client turns on follows it), `coop/dev/kdress_drill` (an Omega's outfit and pat: put-on, take-off, pat, born and join), `coop/dev/hostile_drill_kdress` (forged Omega outfit asks and pats) and `coop/dev/births_drill` (who bears a creature, on the host and on a guest, both peers, `births_drill`) |
+| tests | `harness/autotest/autotest_kwisp_probe.cpp`, `harness/autotest/autotest_wisplane.cpp`, `coop/dev/wisp_drill` (the coloured wisps' copies and touches, both peers, `wisp_drill`), `coop/dev/kerfur_convert_drill` (an Omega, gamer or coloured kerfur turned off and on by a client and by the host, or by a host alone), `coop/dev/kerfur_colour_drill` (a guest sees the host's coloured kerfur and Omega: brain off, colour, looks, rejoin and end, `kerfur_colour_drill`, red arms `omega_red`) `[V]`, `coop/dev/kerfur_serve_drill` (a client's commands to the Omega run for that client), `coop/dev/kerfus_drill` (a kerfus a client turns on follows it), `coop/dev/kdress_drill` (an Omega's outfit and pat: put-on, take-off, pat, born and join), `coop/dev/hostile_drill_kdress` (forged Omega outfit asks and pats) and `coop/dev/births_drill` (who bears a creature, on the host and on a guest, both peers, `births_drill`) |

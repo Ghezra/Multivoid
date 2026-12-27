@@ -2,14 +2,10 @@
 //
 // Get-reports (`state` 4) takes the asker's disc in `move` and starts `doTask`, a chain that walks to each of the day's
 // dishes and, as each dish's montage completes, adds its report to the disc and spends one of its read-writes; done,
-// it walks back to its player and tosses the disc. A client's copy, whose state and disc follow the host's, ran all of
-// it as well: its idle walk's failures call `move` many times a second, and each, in get-reports with a disc, cleared
-// the done dishes and restarted the chain. Standing where the host's Omega stands, the copy read the dishes again and
-// again, then tossed its own short disc at the client. Now:
-//   HOST   -- a `move` that would restart get-reports while this Omega's chain runs is refused; the running chain goes on.
-//   CLIENT -- its copy's `doTask`, get-reports `move` (which takes the held disc) and disc toss are refused: the host's
-//             Omega does the task and tosses the one disc, which the prop lanes carry.
-// Game thread.
+// it walks back to its player and tosses the disc. Its idle walk's failures call `move` many times a second, and each, in
+// get-reports with a disc, clears the done dishes and restarts the chain. HOST: a `move` that would restart it while this
+// Omega's chain runs is refused, and the running chain goes on. A client's copy runs none of it: its graph is parked
+// (coop/creatures/npc_mirror_omega_rows.h). Game thread.
 
 #pragma once
 

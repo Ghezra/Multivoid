@@ -133,6 +133,7 @@ void OnTargetChanged(void* walker, uint8_t slot) {
     SendState(walker, slot, -1, "target edge");
 }
 
+// A walker claimed: its state goes out at once, so a guest has a row to judge its copy by before the first edge.
 void OnHeldChanged(void* walker, bool held) {
     if (held) SendState(walker, WT::TargetOf(walker), -1, "claim");
 }

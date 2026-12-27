@@ -67,13 +67,8 @@ bool ResolveNameplateFns() {
     if (void* acc = R::FindClass(P::name::ActorComponentClass)) {
         if (!g_npTickFn) g_npTickFn = R::FindFunction(acc, P::name::SetComponentTickEnabledFn);
     }
-    // An object find that no return value waits on: a name search of the whole object array, so a miss is not asked again.
-    // A font found and later taken by the collector is.
-    static bool fontMissed = false;
-    if (!fontMissed && !g_npFont.Alive()) {
-        g_npFont.Set(R::FindObject(P::name::FontName, P::name::FontClassName));
-        fontMissed = !g_npFont.Alive();
-    }
+    // The engine's default font: no return value waits on it, and one the collector took is found again.
+    if (!g_npFont.Alive()) g_npFont.Set(R::FindObject(P::name::FontName, P::name::FontClassName));
     // The UMG classes and the font.
     if (!g_npUserWidgetClass) g_npUserWidgetClass = R::FindClass(P::name::UserWidgetClass);
     if (!g_npWidgetTreeClass) g_npWidgetTreeClass = R::FindClass(P::name::WidgetTreeClass);
@@ -296,6 +291,20 @@ bool SetTextBlockColorDispatch(void* textBlock, const FLinearColor& color, uint8
     sc[P::off::FSlateColor_ColorUseRule] = useRule;
     ParamFrame f(s_setColorFn);
     f.SetRaw(L"InColorAndOpacity", sc, sizeof(sc));
+    return Call(textBlock, f);
+}
+
+bool SetTextBlockJustification(void* textBlock, uint8_t justify) {
+    if (!textBlock) return false;
+    static void* const sFn = [] {
+        void* const c = R::FindClass(L"TextLayoutWidget");
+        void* const f = c ? R::FindFunction(c, L"SetJustification") : nullptr;
+        if (!f) UE_LOGE("engine_widget: SetJustification did not resolve -- a long text stays centred");
+        return f;
+    }();
+    if (!sFn) return false;
+    ParamFrame f(sFn);
+    f.Set<uint8_t>(L"InJustification", justify);
     return Call(textBlock, f);
 }
 

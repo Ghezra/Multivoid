@@ -5,7 +5,6 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/erie_hunt_sync.h"
-#include "coop/creatures/murderfur_sync.h"
 #include "coop/creatures/nisse_sync.h"
 #include "coop/creatures/scout_target.h"
 #include "coop/creatures/served_player.h"
@@ -95,9 +94,6 @@ constexpr Hunter kHunters[] = {
     // each second while GetPlayerPawn(0) stands 50 m or more from that box: served the host alone, it wrecked the base while
     // a client stood in it. Served the player nearest its box, it waits while anyone is at the base.
     {L"arirTrasher_C", SP::kPlayerPawn, nullptr, L"box"},
-    // The murderfur (murderKerfur_C, a prop the dig mints) paths to and leaps at GetPlayerPawn(0), and its tick, detect timer
-    // and spike read GetPlayerCameraManager(0): served the host alone, it hunted the host past a client beside it.
-    {L"murderKerfur_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kPlayerCamera)},
     // A Rozital scout chases GetPlayerPawn(0) and tests its camera for open sky; once it chases it keeps its player.
     {L"tentacleBall_C", static_cast<uint8_t>(SP::kPlayerPawn | SP::kPlayerCamera), nullptr, nullptr, &coop::scout_target::Pick},
 };
@@ -250,7 +246,6 @@ bool Off(const Hunter& h) {
            (TrasherOff() && is(L"arirTrasher_C")) || (NestOff() && is(L"prop_waspnest_C")) || (RufusOff() && is(L"rufus_C")) ||
            (BirchOff() && is(L"birch_C")) || (DeerOff() && is(L"deer_ded_C")) ||
            (MoreOff() && (is(L"antibreather_C") || is(L"antibreatherSPawner_C"))) ||
-           (!coop::murderfur_sync::Active() && is(coop::murderfur_sync::kMurderfurClass)) ||
            (!coop::scout_target::Active() && is(L"tentacleBall_C")) ||
            (!coop::nisse_sync::LookActive() && is(coop::nisse_sync::kNisseClass)) ||
            (!coop::erie_hunt_sync::Active() && (is(L"erieZone_C") || is(coop::erie_hunt_sync::kAngerClass)));

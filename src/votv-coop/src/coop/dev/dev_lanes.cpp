@@ -117,6 +117,7 @@
 #include "coop/dev/pi2_selftest.h"  // [dev] the call locals, the puppet-count listener, the puppet-body query
 #include "coop/dev/pi3_drill.h"  // [dev] a creature spawned at a still peer's puppet is not served as this machine's player
 #include "coop/dev/wisp_drill.h"  // [dev] the coloured wisps' drill
+#include "coop/dev/wisp_hunt_drill.h"  // [dev] a killer wisp hunts the client it picked
 #include "coop/dev/births_drill.h"  // [dev] the creature births drill
 #include "coop/dev/show_census.h"  // [dev] the census of what creatures show
 #include "coop/dev/event_drill.h"  // [dev] the event lanes: a scheduler fire, a dev fire, the join snapshot
@@ -165,7 +166,8 @@
 #include "coop/dev/hand_drop_selftest.h"  // [dev] a prop through a hand and back out, driven
 #include "coop/dev/hookdrag_selftest.h"  // [dev] a prop dragged by a hook, driven
 #include "coop/dev/inventory_pickup_drill.h"  // dev drill: a client pockets three things and rejoins with them
-#include "coop/dev/kerfur_convert_drill.h"  // [dev] a client turns a kerfur off and on beside a disc of its own
+#include "coop/dev/kerfur_colour_drill.h"  // [dev] a guest sees the host's coloured kerfur and Omega
+#include "coop/dev/kerfur_convert_drill.h"  // [dev] a kerfur turned off and on, by a client and by the host
 #include "coop/dev/kerfur_serve_drill.h"  // [dev] the host runs a client's Omega commands for that client
 #include "coop/dev/kerfus_drill.h"  // [dev] a client turns the plain kerfur on and off through the host
 #include "coop/dev/kerfus_throw_drill.h"  // [dev] the host throws the Kerfus; the client watches its copy
@@ -280,6 +282,7 @@
 #include "coop/dev/blackfog_probe.h"   // [dev] the host rolls a black fog, logged on both
 #include "coop/dev/object_index_probe.h"   // [dev] a second class listener beside the scan hub's, judged on both peers
 #include "coop/dev/class_ready_drill.h"   // [dev] the host loads a class it asked class_ready to wait for, judged on the callback
+#include "coop/dev/slot_reuse_drill.h"   // [dev] a kept object against another one born at its address in its slot
 #include "coop/dev/bury_drill.h"   // [dev] the host's mounds' drill: four arms and their reds
 #include "coop/dev/bury_probe.h"   // [dev] the bury lane's measure probe: spawner, mounds, puppet overlap
 #include "coop/dev/window_probe.h"   // [dev] the bay window's measure probe: dab order, every draw on rt_w
@@ -391,7 +394,8 @@ void Install(coop::net::Session& session) {
     coop::dev::world_roll_drill::Install(&session);  // [dev] the world roll drill (no-op unless world_roll_drill is set)
     coop::dev::strike_drill::Install(&session);  // [dev] the lightning strike drill (no-op unless strike_drill=on)
     coop::dev::kerfur_menu_drill::Install(&session);  // [dev] the kerfur menu drill (no-op unless kerfur_menu_drill=1)
-    coop::dev::kerfur_convert_drill::Install(&session);  // [dev] the kerfur conversion drill (no-op unless kerfur_convert_drill=1)
+    coop::dev::kerfur_convert_drill::Install(&session);  // [dev] the kerfur conversion drill (no-op while kerfur_convert_drill=off)
+    coop::dev::kerfur_colour_drill::Install(&session);  // [dev] the kerfur colour drill (no-op unless kerfur_colour_drill=on)
     coop::dev::kerfus_drill::Install(&session);  // [dev] the Kerfus drill (no-op unless kerfus_drill=1)
     coop::dev::kerfus_throw_drill::Install(&session);  // [dev] the Kerfus throw drill (kerfus_throw_drill=1)
     coop::dev::kerfur_serve_drill::Install(&session);  // [dev] the Omega serve drill (kerfur_serve_drill=1)
@@ -454,7 +458,8 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::world_roll_drill::Tick();  // [dev] the world roll drill's arms (a single enum read when off)
     coop::dev::strike_drill::Tick();  // [dev] the lightning strike drill (one config read when off)
     coop::dev::kerfur_menu_drill::Tick();  // [dev] the kerfur menu drill's phases (a single bool read when off)
-    coop::dev::kerfur_convert_drill::Tick();  // [dev] the kerfur conversion drill's phases (a single bool read when off)
+    coop::dev::kerfur_convert_drill::Tick();  // [dev] the kerfur conversion drill's steps (one latched read when off)
+    coop::dev::kerfur_colour_drill::Tick();  // [dev] the kerfur colour drill's steps (a single bool read when off)
     coop::dev::kerfus_drill::Tick();  // [dev] the Kerfus drill's phases (a single bool read when off)
     coop::dev::kerfus_throw_drill::Tick();  // [dev] the Kerfus throw drill's phases (a single bool read when off)
     coop::dev::kerfur_serve_drill::Tick();  // [dev] the Omega serve drill's phases (a single bool read when off)
@@ -718,6 +723,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::blackfog_probe::Tick(&session);  // [dev] the black fog (a latched read when off)
     coop::dev::object_index_probe::Tick(&session);  // [dev] the object index's class callbacks (a latched read when off)
     coop::dev::class_ready_drill::Tick(&session);  // [dev] the class-ready drill (a latched enum read when off)
+    coop::dev::slot_reuse_drill::Tick(&session);  // [dev] the slot reuse drill (a latched read when off)
     coop::dev::bury_probe::Tick(&session);  // [dev] the bury lane's measure probe (a latched read when off)
     coop::dev::window_probe::Tick(&session);  // [dev] the bay window's measure probe (a latched read when off)
     coop::dev::window_drill::Tick(&session);  // [dev] the bay window's drill (a latched enum read when off)
@@ -762,6 +768,7 @@ void TickProbes(coop::net::Session& session, bool isConnected, bool isHost) {
     coop::dev::drone_probe::Tick(isConnected, isHost);
     coop::dev::order_probe::Install(&session);  // ini order_probe=1; the order queue's writers and the drone's deliveries (a bool when off)
     coop::dev::store_table_probe::Tick();  // ini store_table_probe=1; ONE-SHOT: which mechanism can read a list_store row
+    coop::dev::wisp_hunt_drill::Tick(&session);  // [dev] the killer wisp's hunt (a latched read when off)
     coop::dev::order_selftest::Tick(&session);  // ini order_selftest=1: a client's shop order, the host's daily order, each once a session
     coop::dev::bind_wait_selftest::Tick(&session);  // ini bind_wait_selftest=1: the bind wait's rules on synthetic eids, a client once its world is announced
     coop::dev::prop_tool_park_selftest::Tick();  // ini prop_props_park_selftest=1: the tool's parked states replay newest-wins, once a process

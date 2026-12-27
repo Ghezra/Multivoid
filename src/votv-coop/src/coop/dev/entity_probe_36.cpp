@@ -1,10 +1,9 @@
 // coop/dev/entity_probe_36.cpp -- the entity probe's gaps mode: the flesh room's spit and the ghost car spawner refused on a
-// client (coop/world/spawn_authority), the murderfur's dig and hunt (coop/creatures/murderfur_sync), the signal screen's
+// client (coop/world/spawn_authority), the murderfur's dig and hunt (coop/world/murderfur_grave, coop/creatures/murderfur_hunt), the signal screen's
 // visitors (coop/world/screen_visit_sync), and a census of the classes whose part in play their scripts do not show.
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
-#include "coop/creatures/murderfur_sync.h"
 #include "coop/creatures/served_player.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -98,6 +97,9 @@ void Census(bool host) {
 
 }  // namespace
 
+constexpr const wchar_t* kDigClass = L"murderKerfuroDig_C";
+constexpr const wchar_t* kMurderfurClass = L"murderKerfur_C";
+
 void GapsStep(coop::net::Session& session, bool host, uint64_t t) {
     static int s_did = 0, s_mine = 0, s_dug = 0;
     static uint64_t s_next = 0;
@@ -127,7 +129,7 @@ void GapsStep(coop::net::Session& session, bool host, uint64_t t) {
                                                  L"ComponentBeginOverlapSignature__DelegateSignature") ? 1 : 0);
     }
     if (reg.LocalPeerId() == 1 && s_dug == 0 && t >= 86000u) {
-        const std::vector<void*> digs = Live(coop::murderfur_sync::kDigClass);
+        const std::vector<void*> digs = Live(kDigClass);
         if (!digs.empty()) {
             s_dug = 1;
             UE_LOGI("[GAPS] slot 1: its dig of its copy (step %d, called=%d)", GInt(digs[0], L"step"), GRun(digs[0], L"digOut") ? 1 : 0);
@@ -142,16 +144,16 @@ void GapsStep(coop::net::Session& session, bool host, uint64_t t) {
     } else if (host && s_did == 1 && t >= 80000u && have1) {
         s_did = 2;
         UE_LOGI("[GAPS] host: a murderfur dig 2 m from slot 1 (ok=%d)",
-                SpawnStamped(coop::murderfur_sync::kDigClass, ue_wrap::FVector{at1.X + 200.f, at1.Y, at1.Z - 90.f}) ? 1 : 0);
+                SpawnStamped(kDigClass, ue_wrap::FVector{at1.X + 200.f, at1.Y, at1.Z - 90.f}) ? 1 : 0);
     } else if (host && s_did >= 2 && s_did < 9 && t >= 92000u + 4000u * static_cast<uint64_t>(s_did - 2)) {
         ++s_did;
-        const std::vector<void*> digs = Live(coop::murderfur_sync::kDigClass);
+        const std::vector<void*> digs = Live(kDigClass);
         UE_LOGI("[GAPS] host: the dig's attemptDigout (step %d, called=%d)", digs.empty() ? -1 : GInt(digs[0], L"step"),
                 !digs.empty() && GRun(digs[0], L"attemptDigout") ? 1 : 0);
     } else if (host && s_did == 9 && t >= 175000u) {
         s_did = 10;
         int n = 0;
-        for (void* m : Live(coop::murderfur_sync::kMurderfurClass)) n += E::DestroyActor(m) ? 1 : 0;
+        for (void* m : Live(kMurderfurClass)) n += E::DestroyActor(m) ? 1 : 0;
         const ue_wrap::FVector tAt{s_home.X + 1000.f, s_home.Y, s_home.Z - 90.f};
         const CR::Resolved r = CR::ResolveClass(L"tardis_C", CR::AnyFamily(), CR::Load::Immediate);
         void* tard = r.state == CR::ClassState::Found && r.cls ? E::BeginDeferredSpawn(r.cls, tAt, ue_wrap::FRotator{}) : nullptr;
@@ -180,13 +182,13 @@ void GapsStep(coop::net::Session& session, bool host, uint64_t t) {
     if (t < 48000u || t > 246000u || t < s_next) return;
     s_next = t + 3000u;
     namespace SA = coop::spawn_authority;
-    const std::vector<void*> digs = Live(coop::murderfur_sync::kDigClass);
-    const std::vector<void*> mfs = Live(coop::murderfur_sync::kMurderfurClass);
+    const std::vector<void*> digs = Live(kDigClass);
+    const std::vector<void*> mfs = Live(kMurderfurClass);
     ue_wrap::FVector mfAt{};
     const bool haveMf = !mfs.empty() && E::TryGetActorLocation(mfs[0], mfAt);
     UE_LOGI("[GAPS] %s%u t=%llu: ghostcars %zu | dig %zu step %d | murderfur %zu at (%.0f, %.0f, %.0f) to slot 1 %.1f m served %u "
-            "| tardis %zu | duende %zu | refused spit %llu box %llu digtimer %llu mftick %llu sphere %llu tardis %llu | dig "
-            "sent %u applied %u asks %u | visit sent %u applied %u",
+            "| tardis %zu | duende %zu | refused spit %llu box %llu tardis %llu | visit "
+            " sent %u applied %u",
             host ? "host" : "slot ", host ? 0u : static_cast<unsigned>(reg.LocalPeerId()), static_cast<unsigned long long>(t / 1000u),
             Live(L"ghostcar_C").size(), digs.size(), digs.empty() ? -1 : GInt(digs[0], L"step"), mfs.size(),
             haveMf ? mfAt.X : 0.f, haveMf ? mfAt.Y : 0.f, haveMf ? mfAt.Z : 0.f,
@@ -194,11 +196,8 @@ void GapsStep(coop::net::Session& session, bool host, uint64_t t) {
             haveMf && host ? SP::ServedSlot(mfs[0]) : 99u, Live(L"tardis_C").size(), Live(L"shitDuende_C").size(),
             static_cast<unsigned long long>(SA::RefusalCount("gap.fleshroom.spitOut")),
             static_cast<unsigned long long>(SA::RefusalCount("gap.ghostcarSpawner.box")),
-            static_cast<unsigned long long>(SA::RefusalCount("gap.murderfurDig.attemptDigout")),
-            static_cast<unsigned long long>(SA::RefusalCount("gap.murderfur.ReceiveTick")),
-            static_cast<unsigned long long>(SA::RefusalCount("gap.murderfur.attackSphere")),
-            static_cast<unsigned long long>(SA::RefusalCount("gap.tardis.sphere")), coop::murderfur_sync::DevSent(),
-            coop::murderfur_sync::DevApplied(), coop::murderfur_sync::DevAsks(), coop::screen_visit_sync::LeaveCues(),
+            static_cast<unsigned long long>(SA::RefusalCount("gap.tardis.sphere")), 
+            coop::screen_visit_sync::LeaveCues(),
             0u);
 }
 

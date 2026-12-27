@@ -60,6 +60,8 @@ enum class Tag : uint16_t {
     kStateEvents = 43,   // the state events drill: each step's word and its value, and both sides' answers
     kDeadBody = 44,      // the dead body drill: the step words, the word in the low byte and the sender's slot above it
     kEnds = 45,          // the end drill: each step's word in the low byte, its value (an id, a number or flags) above it
+    kKerfurConvert = 46,  // the kerfur conversion drill: a step's word in the low byte, its id or reason above it
+    kKerfurColour = 47,  // the kerfur colour drill: each step's word in the low byte, its value (a look, an element id) above it
     // Ghezra/Multivoid's drills, above upstream's tags:
     kWire = 64,        // the wire drill: a client's verb sent, the host's words behind its own
     kJoint = 65,       // the joint drill: a client's weld or strut sent, the host's words behind its own

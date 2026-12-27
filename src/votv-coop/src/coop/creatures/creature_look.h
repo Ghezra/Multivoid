@@ -22,8 +22,20 @@ bool Read(void* creature, const coop::npc_mirror_brain::Look& look, const coop::
 bool Write(void* mirror, uint32_t eid, const coop::npc_mirror_brain::Family& family,
            const coop::npc_mirror_brain::Look& look, int32_t value, void* asset);
 
-// Whether two values of a look of `kind` tell a guest the same: a timeline's, by running or not; another's, by value.
+// Whether two values of a look of `kind` tell a guest the same: a timeline's, by running or not; a pitch's,
+// within a tenth; another's, by value.
 bool Same(coop::npc_mirror_brain::Look::Kind kind, int32_t a, int32_t b);
+
+// The number an Aim look carries for a relative turn, in degrees, and back: two degrees off at most, pitch held inside
+// -90..90.
+int32_t AimValue(float pitch, float yaw);
+void AimTurn(int32_t value, float& pitch, float& yaw);
+
+// The number a Hue look carries for an HSV vector (hue in degrees 0..360, saturation and value 0..1), and back: hue in
+// the top 12 bits, then saturation and value in 10 bits each, each rounded to the nearest step and held in its range.
+// False when a part is not finite.
+bool HueValue(float hue, float saturation, float value, int32_t& out);
+void HueParts(int32_t packed, float& hue, float& saturation, float& value);
 
 // A timeline look that waited `waitedMs` for its copy: where the host's has come to, or -1 (at rest, at the end) from
 // `lengthMs` on; a resting one stays. A length of 0 is not known and ends nothing.

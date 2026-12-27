@@ -192,8 +192,7 @@ void AnswerOnceAStreak(uint8_t slot, uint32_t requestId, KR reason) {
 // guard is, so that a refused command hands the kerfur to nobody.
 bool OnAJob(void* actor) {
     uint8_t state = 0, face = 0;
-    bool spooky = false;
-    return K::ReadKerfurState(actor, state, spooky, face) && state >= 3 && state <= 5;
+    return K::ReadKerfurState(actor, state, face) && state >= 3 && state <= 5;
 }
 
 // Apply a command to the host's real kerfur (eid already resolved + validated): the game's own verb, with
@@ -317,8 +316,7 @@ void RunRequest(const Queued& q, uint8_t senderPeerSlot) {
     const auto eid = static_cast<ElementId>(payload.elementId);
     auto* el = coop::element::MirrorManager<coop::element::Npc>::Instance().Get(eid);
     void* actor = el ? el->GetActor() : nullptr;
-    const int32_t idx = el ? el->GetInternalIdx() : -1;
-    if (!actor || !R::IsLiveByIndex(actor, idx)) {
+    if (!actor || !el->HoldsLive(actor)) {
         RefuseAtServe(senderPeerSlot, "no live kerfur (stale)");
         Answer(senderPeerSlot, payload.requestId, KR::Stale);
         return;

@@ -138,11 +138,12 @@ above.
 The shovel's dig and the rake run the pile's own `turnIntoScrap`: it mints the pile's scrap (one prop, by its chip
 type) and destroys the pile. A client's ran on its copy alone, so that client saw the scrap and the pile gone and every
 other player kept the pile. Now a client's `turnIntoScrap` is refused at the script-body gate and asked of the host
-(`ChipScrapAsk`: the pile's id, `kInvalidId` for a pile with none, and its place). The host queues the ask per sender
+(`ScoopAsk`: the pile's id, `kInvalidId` for a pile with none, and its place). The host queues the ask per sender
 and judges it as the pry lane does (`coop/element/intent_authority` for the reach, `coop/net/intent_queue` at four a
 second): the sender is alive and in its world and holds a shovel or a rake, and the pile is live and in reach. An id that
 names a pile already gone is refused, never replaced by a neighbour; only an ask with no id is found by place. The host
-runs the body on its own pile, and the scrap and the pile's end cross as props (`coop/props/chip_scrap_sync`). The body
+runs the body on its own pile, and the scrap and the pile's end cross as props (`coop/props/scoop`). The same lane
+takes the two tools' dig at a murder kerfur's grave (`docs/npcs-and-kerfur.md`) `[V]`. The body
 ends in a 2D `shovelDig_Cue`, the digger's own sound; the host runs it inside the asker's requester-feedback scope
 (`coop/requester_feedback`), so the host's play is refused and the asker's machine plays the cue, and the host hears
 nothing of another player's dig. A refusal the sender could not foresee (no pile, out of reach, no tool) is answered with the game's own `use_deny` cue the same way. `[?]` (the
@@ -150,19 +151,14 @@ fork's entity probe measured, before, slot 1's scoop leaving its pile count one 
 peers, a late joiner too, losing the pile with the host's scrap reaching the client at the pile's place; the
 `chipscrap_drill` run is this tree's proof)
 
-(`ChipScrapAsk`: the pile's id, and its place for a pile with none); the host judges the sender's reach and runs it on
-its own pile, and the scrap and the pile's end cross as props (`coop/props/chip_scrap_sync`). `[V]` (the fork's entity
-probe, mode `scrap`: before, slot 1's scoop left its pile count one below the host's; after, all three peers, a late
-joiner too, lost the pile, and the host's scrap reached the client at the pile's place). The host's judge takes a
-pile of any class under `actorChipPile_C`: before, a client's scoop of a leaf pile (`actorChipPile_leaves_C`) was
-refused as "no trash pile here".
+The host's judge takes a pile of any class under `actorChipPile_C`, the leaf pile (`actorChipPile_leaves_C`) included.
 
 The rake's own swing notify sweeps fallen leaves first: the nearest `grime_fallenLeaves_C` at its trace's hit becomes a
 `prop_garbageClump_leaves_C` spawned above it, and the leaf is destroyed; only with no leaf there does it scoop a pile.
 On a client the grime lane held the leaf's destroy and the clump was a prop no other player got, so the leaf stood on
 every machine and a clump lay on the raker's alone. Now the client's sweep is taken back (the clump its notify spawned
-is destroyed, the grime judge names the leaf it held) and asked of the host (`ChipScrapAsk` with the element id
-`kChipScrapLeavesId` and the leaf's place); the host judges the sender (a rake in its hand, its body within 6 m) and
+is destroyed, the grime judge names the leaf it held) and asked of the host (`ScoopAsk`, the kind
+`kLeaves` and the leaf's place); the host judges the sender (a rake in its hand, its body within 6 m) and
 makes the clump and ends the leaf on its own copy, the clump crossing as a prop and the leaf's end on the grime lane.
 `[V]` (the fork's entity probe, mode `rake`, three peers: before, slot 1's sweep left the leaf on every machine and a
 clump on its own; after, the leaf ended on all three, the host's clump landed as the same leaf pile everywhere, and slot
@@ -251,7 +247,7 @@ replacement for the position key.
 | `GrabIntent`, `ThrowIntent` | a client to the host | the pile id; the release or a hard throw with its direction |
 | `PackTrashIntent` | a client to the host | the id of the pile or clump a client bagged, and whether the tool was a folded bag or a roll |
 | `GarbageBinState` | the host to all | a garbage container's listed props (the key of every keyed one, a chunked message) and its canHold and canCollect, when its `checkPickup` runs or a listed prop dies, and every container to a joiner, once the scan index is current |
-| `ChipScrapAsk` | a client to the host | the id and place of a pile a client's shovel or rake scooped, or `kChipScrapLeavesId` and the place of the fallen leaves its rake swept |
+| `ScoopAsk` | a client to the host | the id and place of a pile a client's shovel or rake scooped, or the number and place of a grave it dug, or the place of the fallen leaves its rake swept |
 | `BroomStroke` | a client to the host | the segment, heading and velocity a broom stroke read of its holder |
 | `PropConvert` | the host to all | the atomic pile-clump convert: id, form, pose, scale, chip type, context |
 | `TrashCarryPose` (stream) | the host to all | per-id poses for client-grabbed clumps and the clumps a broom sets rolling |
@@ -309,7 +305,7 @@ the host may have moved or removed the pile since.
 | the client's grab and throw | `coop/props/trash_use_intercept`, `coop/player/puppet_carry_drive`, `coop/props/trash_clump_pose_stream`, `coop/props/active_drive` |
 | the dispenser piles | `coop/props/prop_act_trash`, `coop/props/hand_give`, `ue_wrap/actors/trash_pile` |
 | the broom | `coop/items/broom_stroke` (every stroke the host's), `coop/items/broom_push` (what it pushes), `ue_wrap/actors/broom` |
-| the shovel and the rake | `coop/props/chip_scrap_sync` |
+| the shovel and the rake | `coop/props/scoop` |
 | bagging a pile | `coop/props/pack_trash_intent`, and the bag family's tests in `ue_wrap/actors/prop` |
 | garbage containers | `coop/interactables/garbage_sync` (the client's guards), `coop/interactables/garbage_bin_sync` (what one holds) |
 | the join | `coop/props/pile_spawn_bind`, `coop/element/quiescence_drain`, `coop/props/save_time_retire_util.h`, `coop/props/save_identity_map`, `coop/props/save_identity_bind` |

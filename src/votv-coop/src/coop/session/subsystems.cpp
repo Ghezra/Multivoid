@@ -74,7 +74,7 @@
 #include "coop/player/puppet_passenger.h"
 #include "coop/player/puppet_seat.h"
 #include "coop/player/sleep_sync.h"
-#include "coop/creatures/wisp_attack_sync.h"  // Killer Wisp coop: host detect + neutralize + relay
+#include "coop/creatures/wisp_attack_sync.h"  // Killer Wisp coop: the host's pick, close and relay
 #include "coop/creatures/wisp_grab_hold.h"  // Killer Wisp: grab-window body placement (per-slot/full teardown)
 #include "coop/creatures/wisp_tear_mirror.h"  // Killer Wisp coop: victim kill + tear mirror
 #include "coop/session/pause_guard.h"  // coop no-pause invariant (ESC pause froze clients)
@@ -196,6 +196,7 @@
 #include "coop/session/world_load_episode.h"
 #include "coop/interactables/garbage_sync.h"
 #include "coop/props/pile_look.h"
+#include "coop/props/prop_end.h"
 #include "coop/props/trash_channel.h"
 #include "coop/player/local_streams.h"  // LastHeldActor
 #include "coop/player/puppet_carry_drive.h"
@@ -238,6 +239,9 @@
 #include "coop/world/shared_births.h"  // a guest's game bears no shared birth of its own
 #include "coop/creatures/creature_show_copy.h"  // what a host creature showed, on its mirror
 #include "coop/creatures/creature_show_host.h"  // what a host creature shows, sent
+#include "coop/creatures/family_prop.h"  // the creature families on the prop lanes
+#include "coop/creatures/murderfur_host.h"  // the host's murder kerfur, streamed
+#include "coop/creatures/murderfur_hunt.h"  // whom the host's murder kerfur hunts
 #include "coop/creatures/npc_adoption.h"
 #include "coop/creatures/kerfur_prop_adoption.h"
 #include "coop/creatures/npc_mirror.h"
@@ -262,7 +266,7 @@
 #include "coop/interactables/world_repair.h"  // the whole-world repair buttons are the host's
 #include "coop/interactables/door_dent_sync.h"
 #include "coop/creatures/roach_sync.h"  // host-authoritative roach-infestation mirror
-#include "coop/props/chip_scrap_sync.h"  // a shovel's or rake's scoop of a trash pile is the host's
+#include "coop/props/scoop.h"  // a shovel's or rake's dig at a trash pile or a grave is the host's
 #include "coop/creatures/erie_sync.h"  // the Erie family's world actors: the host's standing ones
 #include "coop/creatures/owner_entity_sync.h"
 #include "coop/creatures/npc_mirror_brain.h"  // a parked family's mirror runs none of its Blueprint graph
@@ -319,6 +323,7 @@ void InstallLoadWatchers(coop::net::Session& session) {
 void Install(coop::net::Session& session) {
     coop::grab_observer::Install();
     coop::prop_lifecycle::Install(&session);
+    coop::prop_end::Install(&session);  // a local prop's end: retired and told as it happens
     coop::trash_channel::Install(&session);  // a carried clump's end
     coop::npc_sync::Install(&session);
     coop::world_actor_sync::Install(&session);  // non-Character event-actor mirror (its births are shared_births')
@@ -342,6 +347,9 @@ void Install(coop::net::Session& session) {
     coop::firefly_sync::Install(&session);  // peer-symmetric ambient firefly mirror (each peer captures+shares its own)
     coop::subsystems::world_events::Install(session);  // the ambient births, creatures and fixtures, the event cues, the scheduled and active events, the creature events
     coop::npc_mirror_brain::Install();  // a parked family's mirrors: the graph watches and the end of a mirror's mark
+    coop::family_prop::Install(&session);  // the creature families on the prop lanes
+    coop::murderfur_host::Install(&session);  // the host's murder kerfur streams by the prop drive
+    coop::murderfur_hunt::Install(&session);  // and hunts whichever player it finds
     coop::creature_show_copy::Install(&session);  // the states held for a mirror go with the world
     coop::creature_show_host::Install(&session);  // the spawn sends, the marked runs, the births
     coop::wisp_field::Install(&session);  // the blue wisp's field: each machine lifts its own player
@@ -369,7 +377,7 @@ void Install(coop::net::Session& session) {
     coop::content_fetch::Install(&session);  // the files asked for by hash: the File type and the host's queues
     coop::roomba_sync::Install(&session);  // the robot cleaner: a client refuses its tick and pickup, its switch is the host's
     coop::puppet_identity::Install();  // a puppet's touch of a grunt, a trigger box or a dream box acts on no machine's player
-    coop::chip_scrap_sync::Install(&session);  // a shovel's or rake's scoop of a trash pile is the host's
+    coop::scoop::Install(&session);  // a shovel's or rake's dig at a trash pile or a grave is the host's
     coop::erie_sync::Install(&session);  // the Erie family's standing world actors, on the world-actor lane
     coop::roach_sync::Install(&session);  // roach infestation: host paged snapshots, client ordinal apply + consumption intents
     coop::owner_entity_sync::Install(&session);  // owner-entity lane: eyer per-peer owned + cross-peer display mirrors
@@ -480,7 +488,7 @@ void Install(coop::net::Session& session) {
     coop::props::container_act_request::Install(&session);  // the take watch (CLIENT asks the host first); CLIENT: takes its answer and replays a grant
     coop::props::pack_handover::Install(&session);  // CLIENT: takes the news of a hand-over
     coop::prop_act_request::Install(&session);  // the six take-or-use watches (CLIENT asks the host, HOST honours a reservation); CLIENT: the host's answer, and the replay of a grant
-    coop::kerfur_form_assembler::Install(&session);  // script-body gate consumer: watch the two conversion verbs
+    coop::kerfur_form_assembler::Install(&session);  // script-body gate consumer: watch the conversion verbs
     coop::prop_hold_claim::Install(&session);  // one hold per keyed prop or printed object: the host keeps the first and refuses a second
     coop::prop_tool_flags::Install(&session);  // the toolgun's prop-properties tool: tool_propProps_C's init watched
     coop::prop_stick_sync::Install(&session);  // wall-attachable stick mirror (camera-on-wall -- commit observer -> PropStickState; receiver replays forceStick)
@@ -491,7 +499,7 @@ void Install(coop::net::Session& session) {
     coop::sleep_sync::Install(&session);  // who rests: each peer's rest state (client -> host -> clients) and the host's sleeping flag
     coop::sleep_rest::Install(&session);  // a rest at the native rate (a client's, or the host's by world.sleep_speedup): the sleep watches, and the factor on the body and effects
     coop::hunger_share::Install();  // the host's shared-hunger rule: written at the roster's and the rule's changes, a new body and an effect's end
-    coop::wisp_attack_sync::Install(&session);  // Killer Wisp coop -- AddPlayerDamage PRE-cancel (host neutralize) + host detect/relay
+    coop::wisp_attack_sync::Install(&session);  // Killer Wisp coop: the reach and scan watches, the host's pick and relay
     // The per-player inventory installs at session start, pre-world: this install runs at
     // world-up, but the apply-blob receiver and the pre-materialise save hook must be live before
     // the join's world loads. Its tick and per-slot hooks below stay.
@@ -574,6 +582,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::dish_calib_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // and its precision-intent budget
     coop::drive_payload_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // and its drive rows in assembly, its brought drives
     coop::wisp_grab_hold::OnPeerLeft(static_cast<uint8_t>(slot));  // drop the leaver's grab-window puppet hold
+    coop::wisp_attack_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // and the wisps' hold and protection of its slot
     coop::remote_prop::OnDisconnectForSlot(slot);
     coop::prop_syncer_host::OnSlotLeft(static_cast<uint8_t>(slot));  // the rows the leaver synced end, with no word to it
     coop::element::bind_wait::OnSlotLeft(slot);  // and the messages it sent that wait for a prop to bind
@@ -589,6 +598,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::desk_snd_fx::OnPeerLeft(slot);  // host-owned teardown of the leaver's loop sounds (broadcast OFF)
     coop::comp_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // and the refiner's decode it began is the host's
     coop::served_player::OnPeerLeft(static_cast<uint8_t>(slot));  // robots serving the leaver read the host
+    coop::murderfur_hunt::OnPeerLeft(static_cast<uint8_t>(slot));  // a murder kerfur that hunted the leaver chooses again
     coop::walker_lanes::OnPeerLeft(static_cast<uint8_t>(slot));  // a walker that hunted the leaver chooses again, and the level the leaver sent is dropped
     coop::subsystems::power::OnPeerLeft(static_cast<uint8_t>(slot));  // and its panel presses, generator ops and tower ops
     coop::spill_sync::OnPeerLeft(slot);  // and its spill, mark and wipe budgets
@@ -641,7 +651,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:turbine"}; coop::turbine_sync::Tick(); }  // wind turbines: host ~1 Hz driver-float poll / client deferred-apply retry
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:woodchipper"}; coop::woodchipper_sync::Tick(); coop::soltomia_sync::Tick(); coop::kerfur_dress_sync::Tick(); }  // woodchippers: the host's intents and its changed chippers, the burn read once a second / the client's held states; the Omega outfit lane flushes its refusal log
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:generator"}; coop::generator_sync::Tick(); }  // portable generators: the host serves its senders' intents and sends the changes its watches announced / the client retries the states it holds
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:chip_scrap"}; coop::chip_scrap_sync::Tick(); coop::erie_sync::Tick(); }  // a shovel's or rake's scoop: the host judges one queued ask a sender; the Erie family's standing world actors are enrolled once
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:scoop"}; coop::scoop::Tick(); coop::erie_sync::Tick(); }  // a shovel's or rake's scoop: the host judges one queued ask a sender; the Erie family's standing world actors are enrolled once
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:glowstick"}; coop::glowstick_sync::Tick(); }  // a glowstick's stick: the sticks a player ended published, the waits for a struck prop retried
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:atv_host"}; coop::atv_host_sync::Tick(); }  // the ATVs' fuel, health and modules
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:alarm"}; coop::alarm_sync::Tick(); }  // base radar alarm, BOTH roles: host broadcasts changes, client forwards its own
@@ -714,7 +724,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     if (isHost) { PP::Scope _s{PP::Bucket::Interactable}; coop::broom_push::Tick(); }  // HOST: stream the props and clumps a broom stroke pushed (AFTER the drain above, which names the trash that same stroke dispensed)
     { PP::Scope _s{PP::Bucket::TrashWatch};    coop::prop_throw::Tick(); }  // the records of throws that waited out their grant (before the drain that reads them)
     { PP::Scope _s{PP::Bucket::TrashWatch};    coop::prop_drop_intent::Tick(&session); }  // CLIENT: author a PropDropIntent for a detected place whose Key is parked (cheap no-op when empty / on host)
-    { PP::Scope _s{PP::Bucket::TrashWatch};    coop::kerfur_form_assembler::Tick(); }  // GT FName-resolve the 2 verbs + bind the containment seams (latches once; no-op after)
+    { PP::Scope _s{PP::Bucket::TrashWatch};    coop::kerfur_form_assembler::Tick(); }  // GT FName-resolve the verbs + bind the containment seams (latches once; no-op after)
     { PP::Scope _s{PP::Bucket::TrashWatch};    coop::kerfur_command::Tick(); }  // menu commands; HOST: each sender's queued request, paced
     { PP::Scope _s{PP::Bucket::TrashWatch};    coop::remover_request::Tick(); }  // the init watch's settle; HOST: each sender's queued remover press, judged and paced
     { PP::Scope _s{PP::Bucket::TrashWatch};    coop::hit_intent::Tick(); }  // HOST: each sender's queued hit, judged and paced
@@ -733,7 +743,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:sleep"}; coop::sleep_sync::Tick(); coop::nightmare_roll::Tick(); coop::level_visit::Tick(); }  // the local rest-state poll + its send + the client's dream hold and its own roll; a visit to another map
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:sleep_rest"}; coop::sleep_rest::Tick(); }  // a rest (a client's, or the host's at 1): the effects' factor and food and coffee while it lasts
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:hunger_share"}; coop::hunger_share::Tick(); }  // the host's hunger rule: a write the player was not up for asked again
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wisp_attack"}; coop::wisp_attack_sync::Tick(); }  // host detect wisp-grabs-client -> neutralize + relay (host-only, no-op on client)
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wisp_attack"}; coop::wisp_attack_sync::Tick(); }  // host: the wisp's pick, the close and the relay (host-only, no-op on client)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wisp_tear"}; coop::wisp_tear_mirror::Tick(); }  // discharge the victim's scheduled ragdoll death (any peer, no-op until armed)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:player_inventory"}; coop::player_inventory_sync::Tick(); }  // the client's profile stream / the host's on-join push (+ the inventory_selftest=1 read-verify)
     { PP::Scope _s{PP::Bucket::Interactable}; coop::player_profile_stream::Tick(); }  // HOST: a hand-over's news a guest has not taken goes again
@@ -751,6 +761,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     { PP::Scope _s{PP::Bucket::Interactable}; coop::sleepingbag_sync::Tick(session); }  // settle the gates and serve bounded fold/unfold intents
     { PP::Scope _s{PP::Bucket::Interactable}; coop::kerfus_lanes::Tick(session); }  // the Kerfus lanes' watches; CLIENT: waiting states; HOST: queued verbs
     { PP::Scope _s{PP::Bucket::Interactable}; coop::served_player::Tick(); }  // HOST: the served robots' seams
+    { PP::Scope _s{PP::Bucket::Interactable}; coop::murderfur_hunt::Tick(); }  // HOST: the ended murder kerfurs' hunts
     { PP::Scope _s{PP::Bucket::Interactable}; coop::spill_sync::Tick(); }  // the spills the hook saw
     { PP::Scope _s{PP::Bucket::Interactable}; coop::creature_show_host::Tick(); }  // HOST: creature states that did not go
     { PP::Scope _s{PP::Bucket::Interactable}; coop::ground_hose_sync::Tick(); }  // the hoses' drains, and the waiting states' poll

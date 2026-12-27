@@ -40,6 +40,9 @@
 #include <vector>
 
 namespace ui::mod_settings {
+
+coop::subscription::SubscriberList<void*> addSkinPressed{"mod_settings::addSkinPressed"};
+
 namespace detail::profile {
 namespace {
 
@@ -143,7 +146,7 @@ Picker* const g_pickers[] = {&g_skinPicker, &g_backupPicker};
 ChangedFn g_changed = nullptr;            // what the watches handed at the build: told when a pick changes a row
 std::string g_wrote;                      // the skin Apply asked the local body for, until the body holds it
 uint32_t g_skinWrites = 0;                // the requests the writer made of the local body
-uint32_t g_filesSerial = 0;               // the skin library's serial the shown rows were filled at
+bool g_filesStale = false;                // the skin folder's view changed while the rows were not shown
 bool g_skipSkinWrite = false;             // the dev red arm: the writer takes the pick and asks for nothing
 bool g_hideBackupRow = false;             // the dev red arm: the backup skin row never stands
 bool g_skipExpansionBind = false;         // the dev red arm: the area's expansion is left unbound
@@ -159,7 +162,7 @@ Picker* PickerAt(size_t index) {
 void ShowPicture(Picker& p) {
     void* const image = p.image.Get();
     if (!image) return;
-    void* const texture = ST::TextureFor(p.token);
+    void* const texture = ST::TextureFor(p.token, ST::Framing::Head);
     if (p.drawnValid && p.drawnToken == p.token && p.drawnTexture == texture) return;
     p.drawnValid = true;
     p.drawnToken = p.token;
@@ -197,20 +200,8 @@ std::vector<LB::Entry> ReadyFiles() {
 }
 
 // The groups of a skin list, in the order they stand in.
-enum class Group : uint8_t { Game, Scientists, Yours };
+using coop::skins::Group;
 constexpr Group kGroups[] = {Group::Game, Group::Scientists, Group::Yours};
-
-Group GroupOf(const std::string& skin) {
-    const uint8_t number = coop::skins::ShippedNumber(skin);
-    if (!number) return Group::Yours;   // a pak's skin, or a skin file
-    const bool game = coop::skins::BuiltinSkinPath(skin) || number == coop::skins::ShippedNumber(coop::skins::kNativeSkinName);
-    return game ? Group::Game : Group::Scientists;
-}
-
-const char* HeadingOf(Group group) {
-    if (group == Group::Game) return l10n::T("From the game");
-    return group == Group::Scientists ? l10n::T("Scientists") : l10n::T("Your skins");
-}
 
 NS::PictureList::Row Line(const char* utf8, NS::PictureList::Row::Kind kind) {
     return {coop::text::FromUtf8Lossy(utf8), nullptr, kind};
@@ -252,13 +243,13 @@ void OpenList(Picker& p) {
     for (const Group group : kGroups) {
         std::vector<NS::PictureList::Row> notes;
         if (group == Group::Yours && &p == &g_skinPicker) notes = FileNotes();
-        const auto in = [group](const Option& o) { return GroupOf(o.token) == group; };
+        const auto in = [group](const Option& o) { return coop::skins::GroupOf(o.token) == group; };
         if (notes.empty() && std::none_of(offered.begin(), offered.end(), in)) continue;
-        add(Line(HeadingOf(group), NS::PictureList::Row::Kind::Heading), {});
+        add(Line(coop::skin_label::HeadingOf(group), NS::PictureList::Row::Kind::Heading), {});
         for (const Option& o : offered) {
             if (!in(o)) continue;
             if (o.token == p.token) selected = static_cast<int>(rows.size());
-            add({o.label, ST::TextureFor(o.token)}, o.token);
+            add({o.label, ST::TextureFor(o.token, ST::Framing::Head)}, o.token);
         }
         for (NS::PictureList::Row& note : notes) add(std::move(note), {});
     }
@@ -281,7 +272,7 @@ void OnButton(void* widget, void*) {
 void FeedList(Picker& p) {
     for (size_t i = 0; i < p.names.size(); ++i) {
         if (p.rowHasPicture[i]) continue;
-        if (void* const t = ST::TextureFor(p.names[i])) {
+        if (void* const t = ST::TextureFor(p.names[i], ST::Framing::Head)) {
             p.list.SetTexture(static_cast<int>(i), t);
             p.rowHasPicture[i] = true;
         }
@@ -299,6 +290,8 @@ bool g_screenUp = false;                  // the settings screen is the page of 
 bool g_pauseScreen = false;               // ... and that menu is the pause menu
 bool g_expanded = false;                  // the Profile area is open
 bool g_expansionBound = false;            // the area's OnExpansionChanged is bound for this screen (the drill reads it)
+bool g_covered = false;                   // another page stands over the screen and hands it back (SetCovered)
+ue_wrap::CachedObjRef g_menu;             // the menu whose Settings holds the screen
 
 // Where OnExpansionChanged carries the area's new state (the area is at +0): the layout widget_click checks before it binds.
 constexpr size_t kExpansionStateAt = 8;
@@ -308,32 +301,37 @@ void OnExpansion(void* area, void* params) {
 }
 
 // The surface that shows the pictures is on screen: the settings screen is up on our page and the Profile area is open.
-bool EvaluateShown() { return ScreenUp() && PageShown() == Page::Ours && g_expanded; }
+bool EvaluateShown() { return !g_covered && ScreenUp() && PageShown() == Page::Ours && g_expanded; }
 
 // The baker is asked for the pictures of the catalog's skins and of the skin files; it knows which it has.
 void AskPictures() {
     std::vector<std::string> names;
     for (const coop::skins::SkinEntry& e : coop::skins::Entries()) names.push_back(e.name);
     for (const LB::Entry& e : ReadyFiles()) names.push_back(e.name);
-    ST::Request(names);
+    ST::Request(names, ST::Framing::Head);
+}
+
+// What the folder's reading changed: new pictures are asked for and the rows' labels and pictures filled again. An open
+// list is left as it is.
+void TakeFiles() {
+    g_filesStale = false;
+    AskPictures();
+    for (Picker* const p : g_pickers)
+        if (p->button.Get() && !p->token.empty()) Fill(*p, p->token);
+}
+
+// The skin library's news: a changed view is taken now when the rows are shown, else when they next are.
+void OnSkinNews(LB::News news) {
+    if (news != LB::News::View) return;
+    if (g_shown) TakeFiles();
+    else g_filesStale = true;
 }
 
 // The section just came on screen: the skin folder is read again, and the pictures are asked for.
 void OnShown() {
     coop::file_skins::Refresh();
-    g_filesSerial = LB::Serial();
-    AskPictures();
-}
-
-// What the folder's reading changed while the section is shown: new pictures are asked for and the rows' labels and
-// pictures filled again. An open list is left as it is.
-void TakeFiles() {
-    const uint32_t serial = LB::Serial();
-    if (serial == g_filesSerial) return;
-    g_filesSerial = serial;
-    AskPictures();
-    for (Picker* const p : g_pickers)
-        if (p->button.Get() && !p->token.empty()) Fill(*p, p->token);
+    if (g_filesStale) TakeFiles();
+    else AskPictures();
 }
 
 }  // namespace
@@ -537,6 +535,8 @@ void OnOpened() { g_wrote.clear(); }
 
 void OnScreenUp(void* menu) {
     g_screenUp = true;
+    g_covered = false;
+    g_menu.Set(menu);
     g_pauseScreen = ue_wrap::ui_menu::IsPauseInstance(menu);
     void* const area = Sec().area[kProfile].Get();
     // The expansion arrives as the area's own event from here on; what it was built as is read once.
@@ -553,7 +553,7 @@ void OnScreenGone(void* screen) {
 }
 
 void OnMenuKey(void* menu) {
-    if (!g_screenUp) return;
+    if (!g_screenUp || g_covered) return;
     void* const settings = Sec().settings.Get();
     if (!settings || NS::DonorField(menu, L"umg_settings") != settings) return;
     void* const switcher = NS::DonorField(menu, kMenuSwitcher);
@@ -563,6 +563,16 @@ void OnMenuKey(void* menu) {
     if (*page == U::IndexOfChild(switcher, settings) || *page == U::IndexOfChild(switcher, NS::DonorField(menu, L"umg_keybinds")))
         return;
     OnScreenGone(settings);
+}
+
+void AddSkin() {
+    if (void* const menu = g_menu.Get(); menu && ScreenUp()) addSkinPressed.Call(menu);
+}
+
+// Uncovered, the switcher is read once as for a key: a page that did not hand the screen back left it.
+void SetCovered(bool covered) {
+    g_covered = covered;
+    if (void* const menu = covered ? nullptr : g_menu.Get()) OnMenuKey(menu);
 }
 
 void OnUnmade() {
@@ -592,7 +602,6 @@ void Tick() {
     SP::Tick();
     const bool shown = EvaluateShown();
     if (shown && !g_shown) OnShown();
-    else if (shown) TakeFiles();
     if (!shown && g_shown) ST::Hidden();
     g_shown = shown;
     ST::Tick(shown);
@@ -606,6 +615,13 @@ void Tick() {
         p->list.Tick();
     }
 }
+
+size_t TakeSkinMoved() {
+    g_wrote.clear();
+    return g_skinPicker.row;
+}
+
+void SubscribeSkins() { LB::Subscribe(&OnSkinNews); }
 
 }  // namespace detail::profile
 
@@ -628,6 +644,8 @@ size_t SkinRow(const detail::profile::Picker& p, size_t i) {
 }  // namespace
 
 void TickProfile() { detail::profile::Tick(); }
+
+void SetCovered(bool covered) { detail::profile::SetCovered(covered); }
 
 void DevSkipSkinWrite(bool on) { detail::profile::g_skipSkinWrite = on; }
 

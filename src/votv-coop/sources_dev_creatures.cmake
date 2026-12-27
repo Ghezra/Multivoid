@@ -11,6 +11,8 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/octa_probe.cpp
     src/coop/dev/kerfur_menu_drill.cpp
     src/coop/dev/kerfur_convert_drill.cpp
+    src/coop/dev/kerfur_convert_drill_guest.cpp
+    src/coop/dev/kerfur_convert_drill_host.cpp
     src/coop/dev/kerfur_serve_drill.cpp
     src/coop/dev/kerfur_serve_drill_disc.cpp
     src/coop/dev/kerfur_serve_drill_disc_judge.cpp
@@ -20,6 +22,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/wisp_drill.cpp
     src/coop/dev/wisp_drill_guest.cpp
     src/coop/dev/wisp_drill_host.cpp
+    src/coop/dev/wisp_hunt_drill.cpp
     src/coop/dev/show_census.cpp
     src/coop/dev/show_census_drill.cpp
     src/coop/dev/erie_drill.cpp
@@ -39,6 +42,8 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/erie_drill_walk.cpp
     src/coop/dev/erie_drill_world.cpp
     src/coop/dev/erie_red.cpp
+    src/coop/dev/murderfur_red.cpp
+    src/coop/dev/omega_red.cpp
     src/coop/dev/drill_creature_stage.cpp
     src/coop/dev/show_drill_judge.cpp
     src/coop/dev/show_drill_host.cpp
@@ -54,15 +59,29 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/rows_drill_gunthief_guest.cpp
     src/coop/dev/rows_drill_gunthief_places.cpp
     src/coop/dev/rows_drill_host.cpp
+    src/coop/dev/rows_drill_fur.cpp
+    src/coop/dev/rows_drill_fur_hunt.cpp
+    src/coop/dev/rows_drill_fur_hunt_guest.cpp
+    src/coop/dev/rows_drill_fur_grave.cpp
+    src/coop/dev/rows_drill_fur_grave_guest.cpp
     src/coop/dev/rows_drill_reads.cpp
     src/coop/dev/rows_drill_rob.cpp
     src/coop/dev/end_drill.cpp
     src/coop/dev/end_drill_alone.cpp
+    src/coop/dev/end_drill_burst.cpp
     src/coop/dev/end_drill_cast.cpp
     src/coop/dev/end_drill_guest.cpp
     src/coop/dev/end_drill_npc.cpp
     src/coop/dev/end_drill_owned.cpp
+    src/coop/dev/end_drill_prop.cpp
+    src/coop/dev/end_drill_settle.cpp
     src/coop/dev/end_drill_trash.cpp
+    src/coop/dev/end_drill_wire.cpp
     src/coop/dev/end_red.cpp
     src/coop/dev/gameover_drill.cpp
+    src/coop/dev/kerfur_colour_drill.cpp
+    src/coop/dev/kerfur_colour_drill_guest.cpp
+    src/coop/dev/kerfur_colour_drill_host.cpp
+    src/coop/dev/kerfur_colour_drill_read.cpp
+    src/coop/dev/kerfur_colour_drill_steps.cpp
 )

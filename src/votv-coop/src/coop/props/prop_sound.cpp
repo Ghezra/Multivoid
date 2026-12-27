@@ -11,7 +11,6 @@
 #include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/world_identity.h"
 
-#include <chrono>
 #include <cstdint>
 
 namespace coop::prop_sound {
@@ -20,16 +19,14 @@ namespace {
 namespace R = ue_wrap::reflection;
 namespace P = ue_wrap::profile;
 
-// An asset the game's own Blueprints hold, found by its name at its first use in a world and held by slot and serial, so one the
-// collector took reads as gone. The search is a walk of the object array, which a player feels: while the asset is not there a
-// play asks again at most once in five seconds, and the first miss of a world is said.
+// An asset the game's own Blueprints hold, found by its name at its use and held by slot and serial, so one the collector
+// took reads as gone and is found again. A miss is asked again at the next play (the class index answers it) and said once
+// a world.
 struct NamedAsset {
     const wchar_t* name;
     const wchar_t* classes[2];   // asked in this order; the second may be null
     ue_wrap::CachedObjRef ref{};
-    uint32_t world = 0;
-    bool said = false;
-    std::chrono::steady_clock::time_point nextAsk{};
+    uint32_t saidWorld = 0;      // the world whose miss was said
 };
 constexpr const wchar_t* kCueClass = L"SoundCue";
 constexpr const wchar_t* kWaveClass = P::name::SoundWaveClass;
@@ -48,26 +45,18 @@ NamedAsset sPour{L"fuel1", {kCueClass, kWaveClass}};
 NamedAsset sInventoryBlip{L"inventory_Cue", {kCueClass, kWaveClass}};
 
 void* Found(NamedAsset& a) {
-    constexpr std::chrono::seconds kAskGap{5};
-    const uint32_t world = ue_wrap::world_identity::Generation();
-    if (world != a.world) {
-        a.world = world;
-        a.said = false;
-        a.nextAsk = {};
-    }
     if (void* const live = a.ref.Get()) return live;
-    const auto now = std::chrono::steady_clock::now();
-    if (now < a.nextAsk) return nullptr;
-    a.nextAsk = now + kAskGap;
     void* found = nullptr;
     for (const wchar_t* cls : a.classes)
         if (!found && cls) found = R::FindObject(a.name, cls);
     a.ref.Set(found);
-    if (!found && !a.said) {
-        a.said = true;
+    void* const live = a.ref.Get();
+    const uint32_t world = ue_wrap::world_identity::Generation();
+    if (!live && a.saidWorld != world) {
+        a.saidWorld = world;
         UE_LOGW("prop_sound: the asset '%ls' is not loaded in this world -- its sound is not played as the game's", a.name);
     }
-    return found;
+    return live;
 }
 
 // The game's standard world-sound envelope -- the SAME asset the native

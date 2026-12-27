@@ -64,6 +64,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_self.cpp
     src/coop/props/prop_act_curio.cpp
     src/coop/props/prop_act_critter.cpp
+    src/coop/props/prop_act_kerfur_colour.cpp
     src/coop/props/prop_act_erie.cpp
     src/coop/props/prop_act_hive.cpp
     src/coop/props/prop_act_switch.cpp
@@ -108,6 +109,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_tracked_keys.cpp
     src/coop/props/prop_key_index.cpp
     src/coop/props/prop_destroy_seam.cpp
+    src/coop/props/prop_end.cpp
     src/coop/props/prop_lifecycle.cpp
     src/coop/props/prop_food_state.cpp
     src/coop/props/container_break.cpp

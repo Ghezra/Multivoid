@@ -2,7 +2,6 @@
 
 #include "coop/world/anomaly_ask.h"
 
-#include "coop/creatures/murderfur_sync.h"
 #include "coop/creatures/nisse_sync.h"
 #include "coop/world/halloween_sync.h"
 #include "coop/net/protocol.h"
@@ -61,7 +60,6 @@ void OnAsk(N::Session&, uint8_t slot, const N::AnomalyAskPayload& p) {
         case N::kAnomalyAskNisseWoken: coop::nisse_sync::OnWokenAsk(slot); break;
         case N::kAnomalyAskPumpkinTake: coop::halloween_sync::OnTakeAsk(slot, p.x, p.y, p.z); break;
         case N::kAnomalyAskTreeGifts: coop::nisse_sync::OnGiftsAsk(slot); break;
-        case N::kAnomalyAskMurderfurDig: coop::murderfur_sync::OnDigAsk(slot, p.x, p.y, p.z); break;
         case N::kAnomalyAskBloodSkeleton:
         case N::kAnomalyAskStepper:
         case N::kAnomalyAskRoz:

@@ -3,7 +3,6 @@
 #include "coop/creatures/creature_hit.h"
 
 #include "coop/creatures/erie_hunt_sync.h"
-#include "coop/creatures/murderfur_sync.h"
 #include "coop/creatures/npc_mirror_brain.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
@@ -24,7 +23,7 @@ bool IsCreature(void* actor) {
     const EL::ElementId eid = reg.EidForActor(actor);
     if (eid == EL::kInvalidId) return false;
     const EL::Element* el = reg.Get(eid);
-    return el && el->GetType() == EL::ElementType::Npc;
+    return el && coop::npc_mirror_brain::CarriesFamily(*el);  // an Npc, or a family's own prop
 }
 
 namespace {
@@ -65,8 +64,6 @@ bool IsDelivered(void* actor) {
     if (actor && R::ClassNameOf(actor) == L"birch_C") return true;
     // The angry flesh, whose kill sphere keeps only its target's body and whose copy kills no one (coop/creatures/erie_hunt_sync).
     if (actor && coop::erie_hunt_sync::Active() && R::ClassNameOf(actor) == coop::erie_hunt_sync::kAngerClass) return true;
-    // The murderfur, a prop whose copy's tick, attack and damage events are refused on a client (coop/world/spawn_authority).
-    if (actor && coop::murderfur_sync::Active() && R::ClassNameOf(actor) == coop::murderfur_sync::kMurderfurClass) return true;
     // A laser: the angry bunny's (doohickeyLazer_red_C) and the dodecahedron's. Its begin play, where it shoots, is refused on
     // a client (coop/world/spawn_authority), and the bunny's own fireLasers with it, so the host's laser is the only hit.
     static const bool laserOff = coop::config::ResolveFlag(coop::config_registry::rows::laser_hit_off);

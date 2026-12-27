@@ -16,6 +16,7 @@
 #pragma once
 
 namespace ue_wrap { struct FVector; }
+namespace ue_wrap::trace { struct Hit; }
 
 namespace ue_wrap::wisp {
 
@@ -58,17 +59,17 @@ bool InGrabRange(void* wisp, void* target);
 float DistanceTo(void* wisp, void* target);
 
 // A raw write of the wisp's Target. The graph has no setter; its scan writes the field inline,
-// so this write is the game's own mechanism. The aggro selector re-asserts its
-// host-authoritative pick through this; the write alone moves nothing (MoveToTarget does). False if unresolved or not a killerwisp. Game thread.
+// so this write is the game's own mechanism. It moves nothing by itself: MoveToTarget starts
+// the walk. False if unresolved or not a killerwisp. Game thread.
 bool WriteTarget(void* wisp, void* pawnOrNull);
 
 // A line-of-sight test with the graph's canReach shape: a line trace from the wisp to `target`
-// against the static-and-dynamic object set; reachable means the trace did not hit. Pawns are
-// not in the set, so neither body self-blocks. The native test hard-codes player 0 as the
+// against the static-and-dynamic object set, past the target's own body as the native skips it;
+// reachable means the trace did not hit. The native test hard-codes player 0 as the
 // trace end, so it cannot answer for a puppet; this can. False (blocked) on any resolution
 // failure or an unreadable position, since the caller treats unreachable as not attackable, the
-// native default. Game thread.
-bool CanReach(void* wisp, void* target);
+// native default. `hit` is what the line met. Game thread.
+bool CanReach(void* wisp, void* target, ue_wrap::trace::Hit& hit);
 
 // The world location of the wisp body mesh's grab socket, the native victim hold point. The
 // cross-peer hold drives the victim puppet to it each tick. False if the mesh or socket is
@@ -98,9 +99,9 @@ bool ApplyGrabToLocalPlayer(void* wispActor, void* localPlayer);
 // grabbed. Game thread.
 bool ReleaseGrabOnLocalPlayer(void* localPlayer);
 
-// The wisp's own walks. MoveToTarget starts the move to its Target (moveToTarg: it wakes the eye effect and lets the target
-// go after 10 s); Walk goes to the Target, or to a random point with none, and ends a try-grab. Writing Target alone starts
-// neither. False on null or unresolved. Game thread.
+// The wisp's own walks. MoveToTarget starts the move to its Target (moveToTarg: it wakes the eye
+// effect and lets the target go after 10 s); Walk goes to the Target, or to a random point with
+// none, and ends a try-grab. False on null or unresolved. Game thread.
 bool MoveToTarget(void* wisp);
 bool Walk(void* wisp);
 

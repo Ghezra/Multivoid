@@ -83,6 +83,11 @@ std::string Of(const std::string& skin) {
     return coop::skins::OutfitOf(skin) == coop::skins::Outfit::Maid ? body + ", " + l10n::T("maid") : body;
 }
 
+const char* HeadingOf(coop::skins::Group group) {
+    if (group == coop::skins::Group::Game) return l10n::T("From the game");
+    return group == coop::skins::Group::Scientists ? l10n::T("Scientists") : l10n::T("Your skins");
+}
+
 bool RunSelftest() {
     static std::once_flag once;
     static bool verdict = false;

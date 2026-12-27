@@ -2,9 +2,8 @@
 
 #include "coop/player/player_hit.h"
 
+#include "coop/creatures/family_prop.h"  // CopyOf: the hit's source on this machine
 #include "coop/element/element.h"
-#include "coop/element/mirror_managers.h"
-#include "coop/element/npc.h"
 #include "coop/element/player.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -19,7 +18,6 @@
 #include "ue_wrap/engine/engine_audio.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/engine/engine_player_verbs.h"
-#include "ue_wrap/engine/world_identity.h"
 
 #include <atomic>
 #include <cmath>
@@ -95,7 +93,8 @@ bool FiniteWithin(const float (&v)[3]) {
 // The format check of OnReceived: the host authors the hit, so nothing here weighs its size.
 bool WellFormed(const coop::net::PlayerHitPayload& p) {
     return (p.verb == coop::net::kPlayerHitVerbAddDamage || p.verb == coop::net::kPlayerHitVerbPunch ||
-            p.verb == coop::net::kPlayerHitVerbForceDrop || p.verb == coop::net::kPlayerHitVerbIgnite) &&
+            p.verb == coop::net::kPlayerHitVerbForceDrop || p.verb == coop::net::kPlayerHitVerbPlain ||
+            p.verb == coop::net::kPlayerHitVerbIgnite) &&
            p.bone < coop::net::kPlayerHitBoneCount && p.cue < coop::net::kPlayerHitCueCount && std::isfinite(p.damage) &&
            p.damage >= 0.f &&
            FiniteWithin(p.v0) && FiniteWithin(p.v1) && FiniteWithin(p.v2);
@@ -111,8 +110,7 @@ struct Cue {
     const wchar_t* cls;     // the asset's class
     float          volume;
     float          pitch;
-    void*          sound = nullptr;  // found at its first use, held while it lives
-    uint32_t       missWorld = 0;    // the world a lookup found nothing in
+    ue_wrap::CachedObjRef sound{};   // found at its first use, held while it lives
     bool           lostSaid = false;
     uint32_t       played = 0;
 };
@@ -132,21 +130,17 @@ Cue* CueById(uint8_t id) {
 void PlayCue(void* body, uint8_t id) {
     Cue* const cue = CueById(id);
     if (!cue) return;
-    // The asset is read at its use, here, and held while it lives. A miss is remembered for the world it was made in:
-    // the next hit of that world does not look it up again, the next world does.
-    const uint32_t world = ue_wrap::world_identity::Generation();
-    if ((!cue->sound || !R::IsLive(cue->sound)) && cue->missWorld != world) {
-        cue->sound = R::FindObject(cue->asset, cue->cls);
-        cue->missWorld = cue->sound ? 0 : world;
-    }
-    if (!cue->sound || !R::IsLive(cue->sound)) {
+    // The asset is read at its use, here, and held while it lives; one that is missing is asked for again at the next hit.
+    if (!cue->sound.Alive()) cue->sound.Set(R::FindObject(cue->asset, cue->cls));
+    void* const sound = cue->sound.Get();
+    if (!sound) {
         if (!cue->lostSaid) {
             cue->lostSaid = true;
             UE_LOGW("player_hit: the hit sound %ls is not loaded here -- not played", cue->asset);
         }
         return;
     }
-    EN::PlaySound2D(body, cue->sound, cue->volume, cue->pitch, 0.f, true);
+    EN::PlaySound2D(body, sound, cue->volume, cue->pitch, 0.f, true);
     ++cue->played;
 }
 
@@ -192,13 +186,12 @@ void Apply(const coop::net::PlayerHitPayload& p) {
         LetGo(body);
         return;
     }
-    // addDamage's `actor` is the creature's mirror on this machine, so the Blueprint's null-vs-valid branch is kept.
-    // A source whose mirror is not resolved (the joiner's adoption window, a hidden mirror, a creature gone before
-    // the hit arrived) drops the hit rather than run the other branch.
+    // addDamage's `actor` and the damage verb's `source` are the creature's copy on this machine, so the Blueprint's
+    // null-vs-valid branch is kept. A source whose copy is not resolved (the joiner's adoption window, a hidden mirror,
+    // a creature gone before the hit arrived) drops the hit rather than run the other branch.
     void* source = nullptr;
     if (p.sourceEid != 0) {
-        EL::Npc* mirror = EL::NpcMirrors().Get(p.sourceEid);
-        source = mirror ? mirror->LiveActor() : nullptr;
+        source = coop::family_prop::CopyOf(p.sourceEid);
         if (!source) {
             if (++g_droppedSource == 1)
                 UE_LOGW("player_hit: a hit from creature eid=%u whose mirror is not resolved -- dropped", p.sourceEid);
@@ -212,6 +205,8 @@ void Apply(const coop::net::PlayerHitPayload& p) {
             ok = EN::InvokeAddDamage(body, source, p.damage, Vec(p.v0));
         else if (p.verb == coop::net::kPlayerHitVerbIgnite)
             ok = EN::InvokeMainPlayerIgnite(body, p.damage);
+        else if (p.verb == coop::net::kPlayerHitVerbPlain)
+            ok = EN::InvokeAddPlayerDamage(body, p.damage, /*blood=*/false, Vec(p.v0), source);
         else
             ok = EN::InvokePunch(body, Vec(p.v0), Vec(p.v1), kBones[p.bone], p.damage, Vec(p.v2));
     }
@@ -230,6 +225,7 @@ void Apply(const coop::net::PlayerHitPayload& p) {
     UE_LOGI("[HIT] applied verb=%s damage=%.2f source=%ls ok=%d (first of its source class; the rest are counted)",
             p.verb == coop::net::kPlayerHitVerbAddDamage ? "addDamage"
             : p.verb == coop::net::kPlayerHitVerbIgnite  ? "ignite"
+            : p.verb == coop::net::kPlayerHitVerbPlain   ? "damage"
                                                          : "punch",
             p.damage,
             source ? R::ClassNameOf(source).c_str() : L"none", ok ? 1 : 0);

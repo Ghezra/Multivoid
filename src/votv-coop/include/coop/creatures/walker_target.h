@@ -8,8 +8,8 @@
 // rests, and the copy stops dead.
 
 // THE QUEUE. The subscriber runs inside MarkPropElement: it rejects an actor whose class is not the walker's by a
-// pointer compare, then pushes (actor, eid) into a queue under a leaf mutex. The tick swaps in
-// a reusable buffer and claims. A queued actor that died or lost its eid before the drain is skipped by the
+// pointer compare, then pushes (actor, eid) into a fixed queue under a leaf mutex (no allocation; an overflow is said
+// once). The tick drains it and claims. A queued actor that died or lost its eid before the drain is skipped by the
 // registry's reverse.
 // THE CLASS. A class_ready group on it resolves it from a posted task (ready), and drops it at its unlisting (gone); the
 // walkers alive at the resolve are claimed in one sweep, so none minted before it is missed.
@@ -61,7 +61,9 @@ uint8_t TargetOf(void* walker);
 using TargetChangedFn = void (*)(void* walker, uint8_t slot);
 bool SubscribeTargetChanged(TargetChangedFn fn);
 
-// A walker enters or leaves the held set. On removal the actor may be ending. Game thread.
+// Told true when a walker comes to be held and false when it is forgotten, whether it had a target or not; a walker born at a
+// dead one's address is told false, then true. At false the walker may be dying: compare its pointer, never read through it.
+// The session's end tells nobody. False for a null `fn` or one already subscribed. Game thread.
 using HeldChangedFn = void (*)(void* walker, bool held);
 bool SubscribeHeldChanged(HeldChangedFn fn);
 

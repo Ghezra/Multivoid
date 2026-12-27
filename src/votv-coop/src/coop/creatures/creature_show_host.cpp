@@ -11,6 +11,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/creatures/creature_show_table.h"
 #include "coop/creatures/creature_show_wire.h"
+#include "coop/creatures/family_prop.h"  // SetSpawnSentListener
 #include "coop/creatures/npc_mirror_brain.h"
 #include "coop/creatures/npc_sync.h"  // OnHostNpcSpawnSent
 #include "coop/creatures/npc_world_enum.h"  // BirthWaits
@@ -55,9 +56,9 @@ namespace NV = coop::creature_show_natives;
 namespace CP = ue_wrap::creature_presenter;
 
 using NV::kEmitterAt, NV::kMontage, NV::kSoundOn, NV::kEmitterOn, NV::kPlayFlat, NV::kAudioPlay, NV::kAudioStop,
-    NV::kActivate, NV::kDeactivate;
+    NV::kActivate, NV::kDeactivate, NV::kSetActive;
 using NV::kOwner, NV::kAsset, NV::kPlace, NV::kTurn, NV::kScale, NV::kVolume, NV::kPitch, NV::kAtten, NV::kPosition,
-    NV::kSection, NV::kReset, NV::kRule, NV::kSocket;
+    NV::kSection, NV::kReset, NV::kRule, NV::kSocket, NV::kNewActive;
 
 // ---- What is kept ----
 
@@ -85,7 +86,7 @@ struct Creature {
     N::IntentBucket acts, states;
     // What is to be read again, for every guest (place 0) or for the guest of a slot alone.
     uint64_t marked[N::kMaxPeers] = {};  // components, by their index in the lists
-    uint16_t looksMarked = 0;            // a bit per slot
+    uint64_t looksMarked = 0;            // a bit per slot, 50 of them
     uint64_t nextRead = 0;               // no read of the marked before it
     L::Told told;                        // the looks every guest was told
 };
@@ -106,7 +107,9 @@ struct BirthAct {
     bool lost = false;  // [dev] red birth: it is not put on the wire
 };
 
-constexpr N::IntentBudget kCreatureBudget{12.f, 8.f};  // a creature's acts, and again its states
+// A creature's acts, and again its states. The busiest measured, the murder kerfur's climb out of its grave, makes two acts
+// at least 0.15 s apart, some 13 a second at its end.
+constexpr N::IntentBudget kCreatureBudget{24.f, 16.f};
 constexpr N::IntentBudget kAllBudget{64.f, 64.f};      // all creatures' acts
 constexpr int kMaxCalls = 32;
 constexpr int kBirthActs = 8;  // of one birth
@@ -370,6 +373,8 @@ void OnComponentCall(int verb, void* component, const uint8_t* parms) {
     void* const creature = ShownCreature(component, depth);
     if (!creature) return;
     const bool reset = H::ReadParam<uint8_t>(parms, NV::ParamsOf(verb)[kReset], 0) != 0;
+    if (verb == kSetActive)  // an activation or a deactivation, by its first parameter
+        verb = H::ReadParam<uint8_t>(parms, NV::ParamsOf(kSetActive)[kNewActive], 0) != 0 ? kActivate : kDeactivate;
     if (verb == kActivate || verb == kDeactivate) {
         // Activation of any other class of component (movement, light, shape) is no show.
         if (CP::IsAudioComponent(component)) return NoteAudio(verb, creature, component, depth, reset);
@@ -521,7 +526,7 @@ void SendLooks(void* creature, uint32_t eid, const B::Family& family, int slot, 
     Creature& record = RecordOf(eid, creature);
     // While any guest is still owed the whole set, no single row goes ahead of it: the retry gives everybody the set.
     if (!all && record.looksMarked) {
-        record.looksMarked |= 1u;
+        record.looksMarked |= 1ull;
         g_anyMarked = true;
         return;
     }
@@ -530,7 +535,7 @@ void SendLooks(void* creature, uint32_t eid, const B::Family& family, int slot, 
                      [](const N::CreatureShowPayload& p, int to) { return Put(p, to); },
                      [] { Drop(Why::Invalid); }};
     if (!L::Send(creature, eid, family, slot, all, record.told, way)) {
-        record.looksMarked |= static_cast<uint16_t>(1u << (slot < 0 ? 0 : slot));
+        record.looksMarked |= 1ull << (slot < 0 ? 0 : slot);
         g_anyMarked = true;
     }
 }
@@ -569,9 +574,9 @@ void ReadMarked() {
         const B::Family* const family = B::ParkedFamilyOf(R::ClassOf(creature));
         for (int who = 0; who < N::kMaxPeers; ++who) {
             const uint64_t marked = record.marked[who];
-            const bool looks = (record.looksMarked & (1u << who)) != 0;
+            const bool looks = (record.looksMarked & (1ull << who)) != 0;
             record.marked[who] = 0;
-            record.looksMarked &= static_cast<uint16_t>(~(1u << who));
+            record.looksMarked &= ~(1ull << who);
             if (!family) continue;
             const int slot = who ? who : -1;
             if (looks) SendLooks(creature, eid, *family, slot, /*all=*/true);
@@ -681,6 +686,7 @@ void Install(N::Session* session) {
     g_unlisted.reserve(kMaxUnlisted);
     if (!coop::npc_sync::OnHostNpcSpawnSent(&OnSpawnSent))
         UE_LOGE("creature_show: HOST no spawn-sent subscription -- a birth's shows and a joiner's states are not sent");
+    coop::family_prop::SetSpawnSentListener(&OnSpawnSent);  // a family prop's spawn goes by the prop lanes
     B::SetShowRunListeners(&OnRunBegin, &OnRunEnd);
     B::SetBirthWaits(&coop::npc_world_enum::BirthWaits);
     ue_wrap::world_identity::AddWorldChangeListener(&OnWorldChange);
@@ -745,7 +751,7 @@ void OnPeerLeft(int slot) {
     if (slot <= 0 || slot >= N::kMaxPeers) return;
     for (auto& [eid, record] : g_creatures) {
         record.marked[slot] = 0;
-        record.looksMarked &= static_cast<uint16_t>(~(1u << slot));
+        record.looksMarked &= ~(1ull << slot);
     }
 }
 

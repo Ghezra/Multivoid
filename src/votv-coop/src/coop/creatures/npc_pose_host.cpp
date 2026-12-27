@@ -67,7 +67,7 @@ void QueueConnectBroadcastForSlot(int peerSlot) {
         void* actor = el->GetActor();
         // Skip elements with no bound actor / a GC-purged actor; a real game-spawned NPC binds in
         // POST.
-        if (!actor || !R::IsLiveByIndex(actor, el->GetInternalIdx())) { ++unbound; continue; }
+        if (!actor || !el->HoldsLive(actor)) { ++unbound; continue; }
         // A row at the origin or at a zero facing would misplace the joiner's mirror: an NPC whose
         // location or rotation cannot be read is left out, named and counted. The read failing is a
         // dispatch that faulted, which the pose stream repeats every tick, so no later row could
@@ -161,7 +161,7 @@ void TickPoseStream() {
         if (!actor) continue;  // never bound (POST pending): nothing to read
         // Nothing is read off a bound actor that is no longer live; its element is retired by its end of
         // play (npc_sync's handler), not here.
-        if (!R::IsLiveByIndex(actor, el->GetInternalIdx())) continue;
+        if (!el->HoldsLive(actor)) continue;
         if (!connected) continue;  // no peers: no batch to build
         coop::net::EntityPoseSnapshot snap{};
         snap.elementId = static_cast<uint32_t>(el->GetId());
@@ -203,20 +203,14 @@ void TickPoseStream() {
                 UE_LOGI("npc-bodyfacing: host streaming bodyYaw=%.1f eid=%u (first)",
                         snap.bodyYaw, snap.elementId); }
         }
-        // Host-authoritative kerfur cosmetic/command state: the parked mirror runs no AI (actor
-        // tick off + timers neutralized) so it cannot pick its own command/face. Stream the host
-        // kerfur's State (enum_kerfurCommand -> AnimBP state machine) + isSpooky + face index so
-        // the mirror's body animation matches. Class-gated (non-kerfur NPCs skip).
-        uint8_t kState = 0, kFace = 0; bool kSpooky = false;
-        if (ue_wrap::kerfur::ReadKerfurState(actor, kState, kSpooky, kFace)) {
+        // Host-authoritative kerfur command state: the parked mirror runs no AI (its graph is refused) so it cannot
+        // pick its own command. Stream the host kerfur's State (enum_kerfurCommand -> AnimBP state machine) + face
+        // index so the mirror's body animation matches. Class-gated (non-kerfur NPCs skip).
+        uint8_t kState = 0, kFace = 0;
+        if (ue_wrap::kerfur::ReadKerfurState(actor, kState, kFace)) {
             snap.kerfState = kState;
             snap.kerfFace  = kFace;
             snap.stateBits |= coop::net::kEntityPoseBitHasKerfurState;
-            if (kSpooky) snap.stateBits |= coop::net::kEntityPoseBitKerfurSpooky;
-            // Riding an ATV: its own sitOnCar attached it to one.
-            void* parent = nullptr;
-            if (ue_wrap::engine::GetAttachParentActor(actor, parent) && parent && ue_wrap::atv::IsAtv(parent))
-                snap.stateBits |= coop::net::kEntityPoseBitKerfurOnAtv;
         }
         // A creature standing still takes no entry; only those due share the datagram.
         if (!coop::npc_pose_rest::Due(snap)) continue;

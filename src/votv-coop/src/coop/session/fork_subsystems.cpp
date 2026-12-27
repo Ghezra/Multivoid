@@ -8,7 +8,6 @@
 #include "coop/creatures/erie_carry_sync.h"
 #include "coop/creatures/erie_hunt_sync.h"  // the Erie zone's rise and the angry flesh's hunt
 #include "coop/world/cookier_sync.h"        // the Cookier's walk on every machine
-#include "coop/creatures/murderfur_sync.h"  // the murderfur's dig is the host's
 #include "coop/world/screen_visit_sync.h"   // the signal screen's visitors on every machine
 #include "coop/world/world_relay_sync.h"    // world acts the host runs, shown on every peer
 #include "coop/world/shared_scare_sync.h"    // the scares and flickers made one for all
@@ -123,7 +122,6 @@ void Install(coop::net::Session& session) {
     coop::madness_sync::Install(&session);        // the host's madness combat, every player in it
     coop::erie_hunt_sync::Install(&session);      // the Erie zone's rise and the angry flesh's hunt
     coop::cookier_sync::Install(&session);        // the Cookier's walk on every machine
-    coop::murderfur_sync::Install(&session);      // the murderfur's dig is the host's
     coop::screen_visit_sync::Install(&session);   // the signal screen's visitors on every machine
     coop::world_relay_sync::Install(&session);    // world acts the host runs, shown on every peer
     coop::shared_scare_sync::Install(&session);   // the scares and flickers made one for all
@@ -181,7 +179,6 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
 }
 
 void ConnectReplayForSlot(int slot) {
-    coop::murderfur_sync::OnPeerWorldReady(slot);     // the murderfur's digs and their steps
     coop::flesh_rain_sync::OnPeerWorldReady(slot);    // a rain falling as it joins
     coop::world_relay_sync::OnPeerWorldReady(slot);   // the sky UFOs where the host's are
     coop::screen_visit_sync::SendJoin(slot);          // a standing TARDIS and Duende
@@ -201,7 +198,6 @@ void Tick(coop::net::Session& session) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:joint_sync"}; coop::joint_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wire_sync"}; coop::wire_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:photo_sync"}; coop::photo_sync::Tick(); }
-    coop::kerfur_convert::PaintGamerCopies();  // a client's gamer Omega copy gets the rainbow its own tick paints
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:fishing"}; coop::fishing_sync::Tick(); }  // the holder's rod told; HOST: the mirrors' bait and catches
     coop::atv_passenger::Tick();  // this player's passenger ask, its seat and the seat's end
     coop::building_ask::Tick();  // the host's queues of clients' building acts
@@ -227,7 +223,6 @@ void Tick(coop::net::Session& session) {
     coop::wisp_zap_sync::Tick();
     coop::madness_sync::Tick();
     coop::erie_hunt_sync::Tick();
-    coop::murderfur_sync::Tick();
     coop::world_relay_sync::Tick();
     coop::gray_sync::Tick();
     coop::halloween_sync::Tick();

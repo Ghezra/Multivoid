@@ -6,12 +6,15 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
-#include "coop/dev/show_red.h"  // [dev] the drill's red arm
+#include "coop/dev/murderfur_red.h"  // [dev] the murder kerfur drill's red arm
+#include "coop/dev/omega_red.h"      // [dev] the red arms of the kerfur Omega's copy
+#include "coop/dev/show_red.h"       // [dev] the drill's red arm
 #include "coop/element/death_seam.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/net_clock.h"
 #include "npc_mirror_families.h"  // src-local: the families' rows and the lookups over them
+#include "npc_mirror_omega.h"     // src-local: SetUp, which names the kerfur Omega's rows
 
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
@@ -19,6 +22,7 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/core/sdk_profile.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/facts/function_row.h"
 
@@ -186,12 +190,12 @@ HostRunListener    g_showBegin = nullptr;
 HostRunEndListener g_showEnd = nullptr;
 BirthWaitsFn       g_birthWaits = nullptr;
 
-// A host's own creature that has an Npc element, or will once the drain enrols its birth: the ones whose copies
-// stand on the guests.
+// A host's own creature that has its element, or will once the drain enrols its birth: the ones whose copies stand on
+// the guests.
 bool IsHostCreature(void* actor) {
     EL::Registry& registry = EL::Registry::Get();
     EL::Element* const el = registry.Get(registry.EidForActor(actor));
-    if (el) return el->GetType() == EL::ElementType::Npc && !el->IsMirror();
+    if (el) return !el->IsMirror() && CarriesFamily(*el);
     return g_birthWaits && g_birthWaits(actor);
 }
 
@@ -257,6 +261,13 @@ sg::Verdict OnGraphPre(const sg::Call& call) {
     const int32_t entry = EntryOf(g_watches[row], call);
     if (t_pass.open && PassTakes(call.object, entry, call.locals)) return sg::Verdict::Run;
     if (Allowed(kFamilies[row], entry)) return sg::Verdict::Run;
+    // [dev] murderfur_red=brain: the murder kerfur's copy keeps its brain.
+    if (coop::dev::murderfur_red::Is(coop::dev::murderfur_red::Red::Brain) &&
+        std::wcscmp(kFamilies[row].cls, ue_wrap::profile::name::PropClass_MurderKerfur) == 0)
+        return sg::Verdict::Run;
+    // [dev] omega_red=row: the kerfur Omega's copy runs its graph.
+    if (coop::dev::omega_red::RowOff() && kFamilies[row].setUp == &coop::npc_mirror_omega::SetUp)
+        return sg::Verdict::Run;
     NoteRefused(row, entry);
     if (g_refusedListener) g_refusedListener(call.object, entry);
     return sg::Verdict::Cancel;
@@ -399,6 +410,14 @@ bool MarkStands(int32_t index, int32_t serial) {
 
 bool IsParkedClass(void* cls) { return ParkedFamilyOf(cls) != nullptr; }
 
+bool CarriesFamily(const EL::Element& el) {
+    if (el.GetType() == EL::ElementType::Npc) return true;
+    if (el.GetType() != EL::ElementType::Prop) return false;
+    void* const actor = el.GetActor();
+    return actor && R::ObjectAt(el.GetInternalIdx()) == actor && R::SlotSerial(el.GetInternalIdx()) == el.GetSlotSerial() &&
+           IsParkedClass(R::ClassOf(actor));
+}
+
 void PrepareBirth(void* actor) {
     UE_ASSERT_GAME_THREAD("npc_mirror_brain::PrepareBirth");
     void* const cls = actor ? R::ClassOf(actor) : nullptr;
@@ -432,6 +451,13 @@ void SetUpPresentation(void* actor, Origin origin) {
         if (all) ++g_setUps[family - kFamilies];
     }
     UE_LOGI("npc_mirror_brain: %ls mirror brain off, presentation %s", R::ClassNameOf(actor).c_str(), presentation);
+}
+
+void EndPresentation(void* actor) {
+    UE_ASSERT_GAME_THREAD("npc_mirror_brain::EndPresentation");
+    if (!actor || !R::IsLive(actor) || !IsMarkedMirror(actor)) return;
+    const Family* const family = ParkedFamilyOf(R::ClassOf(actor));
+    if (family && family->onEnd) family->onEnd(actor);
 }
 
 uint32_t RefusedRuns(const wchar_t* className) {

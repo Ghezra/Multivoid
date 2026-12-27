@@ -71,10 +71,10 @@ CFG_ENUM(chipscrap_drill, "chipscrap_drill", "dev", "off", "off|scoop|joiner|for
     "piles and props round the pile, FAIL when the host refused the ask, only the client's copy lost the pile or the asker heard no dig, "
     "INVALID when a wait ended on no event. joiner: the client of the second life (--rejoin-env "
     "VOTVCOOP_CHIPSCRAP_DRILL=joiner) counts round the same place once its join has settled and the host says "
-    "rig: VERDICT chipscrap-joiner PASS when the counts match its own. forge_tool, forge_gone, forge_far: the client forges a ChipScrapAsk itself (no tool in the hand; the eid of a pile the host destroyed, with the place of a live one; a live pile far beyond reach) and the host says rig: VERDICT chipscrap-tool, chipscrap-gone or chipscrap-far PASS when it refuses with the check's own counted reason, the pile stands and the asker heard use_deny, FAIL when the forged scoop runs. Reds: chip_scrap_host_refuse, chip_scrap_gate_off, chip_scrap_scope_off and, for the forged asks, chip_scrap_judge_off. kind: the host alone spawns an actorChipPile_leaves_C (a subclass that adds no behaviour) and asks the lane's place search for the pile at its spot, then does the same with an actorChipPile_erie_C (its own BeginPlay and restore); `rig: VERDICT chipscrap-kind PASS` when the leaves pile is the answer and the erie pile is not. kind_exact (the lane takes the base class alone) must say FAIL on the first check, kind_all (it takes every subclass) on the second.")
+    "rig: VERDICT chipscrap-joiner PASS when the counts match its own. forge_tool, forge_gone, forge_far: the client forges a ScoopAsk itself (no tool in the hand; the eid of a pile the host destroyed, with the place of a live one; a live pile far beyond reach) and the host says rig: VERDICT chipscrap-tool, chipscrap-gone or chipscrap-far PASS when it refuses with the check's own counted reason, the pile stands and the asker heard use_deny, FAIL when the forged scoop runs. Reds: chip_scrap_host_refuse, chip_scrap_gate_off, chip_scrap_scope_off and, for the forged asks, chip_scrap_judge_off. kind: the host alone spawns an actorChipPile_leaves_C (a subclass that adds no behaviour) and asks the lane's place search for the pile at its spot, then does the same with an actorChipPile_erie_C (its own BeginPlay and restore); `rig: VERDICT chipscrap-kind PASS` when the leaves pile is the answer and the erie pile is not. kind_exact (the lane takes the base class alone) must say FAIL on the first check, kind_all (it takes every subclass) on the second.")
 
 CFG_FLAG(chip_scrap_host_refuse, "chip_scrap_host_refuse", "dev", false, "VOTVCOOP_CHIP_SCRAP_HOST_REFUSE",
-    "Drill red (HOST, with chipscrap_drill=scoop on both peers): 1 refuses every ChipScrapAsk, so a client's scoop is "
+    "Drill red (HOST, with chipscrap_drill=scoop on both peers): 1 refuses every ScoopAsk, so a client's scoop is "
     "cancelled and never run: the pile stands on both peers with no scrap born and the drill must FAIL at the scoop. "
     "0 = the host judges the ask and runs it, as designed.")
 
@@ -116,15 +116,15 @@ CFG_FLAG(food_tick_drill, "food_tick_drill", "dev", false, "VOTVCOOP_FOOD_TICK_D
     "refusals of each copy's tick. The host says `rig: VERDICT food-tick`: PASS when every copy's tick was refused and "
     "none ran. Red: food_tick_gate_off=1 on the client. Lines tagged [FOOD-TICK].")
 CFG_FLAG(kerfur_color_ask_off, "kerfur_color_ask_off", "dev", false, "VOTVCOOP_KERFUR_COLOR_ASK_OFF",
-    "Never set in a shipped run: a client's colour pick on a custom-colour kerfur runs on its own copy and is not asked "
-    "of the host (the sibling drill's kerfur_col red: it must FAIL).")
+    "Never set in a shipped run: a client's colour pick on a coloured Kerfus, a glowstick or a wind machine runs on its own copy and "
+    "is not asked of the host.")
 CFG_FLAG(puffball_clear_off, "puffball_clear_off", "dev", false, "VOTVCOOP_PUFFBALL_CLEAR_OFF",
     "Never set in a shipped run: a client's white mushroom keeps its own puffball timer (the sibling drill's mushroom7 "
     "red: it must FAIL).")
 CFG_STRING(sibling_drill, "sibling_drill", "dev", "", "VOTVCOOP_SIBLING_DRILL", false,
     "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7, coal_s, floppy, tripod, pin, canopener, timeclock, sharknife, dirtyjar, husk, jarorigin, coffee, crystal, vein, boar, stick_screwdriver, stick_saw, stick_flamingo, stick_duende, stick_torch, igp, popcorn, egg, grenade, erie, fish, gravgun, arg2b, arg2g, arg2r, fire_coal, fire_ball, fire_gascan, fire_prop, gamer, fixture, fish_die, fish_hit). The host lays the arm's prop before the "
     "client, which acts on its copy and reads its state. The host says `rig: VERDICT sibling-<arm>`. Reds: "
-    "kerfur_color_ask_off=1, puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1, pin_ask_off=1, can_publish_off=1, world_speed_apply_off=1, prop_act_port_gate_off=1 (dirtyjar, client), prop_act_touch_slice_off=1 (sharknife, host), step_own_off=1 (husk, host), prop_act_port_gate_off=1 (jarorigin, client), prop_act_port_ask_off=1 (coffee, client), prop_act_state_off=1 (crystal, host), prop_act_born_off=1 (vein, host), boar_serve_off=1 (boar, host), VOTVCOOP_VSTICK_OFF=1 (stick_*, both), explosion_send_off=1 (igp, popcorn, egg, grenade, host), hand_tool_author_off=1 (erie, fish, client), prop_act_port_gate_off=1 (gravgun, client), prop_act_state_off=1 (arg2*, fire_*, host), kerfur_inline_use_off=1 (gamer, client), fixture_damage_host_off=1 (fixture, fish_hit, both), prop_act_state_off=1 (fish_die, host). "
+    "omega_red=ask (kerfur_col, client), puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1, pin_ask_off=1, can_publish_off=1, world_speed_apply_off=1, prop_act_port_gate_off=1 (dirtyjar, client), prop_act_touch_slice_off=1 (sharknife, host), step_own_off=1 (husk, host), prop_act_port_gate_off=1 (jarorigin, client), prop_act_port_ask_off=1 (coffee, client), prop_act_state_off=1 (crystal, host), prop_act_born_off=1 (vein, host), boar_serve_off=1 (boar, host), VOTVCOOP_VSTICK_OFF=1 (stick_*, both), explosion_send_off=1 (igp, popcorn, egg, grenade, host), hand_tool_author_off=1 (erie, fish, client), prop_act_port_gate_off=1 (gravgun, client), prop_act_state_off=1 (arg2*, fire_*, host), kerfur_inline_off=1 (gamer, client), fixture_damage_host_off=1 (fixture, fish_hit, both), prop_act_state_off=1 (fish_die, host). "
     "Lines tagged [SIBLING].")
 CFG_FLAG(floppybox_ops_off, "floppybox_ops_off", "dev", false, "VOTVCOOP_FLOPPYBOX_OPS_OFF",
     "Never set in a shipped run: a client's own take from or put into a floppy box is not sent to the host (the sibling "
@@ -217,9 +217,6 @@ CFG_FLAG(event_replay_off, "event_replay_off", "dev", false, "VOTVCOOP_EVENT_REP
 CFG_FLAG(hand_tool_author_off, "hand_tool_author_off", "dev", false, "VOTVCOOP_HAND_TOOL_AUTHOR_OFF",
     "Never set in a shipped run: an Erie gun's plush or a fish gun's fish a client fires is no player's birth, so it stays "
     "on that client alone (the sibling drill's erie and fish red: they must FAIL).")
-CFG_FLAG(kerfur_inline_use_off, "kerfur_inline_use_off", "dev", false, "VOTVCOOP_KERFUR_INLINE_USE_OFF",
-    "Never set in a shipped run: a gamer or colour Omega prop's own turn-on (action 8) runs the game's inline spawn on a client, "
-    "so its Omega is that client's alone (the sibling drill's gamer red: it must FAIL).")
 CFG_FLAG(fixture_damage_host_off, "fixture_damage_host_off", "dev", false, "VOTVCOOP_FIXTURE_DAMAGE_HOST_OFF",
     "Never set in a shipped run: a health prop's damage runs on each copy again (a client's swing breaks its own copy of the "
     "secret wall or kills its own fish, and the host's stays) (the sibling drill's fixture and fish_hit red: they must "

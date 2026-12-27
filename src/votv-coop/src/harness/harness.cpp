@@ -14,6 +14,7 @@
 #include "harness/world_boot.h"
 #include "coop/session/rig_ready.h"
 #include "coop/skin_file/skin_source.h"
+#include "coop/skin_import/skin_import.h"
 
 #include "harness/autotest.h"
 #include "harness/autotest_dispatch.h"
@@ -29,6 +30,7 @@
 #include "coop/dev/show_drill.h"   // [dev] OnBoot: the same
 #include "coop/dev/backup_skin_drill.h"  // [dev] stages its pick before the skin is read
 #include "coop/dev/own_skin_drill.h"     // [dev] and so does the own skin drill
+#include "coop/dev/skin_import_drill.h"  // [dev] and the skin import drill
 #include "coop/dev/server_skin_drill.h"  // [dev] and the server skin drill
 #include "coop/dev/input_focus_probe.h"
 #include "coop/dev/join_abort_drill.h"
@@ -118,6 +120,7 @@
 #include "ui/mod_keys.h"
 #include "ui/screenshot_key.h"
 #include "ui/pause_players/pause_players.h"
+#include "ui/skins_screen/skins_screen.h"
 #include "ui/native_surface.h"
 #include "ui/content_offer_dialog.h"
 #include "ui/bug_report_window.h"
@@ -250,6 +253,7 @@ DWORD WINAPI TimelineThread(LPVOID param) {
     coop::dev::backup_skin_drill::StageAtBoot();  // [dev] writes the drill's pick before it is read
     coop::dev::own_skin_drill::StageAtBoot();     // [dev] puts the drill's files and pick there before they are read
     coop::dev::server_skin_drill::StageAtBoot();  // [dev] the same for the server skin drill's
+    coop::dev::skin_import_drill::StageAtBoot();  // [dev] and a shipped pick for the skin import drill
     const std::string skin = cfg::ReadPlayerSkin();
     coop::local_body::SetInitialSkin(skin, cfg::ReadBackupSkin(skin));
     // The boot file-versus-schema sweep, after the mints above so the post-mint file is what is
@@ -665,6 +669,7 @@ void Start() {
     coop::ping::SubscribeRows();  // before the window filter, which asks for the ping's key on every press
     ui::mod_keys::SubscribeRows();  // and for the chat, menu and screenshot keys
     ui::mod_settings::InstallCheatKeys();  // what says, in the main menu, whether the cheats' keys hold
+    ui::mod_settings::InstallProfile();    // the skin rows follow the skin folder
     ui::mod_keys::SetBindProbe(&ui::event_binds::SavedBindOnKey);  // a bind on a key takes its press: no sentence names it
     coop::net::player_limit::Init();
     coop::net::announce_facts::Install();  // the lobby's facts: the roster's events and the rows the host tells the master
@@ -674,6 +679,7 @@ void Start() {
     coop::dev::mods_drill::Install();  // [dev] mods_drill: subscribes before the notice, which its row reset must precede
     coop::mods_notice::Install();  // the other mods beside ours, told in the game's hint feed once per set
     coop::skin_file::InstallSkinSource();  // the player's own skin files, asked through coop/player/file_skin_source
+    coop::skin_import::Install();          // the orders on those files wait for a walk of the folder
     GT::Post([] { harness::hint_feed_wiring::Install(); });   // the hint feed's chat sink, world context and switches: game-thread state, wired before its first line
     coop::server_settings_sync::BindSession(session_runtime::Session());
     coop::server_settings_sync::SubscribeRows();
@@ -728,6 +734,7 @@ void Start() {
     // The Players page of the pause menu: its two pause-menu watches, its session-end surface and its observers. Once, before
     // any session can exist.
     ui::pause_players::Install();
+    ui::skins_screen::Install();   // after the Players page, whose watches its pause-menu edges come from
     ui::host_tools::window::Install();   // the Tools window: its watches, before any session
     coop::dev::host_tools_drill::Install();   // [dev] host_tools_drill: listens for the role lines
     coop::dev::object_labels_drill::Install();   // [dev] object_labels_drill: listens for the hosting line

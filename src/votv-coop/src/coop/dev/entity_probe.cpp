@@ -443,10 +443,6 @@ void Tick(coop::net::Session* session) {
         ParkedStep(*session, host, t);
         return;
     }
-    if (WispHuntMode()) {
-        WispHuntStep(*session, host, t);
-        return;
-    }
     if (BreakerMode()) {
         BreakerStep(*session, host, t);
         return;

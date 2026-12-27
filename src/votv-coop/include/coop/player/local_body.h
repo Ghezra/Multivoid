@@ -12,6 +12,7 @@
 #pragma once
 
 #include "coop/net/skin_record.h"
+#include "coop/subscription/subscriber_list.h"
 
 #include <cstdint>
 #include <string>
@@ -39,6 +40,14 @@ std::string LocalBackupSkinCopy();
 // How often "Only you see this skin" has been said in this process, for a drill. Game thread.
 uint32_t SaidOnlyYou();
 
+// The skin folder holds no good file of the pick, a skin file (coop/skin_file says so after a walk of the folder): the
+// player is told they wear their backup, once a process per such name. The pick is kept, so a file put back is worn
+// again. Game thread.
+void SayPickGone();
+
+// How often that has been said in this process, for a drill. Game thread.
+uint32_t SaidPickGone();
+
 // A session ended: what was said once a session may be said again. Game thread.
 void OnSessionEnd();
 
@@ -57,6 +66,11 @@ void RemakeRecord();
 // What peers are told about this player's skin, made of the pick and the backup (game thread).
 // Composed when either changes, so a per-tick reader costs no allocation.
 const coop::net::SkinRecord& LocalSkinRecord();
+
+// The player's pick moved (a pick of the Settings page or of the skins screen, a worn file renamed or removed), or this
+// body fell back to a stand-in for the pick or came back to it: LocalSkinName and BodySkin are to be read again. Called
+// on the game thread. Add sites (harness boot): ui::mod_settings::InstallProfile, ui::skins_screen::Install.
+extern coop::subscription::SubscriberList<> skinMoved;
 
 // The pristine kel USkeletalMesh of the CURRENT pawn generation (captured
 // before any swap). Null until the local pawn is dressed. Game thread.

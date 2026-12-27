@@ -30,6 +30,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/props/container_act_host.h"  // overlap::OnBound: an overlap put waits for a prop's bind
 #include "coop/props/pile_look.h"
+#include "coop/creatures/family_prop.h"  // Bound: a creature on the prop lanes gets its copy's set-up at its bind
 #include "coop/creatures/walker_state_client.h"  // OnBound: a walker copy bound after the host sent its state takes the state here
 #include "coop/props/rdrone_sync.h"  // OnBound: a drone copy bound after the host sent its state
 #include "coop/props/prop_act_state.h"  // Retry: a state family copy bound after the host sent its state
@@ -571,10 +572,11 @@ void RegisterPropMirror(coop::element::ElementId eid,
     // bind took: the create path can refuse one (a steal across rows, a 1:1 conflict, the host
     // authority wall), and then `actor` is not this eid's and must not wear its look.
     auto* row = coop::element::Registry::Get().Get(eid);
-    if (row && row->GetActor() == actor) {
+    if (row && row->HoldsLive(actor)) {
         coop::pile_look::OnBound(static_cast<uint32_t>(eid), actor);
         coop::roll_bound::OnBound(static_cast<uint32_t>(eid), actor);  // a guest's lay under way learns its dropped roll's id
         coop::drive_payload_sync::OnBound(static_cast<uint32_t>(eid), actor, senderSlot);  // a data drive's row, by its author
+        coop::family_prop::Bound(eid, actor);  // the brain-off copy's set-up; no-op for every other prop
         coop::walker_state_client::OnBound(actor, key);  // a walker copy takes the host's held pose and hunt
         coop::prop_act_state::Retry(actor, static_cast<uint32_t>(eid));  // a state family copy takes the state held for it
         coop::wire_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a wire switch's held state, a part's look, a wire's end
@@ -647,7 +649,7 @@ void* ResolveLiveActorByEid(uint32_t eid) {
     void* actor = e->GetActor();
     // IsLiveByIndex, not IsLive: the actor is engine-owned and unrooted, so a GC pass since the
     // pose was queued may have freed it; only the cached GUObjectArray slot is read.
-    return (actor && R::IsLiveByIndex(actor, e->GetInternalIdx())) ? actor : nullptr;
+    return (actor && e->HoldsLive(actor)) ? actor : nullptr;
 }
 
 void EndAnyHoldOn(void* actor) {

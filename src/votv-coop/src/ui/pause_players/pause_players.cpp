@@ -213,7 +213,7 @@ void RequestSkins() {
         const M::Entry* e = M::At(i);
         if (e && !e->synthetic && !e->shown.empty()) names.push_back(e->shown);
     }
-    if (!names.empty()) ui::skin_thumbs::Request(names);
+    if (!names.empty()) ui::skin_thumbs::Request(names, ui::skin_thumbs::Framing::Head);
 }
 
 // Always registered; acts only while the page is shown.
@@ -222,7 +222,7 @@ void OnSkin(int slot) {
     if (!g_owner.Shown() || !g_pageBuilt) return;
     const M::Change change = M::ApplySkin(slot);
     const M::Entry* e = M::At(M::RankOfSlot(slot));
-    if (e && !e->shown.empty()) ui::skin_thumbs::Request({e->shown});
+    if (e && !e->shown.empty()) ui::skin_thumbs::Request({e->shown}, ui::skin_thumbs::Framing::Head);
     Redraw(change);
 }
 
@@ -458,6 +458,7 @@ void OnEnterPausePost(const sg::Call& c) {
         detail::ShowButton(false);
     }
     Reconcile();
+    pauseEntered.Call(self);
 }
 
 // The game's own pause ticker has written Help & Info's label colour this frame: the Players label follows (ui/pause_players/pause_players_button.cpp).
@@ -475,6 +476,7 @@ void OnResumePost(const sg::Call& c) {
     ui::chat_editor::Close("the pause menu closed");   // opened from the pause menu's Settings
     if (dev::Red("resume")) return;   // the drill's red: the close work is skipped
     ClosePage("resume");
+    pauseResumed.Call(self);   // after the Players page has handed the switcher back, to a sibling under it too
 }
 
 // The session milestones: the watches are retried until the gate takes them, and one that is dead is said once. With the

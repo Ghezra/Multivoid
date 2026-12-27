@@ -37,7 +37,7 @@ SelfReleaseFn g_selfReleaseListener = nullptr;
 
 // Cross-peer puppet holds (host: the real wisp; third peers: the mirror). Tiny set
 // (at most one victim per wisp, at most kMaxPeers-1 victims).
-struct Hold { uint8_t slot; uint32_t wispEid; uint64_t untilMs; };
+struct Hold { uint8_t slot; uint32_t wispEid; };
 std::vector<Hold> g_holds;
 
 // Resolve the LOCAL actor for a wisp Element id (the real wisp on the host, the
@@ -83,15 +83,14 @@ void EngageSelf(uint32_t wispEid, uint32_t killDelayMs) {
     // remains the floor if the mirror never resolves.
 }
 
-void EngagePuppet(uint32_t wispEid, uint8_t victimSlot, uint32_t holdMs) {
+void EngagePuppet(uint32_t wispEid, uint8_t victimSlot) {
     if (wispEid == 0 || victimSlot == coop::players::kPeerIdUnknown) return;
-    const uint64_t untilMs = NowMs() + holdMs;
     for (auto& h : g_holds) {
-        if (h.slot == victimSlot) { h.wispEid = wispEid; h.untilMs = untilMs; return; }  // idempotent re-engage
+        if (h.slot == victimSlot) { h.wispEid = wispEid; return; }  // idempotent re-engage
     }
-    g_holds.push_back(Hold{victimSlot, wispEid, untilMs});
+    g_holds.push_back(Hold{victimSlot, wispEid});
     UE_LOGI("wisp_hold: holding puppet slot=%u at wispEid=%u 'playerGrab' socket "
-            "for %u ms", victimSlot, wispEid, holdMs);
+            "(releases when the wisp despawns)", victimSlot, wispEid);
 }
 
 void SetSelfReleaseListener(SelfReleaseFn fn) { g_selfReleaseListener = fn; }
@@ -123,9 +122,9 @@ void Tick() {
     }
     // The end of a puppet hold: its wisp or its puppet is gone.
     for (auto it = g_holds.begin(); it != g_holds.end();) {
-        void* wisp = NowMs() < it->untilMs ? ResolveWispActor(it->wispEid) : nullptr;
-        if (!wisp) {   // the grab is over, or the wisp went inside it
-            UE_LOGI("wisp_hold: wispEid=%u let puppet slot=%u go (pose stream resumes)", it->wispEid, it->slot);
+        if (!ResolveWispActor(it->wispEid)) {
+            UE_LOGI("wisp_hold: wispEid=%u gone -- released puppet slot=%u (pose stream "
+                    "resumes)", it->wispEid, it->slot);
             it = g_holds.erase(it);
             continue;
         }

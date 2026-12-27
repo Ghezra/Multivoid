@@ -17,6 +17,7 @@
 #pragma once
 
 #include "coop/config/config_registry.h"
+#include "coop/subscription/subscriber_list.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -36,12 +37,23 @@ void OnFrameTail();
 // thread. (mod_settings_watch.cpp, which holds the stub's name once.)
 bool PressSettings(void* menu);
 
+// Once, at boot: the skin rows follow the player's skin folder.
+void InstallProfile();
+
 // Once per pump frame tail: what the Profile section needs each frame. The settings screen is up from the Settings press to its
 // Back, to a key that left it (the game's Escape, read from the menu's key event) or to the pause menu closing, and the Profile
 // area is open from its own OnExpansionChanged. While the screen is up with our page shown and the area open, the skin pictures
 // are baked (one a tick) and the open skin list is served. Every frame, in every world, the preview mannequin runs and the
 // thumbnails take a world change; the rest is a few flag reads while no screen is up.
 void TickProfile();
+
+// The Profile section's "Add a skin" row was pressed; the argument is the ui_menu_C whose Settings holds it. Called on the
+// game thread. Add site: ui::skins_screen::Install (harness boot).
+extern coop::subscription::SubscriberList<void*> addSkinPressed;
+
+// Another page of the menu's switcher stands over the settings screen and hands it back: while `covered`, the Profile
+// section does not read that switch as leaving Settings, and bakes no picture.
+void SetCovered(bool covered);
 
 // The mod's language changed (coop/language): the standing sections and the Binds screen's rows are relabelled on the widgets
 // that stand, so folded areas, the scroll offset, staged values and click bindings stay. Game thread.

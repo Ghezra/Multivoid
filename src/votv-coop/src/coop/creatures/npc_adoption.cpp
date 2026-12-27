@@ -102,8 +102,8 @@ bool BindAsMirror(uint32_t eid, void* obj, const std::wstring& classW, bool host
     // entries (its BeginPlay ran as the client's own creature), and given the presentation that BeginPlay set up.
     coop::npc_mirror_brain::PrepareBirth(obj);
     coop::npc_mirror_brain::SetUpPresentation(obj, coop::npc_mirror_brain::Origin::Adopted);
-    // Parked as a spawned mirror is, by its class's row: host-driven, no local AI (the kerfur's looping timers survive a
-    // tick-disable, so the park neutralizes them).
+    // Parked as a spawned mirror is, by its class's row: host-driven, no local AI. Timers survive a tick-disable; a
+    // kerfur's are cleared by its row's set-up above.
     coop::npc_mirror_brain::ParkMirror(obj, static_cast<coop::element::ElementId>(eid));
     // An adopted twin is never hidden: a ride the stamp stored before this bind is applied now.
     coop::npc_ride::OnMirrorBound(static_cast<coop::element::ElementId>(eid));
@@ -145,7 +145,7 @@ void ResolvePending() {
     for (coop::element::Npc* m : mirrors)
         // Liveness-guard (serial check): a mirror whose actor was freed (world-swap with no
         // EntityDestroy) holds a dangling pointer that could falsely match a recycled address.
-        if (m && m->GetActor() && R::IsLiveByIndex(m->GetActor(), m->GetInternalIdx()))
+        if (m && m->GetActor() && m->HoldsLive(m->GetActor()))
             tracked.insert(m->GetActor());
 
     // ONE GUObjectArray walk -> candidates (the allowlist prefilter eliminates >99% before any

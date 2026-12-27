@@ -9,7 +9,9 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/creature_hit.h"
-#include "coop/creatures/wisp_touch.h"  // InReplay: the leak watch learns a wisp's touch run here
+#include "coop/creatures/family_prop.h"  // HostEidOf: a creature on the prop lanes
+#include "coop/creatures/wisp_touch.h"   // InReplay: the leak watch learns a wisp's touch run here
+#include "coop/dev/murderfur_red.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/interactables/interactable_sync.h"  // the cremator lane's key
@@ -122,13 +124,23 @@ void NoteRefused(const char* verb, void* puppet) {
 }
 
 void DeliverWalkerDamage(const sg::Call& c);
+void DeliverPropDamage(const sg::Call& c, coop::element::ElementId eid);
+void WatchMirrorHit(const sg::Call& c);
 
 sg::Verdict OnDamageVerbPre(const sg::Call& c) {
     // IsPuppet alone: no session or local-pawn early-out in front of it, since the local pawn reads
     // null for a whole death or travel window, and one call let through then burns for the session.
-    if (!c.object || !coop::players::Registry::Get().IsPuppet(c.object)) return sg::Verdict::Run;
+    if (!c.object) return sg::Verdict::Run;
+    if (!coop::players::Registry::Get().IsPuppet(c.object)) {
+        WatchMirrorHit(c);  // the murder kerfur calls this verb itself; an addDamage's own call here comes from the player
+        return sg::Verdict::Run;
+    }
     NoteRefused("the damage verb", c.object);
-    DeliverWalkerDamage(c);
+    const coop::element::ElementId prop = coop::family_prop::HostEidOf(c.callerObject);
+    if (prop != coop::element::kInvalidId)
+        DeliverPropDamage(c, prop);
+    else
+        DeliverWalkerDamage(c);
     return sg::Verdict::Cancel;
 }
 
@@ -382,12 +394,14 @@ bool DeliverMachineHit(const sg::Call& c, uint8_t verb) {
     return true;
 }
 
-// A walker tests its victim's isRagdoll (pwm 5763) and spares a ragdolled one, but a puppet's own flag is never written (the
-// display of a fallen peer writes neither isRagdoll nor dead: ue_wrap/engine/engine_playerragdoll.cpp:15,
-// coop/player/peer_ragdoll.h). The read that shows a peer lying down, a dead one too, is the remote player's displayed
-// ragdoll state, RemotePlayer::IsRagdollDisplayed. Game thread.
+// A walker tests its victim's isRagdoll (pwm 5763) and spares a ragdolled one, and the murder kerfur starts no attack on
+// a player lying down, but a puppet's own flag is never written (the display of a fallen peer writes neither isRagdoll nor
+// dead: ue_wrap/engine/engine_playerragdoll.cpp:15, coop/player/peer_ragdoll.h). The read that shows a peer lying down, a
+// dead one too, is the remote player's displayed ragdoll state, RemotePlayer::IsRagdollDisplayed. Game thread.
 bool WalkerSparesPuppet(void* caller, uint8_t slot) {
-    if (!ue_wrap::ambient_creature::IsWalker(caller)) return false;
+    if (!ue_wrap::ambient_creature::IsWalker(caller) &&
+        coop::family_prop::HostEidOf(caller) == coop::element::kInvalidId)
+        return false;
     coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(slot);
     return rp && rp->IsRagdollDisplayed();
 }
@@ -559,6 +573,27 @@ void DeliverRufusDamage(const sg::Call& c) {
     static uint32_t s_sent = 0;
     if (++s_sent <= 3 || (s_sent % 200) == 0)
         UE_LOGI("[HIT] sent a Rufus's damage %.1f to slot %u (#%u)", p.damage, static_cast<unsigned>(slot), s_sent);
+}
+
+// HOST: a family prop's hit on a puppet. The murder kerfur's spike calls the damage verb itself, not addDamage, which adds
+// bleeding the spike does not; its victim runs the same verb. No cue: its stab sound is a show of the creature.
+void DeliverPropDamage(const sg::Call& c, coop::element::ElementId eid) {
+    if (coop::dev::murderfur_red::Is(coop::dev::murderfur_red::Red::Hit)) return;  // [dev] red hit
+    auto* s = g_session.load(std::memory_order_acquire);
+    if (!s || !s->connected() || s->role() != coop::net::Role::Host) return;
+    const uint8_t slot = coop::players::Registry::Get().PeerIdOfActor(c.object);
+    if (slot == coop::players::kPeerIdHost || slot >= coop::players::kMaxPeers) return;
+    if (WalkerSparesPuppet(c.callerObject, slot)) return;
+    static R::ParamOffset sDamage{L"damage"}, sPlace{L"damageLocation"};
+    coop::net::PlayerHitPayload p{};
+    p.verb = coop::net::kPlayerHitVerbPlain;
+    p.damage = ReadFloat(c, sDamage);
+    ReadVec(c, sPlace, p.v0);
+    p.sourceEid = static_cast<uint32_t>(eid);
+    if (!coop::player_hit::Deliver(slot, p)) return;
+    ++g_delivered;
+    UE_LOGI("[HIT] sent the damage verb %.1f to slot %u from creature eid=%u", p.damage, static_cast<unsigned>(slot),
+            static_cast<unsigned>(eid));
 }
 
 // CLIENT: a hit on this machine's own player that a parked creature's mirror made. MTA's guard refuses a remote

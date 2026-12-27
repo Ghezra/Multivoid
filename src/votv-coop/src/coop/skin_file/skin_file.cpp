@@ -23,6 +23,7 @@ namespace {
 namespace formats = coop::object_content::formats;
 namespace png_decode = coop::object_content::formats::png_decode;
 
+constexpr uint16_t kVersion = 1;
 constexpr size_t kTitleMax = 48;
 constexpr uint32_t kPointsMax = 20000, kTrianglesMax = 30000;
 constexpr size_t kPointBytes = 16, kTriangleBytes = 6;
@@ -100,7 +101,9 @@ Refusal JudgePicture(const uint8_t* png, size_t len) {
 // Check's rules; an allocation that fails throws.
 Refusal Judge(const uint8_t* data, size_t size, Skin& out) {
     if (size < 1 || size > kMaxBytes) return Refusal::Size;
-    if (size < 8 || std::memcmp(data, "MVSK", 4) != 0 || Read16(data + 4) != 1 || data[6] > 1) return Refusal::Head;
+    if (size < 8 || std::memcmp(data, "MVSK", 4) != 0) return Refusal::Head;
+    if (Read16(data + 4) > kVersion) return Refusal::Newer;   // its other fields are that build's to read
+    if (Read16(data + 4) != kVersion || data[6] > 1) return Refusal::Head;
     const size_t titleLen = data[7];
     if (titleLen < 1 || titleLen > kTitleMax || size < 8 + titleLen || !TitleFits(data + 8, titleLen))
         return Refusal::Title;
@@ -182,10 +185,26 @@ Refusal Judge(const uint8_t* data, size_t size, Skin& out) {
 
 }  // namespace
 
+bool Retitle(std::vector<uint8_t>& file, const std::string& title) {
+    if (file.size() < 8 || std::memcmp(file.data(), "MVSK", 4) != 0 || title.empty() || title.size() > kTitleMax)
+        return false;
+    const size_t old = file[7];
+    if (file.size() < 8 + old) return false;
+    std::vector<uint8_t> out;
+    out.reserve(file.size() - old + title.size());
+    out.insert(out.end(), file.begin(), file.begin() + 8);
+    out[7] = static_cast<uint8_t>(title.size());
+    out.insert(out.end(), title.begin(), title.end());
+    out.insert(out.end(), file.begin() + static_cast<std::ptrdiff_t>(8 + old), file.end());
+    file = std::move(out);
+    return true;
+}
+
 const char* RefusalName(Refusal why) {
-    static const char* const kNames[] = {"None",  "Size",    "Head",  "Title", "Counts", "Index", "Weight",
-                                         "Normal", "Place",  "Reach", "Surface", "Lean", "Work",  "Wall",
-                                         "NoBody", "Picture", "NoJudgement"};
+    static const char* const kNames[] = {"None",   "Size",  "Head",    "Newer",   "Title",       "Counts",
+                                         "Index",  "Weight", "Normal",  "Place",   "Reach",       "Surface",
+                                         "Lean",   "Work",   "Wall",    "NoBody",  "Picture",     "NoJudgement"};
+    static_assert(std::size(kNames) == static_cast<size_t>(Refusal::NoJudgement) + 1);
     const auto i = static_cast<size_t>(why);
     return i < std::size(kNames) ? kNames[i] : "?";
 }

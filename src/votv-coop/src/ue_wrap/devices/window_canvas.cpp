@@ -65,7 +65,7 @@ int32_t g_playingByte   = -1;
 uint8_t g_playingMask   = 0;
 bool    g_drawSigChecked = false;
 bool    g_drawSigOk      = false;
-CachedObjRef g_splotchMat;          // mat_cleanBrush_glassDirt, the window's own dirt material
+CachedObjRef g_splotchMat;        // mat_cleanBrush_glassDirt, the window's own dirt material
 
 ue_wrap::GcPin g_brush;  // our brush MaterialInstanceDynamic (outer = transient package)
 

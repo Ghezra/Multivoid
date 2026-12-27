@@ -1,4 +1,4 @@
-// coop/props/hand_verb_deny.cpp -- see coop/props/hand_verb_deny.h. The cue's shape is chip_scrap_sync's.
+// coop/props/hand_verb_deny.cpp -- see coop/props/hand_verb_deny.h. The cue's shape is coop::scoop's.
 
 #include "coop/props/hand_verb_deny.h"
 

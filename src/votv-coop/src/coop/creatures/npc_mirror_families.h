@@ -31,7 +31,14 @@ struct Look {
     // copy's holds that player's body here.
     // PropMesh is a static mesh component the property names: it crosses as a hash of the name of the list_props row
     // whose mesh it shows (ue_wrap/actors/prop_gather), 0 for nothing shown.
-    enum class Kind : uint8_t { Bool, Int, ActorHidden, Float, Asset, ActorSolid, Timeline, Player, PropMesh };
+    // Aim is the relative turn of the component the property names, as the yaw step 0..89 plus 90 times the pitch step
+    // 0..45, four degrees each. Fade is the timeline the property names: 1 while it heads to its end or stands there, 0
+    // when it is reversed or never started; the copy plays or reverses its own. Pitch is the pitch multiplier of the
+    // audio component the property names, in tenths, held inside min and max. Hue is the property's HSV vector in one
+    // number (creature_look's HueValue); it takes every int32, so its min and max are INT32_MIN and INT32_MAX.
+    enum class Kind : uint8_t {
+        Bool, Int, ActorHidden, Float, Asset, ActorSolid, Timeline, PropMesh, Aim, Fade, Pitch, Hue, Player
+    };
     Where where;
     const wchar_t* property;  // unused for ActorHidden and ActorSolid
     Kind kind;
@@ -46,6 +53,9 @@ struct Look {
 
 // The longest place a Timeline look carries, ms.
 inline constexpr int32_t kTimelineMaxMs = 600000;
+
+// The largest number an Aim look carries: 90 yaw steps by 46 pitch steps, less one.
+inline constexpr int32_t kAimMax = 4139;
 
 // Where a class's BeginPlay hangs its mesh: on the component its property `component` holds, by these rules.
 struct MeshParent {
@@ -89,6 +99,9 @@ struct Family {
     // other parked classes that sound belongs to the one player touched (eyer's bite, krampus's stab, the slap of the
     // antibreather and the follower, a wisp's teleport and pain), and sent, every guest would hear another's hurt.
     bool           flatForAll = false;
+    // Run on the mirror before the client destroys it, for what setUp or the copy's own play made that the refused
+    // ReceiveDestroyed would have ended; null when there is nothing.
+    void (*onEnd)(void* actor) = nullptr;
 };
 
 // What the refused BeginPlay would have shown, set up on the mirror `actor` by its family's row, in its order: the
@@ -101,7 +114,7 @@ inline bool HasPresentation(const Family& family) {
     return family.meshParent.component || family.animClass || family.setUp;
 }
 
-inline constexpr size_t kFamilyCount = 31;
+inline constexpr size_t kFamilyCount = 37;
 extern const Family kFamilies[];  // kFamilyCount rows
 
 // Resolve every row's class name to an FName; true once they all are. Install asks for it, and the lookups below ask
@@ -130,7 +143,7 @@ const Family* FamilyOfClass(void* cls);
 
 // The install's park of `actor`, the mirror of element `eid`, by its class's row, or else by the nearest parked row up
 // its chain (a class with neither has both ticks parked): the movement tick, the actor tick unless the row keeps it,
-// what the row arms, and the kerfur's timers. Game thread.
+// and what the row arms. Game thread.
 void ParkMirror(void* actor, coop::element::ElementId eid);
 
 }  // namespace coop::npc_mirror_brain

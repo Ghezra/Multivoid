@@ -119,6 +119,8 @@ inline constexpr const wchar_t* NpcClass_Rufus        = L"rufus_C";
 // (coop/world/shared_scare_sync).
 inline constexpr const wchar_t* NpcClass_Puddle       = L"puddle_C";
 inline constexpr const wchar_t* NpcClass_Noiser       = L"noiser_C";
+// A prop that walks and hunts (the murder kerfur): a creature family on the prop lanes, its copy's brain off.
+inline constexpr const wchar_t* PropClass_MurderKerfur = L"murderKerfur_C";
 
 // The allowlist array: a class is a creature when it or an ancestor carries one of these names,
 // compared as engine FNames (coop/creatures/creature_class), so no class has to be loaded. sizeof-derived,

@@ -68,6 +68,8 @@
 #include "coop/config/config_registry_rows_dev_cargo_lift.inc"
 // The ambient UFOs' drill and red arm: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_ufo.inc"
+// The killer wisp hunt's drill and red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_wisp_hunt.inc"
 // The coloured wisps' drill and red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_wisp.inc"
 // The creature births' drill and red arms: their own file, one concept.
@@ -163,6 +165,8 @@
 #include "coop/config/config_registry_rows_dev_class_load.inc"
 // The class-ready drill's rows: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_class_ready.inc"
+// The slot reuse drill's row: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_slot_reuse.inc"
 // The server browser filter drill's red row: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_browser_filter.inc"
 // The Join a game button's click drill and its red arms: their own file, one concept.
@@ -283,6 +287,12 @@
 #include "coop/config/config_registry_rows_dev_skin_load.inc"
 // A player's own skin files: the drill and its reds, their own file, one concept.
 #include "coop/config/config_registry_rows_dev_own_skin.inc"
+// A model file made into a skin: the drill and its reds, their own file, one concept.
+#include "coop/config/config_registry_rows_dev_skin_import.inc"
+// The Skins screen: its drill and reds, their own file, one concept.
+#include "coop/config/config_registry_rows_dev_skins_screen.inc"
+// The Skins screen's tab "Convert a model": its drill and reds, their own file, one concept.
+#include "coop/config/config_registry_rows_dev_skins_convert.inc"
 // The skin file a server gives out: the drill and its reds, their own file, one concept.
 #include "coop/config/config_registry_rows_dev_server_skin.inc"
 // The dead player's body drill: its own file, one concept.
@@ -295,3 +305,5 @@
 #include "coop/config/config_registry_rows_dev_ends.inc"
 // The drill of the game-over sequence a revive ends: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_gameover_drill.inc"
+// The murder kerfur's red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_murderfur.inc"

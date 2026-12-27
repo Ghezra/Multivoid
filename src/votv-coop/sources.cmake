@@ -64,6 +64,9 @@ set(VOTVCOOP_SOURCES
     src/coop/skin_file/skin_maker.cpp
     src/coop/skin_file/skin_source.cpp
     src/coop/skin_file/skin_worker.cpp
+    src/coop/skin_import/file_stem.cpp
+    src/coop/skin_import/skin_import.cpp
+    src/coop/skin_import/skin_import_selftest.cpp
     src/coop/requester_feedback/requester_feedback.cpp
     src/coop/save/save_block.cpp
     src/coop/save/save_button_disable.cpp
@@ -138,7 +141,7 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/turbine_sync.cpp
     src/coop/interactables/woodchipper_sync.cpp
     src/coop/creatures/kerfur_dress_sync.cpp
-    src/coop/props/chip_scrap_sync.cpp
+    src/coop/props/scoop.cpp
     src/coop/interactables/generator_sync.cpp
     src/coop/interactables/woodchipper_gate.cpp
     src/coop/interactables/generator_gate.cpp
@@ -162,6 +165,7 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/kerfur_disc_carry.cpp
     src/coop/creatures/kerfur_entity.cpp
     src/coop/creatures/kerfur_form_assembler.cpp
+    src/coop/creatures/kerfur_inline_turn_on.cpp
     src/coop/creatures/kerfur_prop_adoption.cpp
     src/coop/creatures/kerfur_reconcile.cpp
     src/coop/creatures/kerfus_brain.cpp
@@ -255,6 +259,12 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/npc_mirror.cpp
     src/coop/creatures/npc_mirror_brain.cpp
     src/coop/creatures/npc_mirror_families.cpp
+    src/coop/creatures/npc_mirror_omega.cpp
+    src/coop/creatures/family_prop.cpp
+    src/coop/creatures/murderfur_host.cpp
+    src/coop/creatures/murderfur_hunt.cpp
+    src/coop/creatures/murderfur_target.cpp
+    src/coop/creatures/murderfur_target_selftest.cpp
     src/coop/creatures/walker_brain.cpp
     src/coop/creatures/walker_gaze.cpp
     src/coop/creatures/walker_gaze_host.cpp

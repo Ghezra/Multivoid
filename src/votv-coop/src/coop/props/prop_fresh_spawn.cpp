@@ -8,6 +8,7 @@
 #include "coop/props/prop_rest_park.h"
 #include "coop/props/prop_rest_sync.h"
 
+#include "coop/creatures/family_prop.h"        // BeforeFinish
 #include "coop/dev/cord_pos_drill.h"           // [dev] the late-mirror drill's bind hook
 #include "coop/element/mirror_defer.h"        // instant-world: hide the fresh mirror until reveal
 #include "coop/props/join_membership_sweep.h" // RecordClaimIfTracking (claim BEFORE any failure return)
@@ -213,6 +214,7 @@ void* Materialize(const coop::net::PropSpawnPayload& payload, int senderSlot,
     // observers ask and leave it alone, so nothing is broadcast back to the sender. The mark holds
     // while the actor lives.
     coop::prop_echo_suppress::MarkMirrorSpawn(spawned);
+    coop::family_prop::BeforeFinish(spawned);  // a creature on the prop lanes: its brain is off before BeginPlay
     // Phase 3: the finish, which runs the construction script and BeginPlay.
     {
         ParamFrame finish(g_finishSpawnFn);

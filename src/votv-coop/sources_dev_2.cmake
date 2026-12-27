@@ -93,7 +93,6 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/entity_probe_nailhammer.cpp
     src/coop/dev/entity_probe_breaker.cpp
     src/coop/dev/entity_probe_parked.cpp
-    src/coop/dev/entity_probe_wisphunt.cpp
     src/coop/dev/entity_probe_camturn.cpp
     src/coop/dev/entity_probe_atvlook.cpp
     src/coop/dev/entity_probe_actsound.cpp

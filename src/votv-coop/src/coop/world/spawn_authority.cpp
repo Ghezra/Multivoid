@@ -233,20 +233,6 @@ UE_FACT_FN(kRowLakeGlowGamemode, "spawn_authority", L"mainGamemode_C", L"ticker_
 // Skerfuro walk (kerfuroTimer) is each player's own by design and stays.
 UE_FACT_FN(kRowPossessAllKerfus, "spawn_authority", L"kerfusPossessor_C", L"possssss", Declared);
 UE_FACT_FN(kRowManualMurderfur, "spawn_authority", L"kerfusPossessor_C", L"manualSpawnMurderfur", Declared);
-// The murderfur's dig rises one step a 600 s timer (attemptDigout): a client's copy is the host's to raise
-// (coop/creatures/murderfur_sync). The murderfur itself, a prop, hunts by physics forces from its tick, its detect timer, its
-// attack sphere's overlap, a jump and three timelines' damage events: the host's crosses as a prop and its hits are
-// delivered (coop/creatures/creature_hit), so a client's copy runs none of them.
-UE_FACT_FN(kRowDigTimer, "spawn_authority", L"murderKerfuroDig_C", L"attemptDigout", Declared);
-UE_FACT_FN(kRowMfTick, "spawn_authority", L"murderKerfur_C", L"ReceiveTick", Declared);
-UE_FACT_FN(kRowMfDetect, "spawn_authority", L"murderKerfur_C", L"timer_detect", Declared);
-UE_FACT_FN(kRowMfJump, "spawn_authority", L"murderKerfur_C", L"attemptJump", Declared);
-UE_FACT_FN(kRowMfSphere, "spawn_authority", L"murderKerfur_C",
-           L"BndEvt__murderKerfur_attackSphere_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
-           Declared);
-UE_FACT_FN(kRowMfDamage0, "spawn_authority", L"murderKerfur_C", L"Timeline_0__damage__EventFunc", Declared);
-UE_FACT_FN(kRowMfDamage1, "spawn_authority", L"murderKerfur_C", L"Timeline_1__damage__EventFunc", Declared);
-UE_FACT_FN(kRowMfDamageA, "spawn_authority", L"murderKerfur_C", L"a__damage__EventFunc", Declared);
 // The flesh room's 30 s timer (spitOut) sets every prop in its sphere at (0, 0, 20000): a client's copy moved its own
 // copies of the host's props and the props in its hands. The ghost car spawner mints its car on any overlap in its hour,
 // on every machine; the host's box takes every player's body. The TARDIS leaves 10 s after anything enters its sphere:
@@ -571,14 +557,6 @@ constexpr Row kRows[] = {
     {&kRowAlienJumpBox, "alienJump.box"},
     {&kRowPossessAllKerfus, "kerfusPossessor.possssss"},
     {&kRowManualMurderfur, "kerfusPossessor.manualSpawnMurderfur"},
-    {&kRowDigTimer, "gap.murderfurDig.attemptDigout"},
-    {&kRowMfTick, "gap.murderfur.ReceiveTick"},
-    {&kRowMfDetect, "gap.murderfur.timer_detect"},
-    {&kRowMfJump, "gap.murderfur.attemptJump"},
-    {&kRowMfSphere, "gap.murderfur.attackSphere"},
-    {&kRowMfDamage0, "gap.murderfur.Timeline_0.damage"},
-    {&kRowMfDamage1, "gap.murderfur.Timeline_1.damage"},
-    {&kRowMfDamageA, "gap.murderfur.a.damage"},
     {&kRowFleshroomSpit, "gap.fleshroom.spitOut"},
     {&kRowGhostcarBox, "gap.ghostcarSpawner.box"},
     {&kRowTardisSphere, "tardis.sphere"},

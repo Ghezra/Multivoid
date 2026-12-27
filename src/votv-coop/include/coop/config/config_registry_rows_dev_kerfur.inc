@@ -7,11 +7,15 @@ CFG_FLAG(kerfur_menu_drill, "kerfur_menu_drill", "dev", false, "VOTVCOOP_KERFUR_
     "Drill (HOST): once a client's join is over, spawn a kerfur, turn it off "
     "by its verb, then turn the prop back on through the menu event a press dispatches, where the "
     "verb runs nested inside a watched body. Prints the kerfur form assembler's order counters.")
-CFG_FLAG(kerfur_convert_drill, "kerfur_convert_drill", "dev", false, "VOTVCOOP_KERFUR_CONVERT_DRILL",
-    "Drill (BOTH peers): the host keeps every kerfur carrying a disc and spawns one more; the client "
-    "turns one off by its verb and back on by the prop's turn-on action while a disc of its own lies 2 m "
-    "away, then says whether both conversions applied, each form stood when its own call returned, the "
-    "carried disc arrived once and its own disc survived. '[KERFUR-DRILL] client DONE' ends it.")
+CFG_ENUM(kerfur_convert_drill, "kerfur_convert_drill", "dev", "off", "off|omega|gamer|col|alone",
+    "VOTVCOOP_KERFUR_CONVERT_DRILL",
+    "Drill of the kerfur's turn_off and turn-on. omega, gamer, col (every peer: host and one guest): the host spawns "
+    "that kind, the guest turns it off and presses its box, then the host does; each turn-on leaves one creature "
+    "under the same kerfur id. omega adds the carried disc and an Asmodena box that does not burn. alone (the host, "
+    "no guest): a gamer kerfur off and on. The host says 'rig: VERDICT kerfur-convert PASS|FAIL|INVALID'.")
+CFG_FLAG(kerfur_inline_off, "kerfur_inline_off", "dev", false, "VOTVCOOP_KERFUR_INLINE_OFF",
+    "Developer red arm: never set. The turn-on that two kerfur boxes make inside their own actionOptionIndex is not "
+    "watched. kerfur_convert_drill=gamer must then end FAIL.")
 CFG_FLAG(kerfus_drill, "kerfus_drill", "dev", false, "VOTVCOOP_KERFUS_DRILL",
     "Drill (BOTH peers): the host stays put; the client presses the plain kerfur (the Kerfus) on, walks to "
     "a pile the director keeps 10 m from the host, and the Kerfus must settle by the client, not the host; "
@@ -37,7 +41,13 @@ CFG_FLAG(kerfur_command_gate_off, "kerfur_command_gate_off", "dev", false, "VOTV
     "own copy and is not asked of the host: no 'taken at the seat' line, no command sent, and the client's disc is "
     "destroyed by its own get_reports. The host's side is unchanged. The serve drill's leg D must then end FAIL, "
     "its own copy having run the verb.")
-CFG_FLAG(kerfur_reports_guard_off, "kerfur_reports_guard_off", "dev", false, "VOTVCOOP_KERFUR_REPORTS_GUARD_OFF",
-    "Developer red arm: never set. On a client, kerfur_reports_guard lets its Omega copy run get-reports' move, doTask "
-    "and disc toss, so the copy takes the client's held disc and keeps it. The kreports probe with "
-    "VOTVCOOP_KREP_DISC=world must then show a blue disc left on the client after the host's Omega took it.")
+CFG_ENUM(omega_red, "omega_red", "dev", "off", "off|row|looks|ask", "VOTVCOOP_OMEGA_RED",
+    "Developer red arms of a kerfur Omega's copy: never set. row: a guest's copy of the Omega runs its graph as a "
+    "plain copy did, its row not applied. looks: the copy is written none of the Omega's looks but its "
+    "colour. ask: a guest's pick of a box's colour paints its own copy, unasked.")
+CFG_ENUM(kerfur_colour_drill, "kerfur_colour_drill", "dev", "off", "off|on|show", "VOTVCOOP_KERFUR_COLOUR_DRILL",
+    "Drill (BOTH peers, the same value): a guest sees the host's kerfur. An Omega's copy is refused its "
+    "BeginPlay; the colour of a box and of its creature is the same after the host's pick, the guest's pick, a turn-off "
+    "and a rejoin; refused picks change nothing; the looks cross; a copy's end gives its item back. It ends on "
+    "'rig: VERDICT kerfur-colour PASS', FAIL with the leg and both values, or INVALID for a step that did not come. "
+    "show: at the live looks both players look at the coloured kerfur and stay, for a picture; no verdict.")

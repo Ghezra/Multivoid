@@ -5,8 +5,10 @@
 #include "coop/creatures/birch_sync.h"
 #include "coop/creatures/nisse_sync.h"
 #include "coop/creatures/creature_show_host.h"  // ScopedSwing
+#include "coop/creatures/family_prop.h"         // HostActorOf
 #include "coop/creatures/npc_mirror_brain.h"
 #include "coop/dev/erie_red.h"
+#include "coop/dev/murderfur_red.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
@@ -85,12 +87,16 @@ bool PassedByRed(void* creature) {
     return erie && R::IsDescendantOfAny(R::ClassOf(creature), &erie, 1);
 }
 
-// The creature the intent names: a live host Npc element of a parked family, or a hittable world actor; else null.
+// The creature the intent names: a live host Npc element of a parked family, a parked family's own prop, or a hittable
+// world actor; else null.
 void* CreatureOf(uint32_t eid) {
-    void* actor = EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Npc);
-    if (actor && coop::npc_mirror_brain::IsParkedClass(R::ClassOf(actor))) return actor;
-    actor = EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::WorldActor);
-    return IsHittableWorldActor(actor) ? actor : nullptr;
+    const auto id = static_cast<EL::ElementId>(eid);
+    if (void* const npc = EL::LiveActorOfType(id, EL::ElementType::Npc))
+        return coop::npc_mirror_brain::IsParkedClass(R::ClassOf(npc)) ? npc : nullptr;
+    void* const actor = EL::LiveActorOfType(id, EL::ElementType::WorldActor);
+    if (actor) return IsHittableWorldActor(actor) ? actor : nullptr;
+    if (coop::dev::murderfur_red::Is(coop::dev::murderfur_red::Red::Claim)) return nullptr;  // [dev] red claim
+    return coop::family_prop::HostActorOf(id);
 }
 
 }  // namespace

@@ -71,22 +71,16 @@ bool StyleTextBlock(void* textBlock, int32_t fontSize, const FLinearColor& color
                     uint8_t justify, FontFace face) {
     if (!textBlock) return false;
     void* const faceFont = FaceFont(face);
-    // A bounded retry, neither a plain null check nor a hard once-latch: a font is an asset,
-    // absent on one call and present on a later one, so the negative cannot be latched forever,
-    // but the object find is an uncached walk of the whole object array rendering every name, and
-    // this runs several times per row, so an unbounded retry on a long list is hundreds of full
-    // walks in a frame. The attempts span several frames of widget building, long enough for a
-    // late-loading font and short enough to be free, then it says so once.
+    // The menu font is an asset: absent on one call, present on a later one, and the collector may take it. Held by slot and
+    // serial and asked for again while it is not there (the class index answers); a miss is said once.
     static CachedObjRef sFont;
-    static int   sFontTries = 0;
-    if (!faceFont && !sFont.Alive() && sFontTries < 16) {
+    static bool sMissSaid = false;
+    if (!faceFont && !sFont.Alive()) {
         sFont.Set(R::FindObject(P::name::MenuFontName, P::name::FontClassName));
-        if (sFont.Alive()) sFontTries = 0;   // one the collector takes later is looked for afresh
-        else if (++sFontTries == 16)
-            UE_LOGW("umg: font '%ls' not found after %d attempts -- text blocks keep whatever "
-                    "face they already carry, and this stops looking (the lookup is a full "
-                    "object-array walk and runs 5x per row)",
-                    P::name::MenuFontName, sFontTries);
+        if (!sFont.Alive() && !sMissSaid) {
+            sMissSaid = true;
+            UE_LOGW("umg: font '%ls' is not loaded -- text blocks keep the face they carry until it is", P::name::MenuFontName);
+        }
     }
     auto* d = reinterpret_cast<uint8_t*>(textBlock);
     auto* font = d + P::off::UTextBlock_Font;
