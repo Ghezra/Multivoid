@@ -7,7 +7,10 @@
 //             hit, its normal and the strength; with none, an empty check. A client sends to the host, which judges it
 //             (a budget of checks, the hit within reach of the sender's body) and passes it to the other clients.
 //   OTHERS -- show the pulse at the hit when an item was found, and beep at the holder's body on the game's own interval
-//             and pitch while the holder's checks keep coming. The detector's own glow stays its holder's. Game thread.
+//             and pitch while the holder's checks keep coming, through the near falloff (prop_sound), so it is heard near the
+//             holder and nowhere else. The detector's own glow stays its holder's. Game thread.
+// An item's saved `active` switches a copy of it on at its begin play. The copy in another player's hand is refused that: its
+// holder's checks are what it shows.
 // Not replayed to a joiner: a check is a transient act, and the holder's next one reaches the joiner once it is world ready.
 
 #pragma once
@@ -52,7 +55,11 @@ struct Counts {
     uint32_t noBody = 0;          // beeps due where that player's body is not here
     uint32_t refusedReach = 0;    // HOST: a check whose hit was not within reach of the sender's body
     uint32_t refusedRate = 0;     // HOST: a check over the sender's budget
+    uint32_t copiesOff = 0;       // copies in another player's hand refused their own switch-on
 };
 Counts Stats();
+
+// [dev] The audio component `slot`'s beeps play through here, or null before its first. Game thread.
+void* BeeperOf(int slot);
 
 }  // namespace coop::detector_sync

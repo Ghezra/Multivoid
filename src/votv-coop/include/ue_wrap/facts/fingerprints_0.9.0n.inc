@@ -465,6 +465,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"crossbowbolt_c", L"receivebeginplay", L"crossbowbolt_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x7c2919a29f82e020ull},
     {L"customplank_c", L"cut", L"customplank_c.cut", 0x3a245918663bdc30ull, 0xe7262eb858e3f7c4ull},
     {L"d_window_c", L"dirtify", L"d_window_c.dirtify", 0x6a2d5d90ab51fa2dull, 0x866861a4f9204260ull},
+    {L"comp_metaldetector_c", L"activatedetector", L"comp_metaldetector_c.activatedetector", 0xce3f17b60ff0e916ull, 0xafd0aa4d6319cb05ull},
     {L"comp_metaldetector_c", L"checkradius", L"comp_metaldetector_c.checkradius", 0x6a2d5d90ab51fa2dull, 0xf9a87424cef683a5ull},
     {L"comp_physicsimpact_c", L"firedamage", L"comp_physicsimpact_c.firedamage", 0xfcad1e55b2577cefull, 0xf36b39e1128d02a8ull},
     {L"comp_physicsimpact_c", L"hitcpp", L"comp_physicsimpact_c.hitcpp", 0x28c5926c7d6d77e6ull, 0xe14350cd93283e2dull},

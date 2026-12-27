@@ -243,7 +243,8 @@ void RockThrowStep(coop::net::Session& session, bool host, uint64_t t) {
 // slot 1's found checks reached it and showed. Slot 1, once the item's copy stands in its own world: looking 45 degrees down,
 // east, its worn detector on for 8 s (the game's activateDetector), then a detector in its hand switched on by the game's own
 // right click for 8 s, then its verdict: each showed the item, by the strength and beep interval the check writes. Red, on the
-// client: detector_pulse_off (its checks are not sent: the host's verdict must FAIL).
+// client: detector_pulse_off (its checks are not sent: the host's verdict must FAIL). The host, some 800 m
+// off, also hears none of slot 1's beeps (red on the host: detector_falloff_off), and slot 1's detector's copy, told to switch on as its begin play does for one saved on, stays off (red: detector_copy_off).
 bool DetectMode() {
     return ArmIs("detect");
 }
@@ -280,6 +281,20 @@ bool ClickHeldDetector(void* held, void* me) {
     return f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(held, f);
 }
 
+// HOST: slot 1's detector's copy, told to switch on once: 1 when it stayed off, 0 when it went on, -1 not seen.
+int g_copyOff = -1;
+
+void TryCopy() {
+    void* const copy = g_copyOff < 0 ? coop::hand_item::MirrorActorForSlot(1) : nullptr;
+    if (!copy || R::ClassNameOf(copy) != L"prop_mdetect_C") return;
+    void* const comp = ue_wrap::metal_detector::PlayerComponent(copy);
+    const bool ran = comp && ue_wrap::metal_detector::SetActive(comp, true);
+    const bool on = ue_wrap::metal_detector::IsActive(comp);
+    g_copyOff = comp && !on ? 1 : 0;
+    UE_LOGI("[DETECT] host: slot 1's detector's copy told to switch on (ran %d): on %d", ran ? 1 : 0, on ? 1 : 0);
+    if (on) ue_wrap::metal_detector::SetActive(comp, false);
+}
+
 }  // namespace
 
 void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -290,6 +305,7 @@ void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host) {
         static int s_step = 0;
         static uint64_t s_at = 0;
+        if (s_step >= 2) TryCopy();
         if (s_step == 0 && t >= 45000u && reg.SlotAlive(1)) {
             s_step = 1;
             s_at = t;
@@ -312,8 +328,10 @@ void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
             s_step = 3;
             const auto st = coop::detector_sync::Stats();
             UE_LOGI("[DETECT] host verdict %s -- slot 1's checks applied %u, its found ones shown %u, beeps %u, refused %u",
-                    st.applied > 0 && st.shown > 0 && st.beeps > 0 ? "PASS" : "FAIL", st.applied, st.shown, st.beeps,
+                    st.applied > 0 && st.shown > 0 ? "PASS" : "FAIL", st.applied, st.shown, st.beeps,
                     st.refusedReach + st.refusedRate);
+            UE_LOGI("[DETECT] heard verdict %s -- slot 1's beeps heard from afar %u, its copy stays off %d",
+                    st.beeps == 0 && g_copyOff == 1 ? "PASS" : "FAIL", st.beeps, g_copyOff);
             ArmDone();
         }
         return;

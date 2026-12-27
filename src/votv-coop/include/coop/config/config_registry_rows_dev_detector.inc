@@ -1,4 +1,4 @@
-// coop/config/config_registry_rows_dev_detector.inc -- the [dev] rows of the metal detector drill: the drill and its two red
+// coop/config/config_registry_rows_dev_detector.inc -- the [dev] rows of the metal detector drill: the drill and its red
 // arms. Included by config_registry_rows_dev_siblings.inc after the puppet gravity gun rows, so each row keeps its place in
 // every expansion of the list. The entry forms are config_registry_rows.inc's.
 
@@ -8,6 +8,12 @@ CFG_FLAG(detector_pulse_off, "detector_pulse_off", "dev", false, "VOTVCOOP_DETEC
 CFG_FLAG(detector_bound_off, "detector_bound_off", "dev", false, "VOTVCOOP_DETECTOR_BOUND_OFF",
     "Developer red arm of the metal detector drill's forged arm: never set. The host plays and passes on a client's "
     "detector check without its budget and its reach test, as if the bound were not there.")
+CFG_FLAG(detector_falloff_off, "detector_falloff_off", "dev", false, "VOTVCOOP_DETECTOR_FALLOFF_OFF",
+    "Developer red arm of the entity probe's detect arm and the pulse arm: never set. Another player's detector "
+    "beeps with no falloff, heard across the map, as before.")
+CFG_FLAG(detector_copy_off, "detector_copy_off", "dev", false, "VOTVCOOP_DETECTOR_COPY_OFF",
+    "Developer red arm of the entity probe's detect arm: never set. A detector's copy in another player's hand may switch "
+    "itself on, as before.")
 CFG_ENUM(detector_drill, "detector_drill", "dev", "off", "off|pulse|forged", "VOTVCOOP_DETECTOR_DRILL",
     "Drill, the metal detector's lane; set on BOTH peers (one host, one client), nobody moved. The client switches its own "
     "player's detector on through the game's own verb, waits for twelve of its checks, switches it off and sends a marker "

@@ -23,9 +23,11 @@
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/props/prop_sound.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/devices/metal_detector.h"
@@ -47,6 +49,7 @@ namespace MD = ue_wrap::metal_detector;
 namespace sg = ue_wrap::script_gate;
 
 UE_FACT_FN(kRowCheck, "detector_sync", L"comp_metalDetector_C", L"checkRadius", Declared);
+UE_FACT_FN(kRowActivate, "detector_sync", L"comp_metalDetector_C", L"activateDetector", Declared);
 constexpr int kTag = 0x4D444554;   // 'MDET'
 
 constexpr uint64_t kFreshMs = 700;     // a holder's checks come each 250 ms; past this its detector is off
@@ -96,6 +99,32 @@ void* Body(int slot) {
     return body && R::IsLive(body) ? body : nullptr;
 }
 
+// The falloff of another player's beep; null under the red arm or when it was not built.
+void* BeepFalloff() {
+    static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::detector_falloff_off);
+    return s_off ? nullptr : coop::prop_sound::NearFieldAttenuation();
+}
+
+// The copy shown in another player's hand (hand_item's mirror).
+bool IsOthersHandCopy(void* actor) {
+    if (!actor) return false;
+    for (int slot = 0; slot < static_cast<int>(N::kMaxPeers); ++slot)
+        if (coop::hand_item::MirrorActorForSlot(static_cast<uint8_t>(slot)) == actor) return true;
+    return false;
+}
+
+// PRE: a detector's `active` is saved with the item, and its begin play switches it on by it. The copy in another player's hand
+// would check and beep by itself, from this player's camera, on top of its holder's checks: refused.
+sg::Verdict OnActivatePre(const sg::Call& c) {
+    static const bool s_copyOff = coop::config::ResolveFlag(coop::config_registry::rows::detector_copy_off);
+    static R::ParamOffset s_active{L"active"};
+    if (c.tag != kTag || s_copyOff || !g_session || !g_session->connected()) return sg::Verdict::Run;
+    const int32_t off = s_active.Of(c.function);
+    if (off < 0 || !c.locals || !c.locals[off] || !IsOthersHandCopy(R::OuterOf(c.object))) return sg::Verdict::Run;
+    if (++g_counts.copiesOff == 1) UE_LOGI("detector_sync: a detector's copy in another player's hand is not switched on (said once)");
+    return sg::Verdict::Cancel;
+}
+
 // Another player's found item's pulse at its hit, as the detector shows its own.
 void ShowPulse(const N::DetectorPulsePayload& p) {
     void* const me = coop::players::Registry::Get().Local();
@@ -115,7 +144,10 @@ void Beep(int slot, Remote& r) {
         }
         return;
     }
-    if (MD::PlayBeep(body, r.beeper, r.powr, r.found)) ++g_counts.beeps;
+    void* const falloff = BeepFalloff();
+    static const bool s_bare = coop::config::ResolveFlag(coop::config_registry::rows::detector_falloff_off);
+    if (!falloff && !s_bare) return;   // not built (said once there): no beep rather than one heard across the map
+    if (MD::PlayBeep(body, r.beeper, r.powr, r.found, falloff)) ++g_counts.beeps;
 }
 
 void Play(int slot, const N::DetectorPulsePayload& p) {
@@ -194,6 +226,8 @@ void Install(N::Session* session) {
         UE_LOGI("detector_sync: the watch on the metal detector's check is registered");
     else
         UE_LOGE("detector_sync: the detector watch is not live -- a detector beeps for its holder alone");
+    if (!sg::WatchName(kRowActivate, kTag, &OnActivatePre, nullptr))
+        UE_LOGE("detector_sync: the watch on the metal detector's switch was refused -- a copy saved on checks and beeps by itself");
 }
 
 void Tick() {
@@ -252,6 +286,8 @@ void OnPeerLeft(uint8_t slot) {
 }
 
 Counts Stats() { return g_counts; }
+
+void* BeeperOf(int slot) { return slot >= 0 && slot < static_cast<int>(N::kMaxPeers) ? g_remote[slot].beeper.Get() : nullptr; }
 
 void OnDisconnect() {
     if (g_counts.checks || g_counts.applied || g_counts.refusedReach || g_counts.refusedRate)
