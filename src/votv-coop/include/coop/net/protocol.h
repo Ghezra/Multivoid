@@ -4969,7 +4969,11 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      ColorLook = 211,
                                      // Wheel (coop/props/prop_act_wheel): a wash of a loose ATV wheel, op 1, what it took off
                                      // its dirt (float, above 0, at most 1); state, the dirt (float).
-                                     Wheel = 212 };
+                                     Wheel = 212,
+                                     // DingusMusic (a guest's switch of a dingus's music, coop/props/prop_act_dingus) carries its copy's
+                                     // volume, a float of 0 to 1, in verb[0..3]; state, on or off and the volume. DingusPet carries the
+                                     // pitch of the sound its own copy made, 1 to 2.1; state, an event: the presser's slot and the pitch.
+                                     DingusMusic = 213, DingusPet = 214 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5, Dead = 6 };
 inline constexpr uint8_t kPropActReasons = 7;   // Granted..Dead: the per-reason counter width
 
