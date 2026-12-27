@@ -1810,10 +1810,6 @@ enum class ReliableKind : uint16_t {
     // for a minute (coop/player/level_visit_cave), a synced NPC every peer sees. Never relayed; not pre-world.
     // CaveBreatherPayload.
     CaveBreatherAsk = 751,
-    // HOST->CLIENT: this client's radio is jammed or clear (coop/voice/jam_notice): an event runs on the host, or the
-    // client is in another level (a visited map, its pose below the visit floor). Sent on change and to a joiner;
-    // never relayed; not pre-world. RadioJamPayload.
-    RadioJam = 752,
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 684,
@@ -1984,8 +1980,9 @@ enum class ReliableKind : uint16_t {
 
     // HOST->ALL: a placed radio's or TV's track, time, play state and mode, and a TV's channel and picture, on a change and
     // every few seconds while it plays. A track is a hash a peer looks up in its own catalog. CLIENT->HOST: what this
-    // client's player changed through its interface; never relayed, the host's next state answers. Not pre-world. Late
-    // join: every device again at the ready edge. MediaDeviceStatePayload.
+    // client's player changed through its interface; never relayed, the host's next state answers, and an edit the host
+    // refuses is answered to that client alone, marked `refused`. Not pre-world. Late join: every device again at the ready
+    // edge. MediaDeviceStatePayload.
     MediaDeviceState = 304,
 
     // CLIENT->HOST: a craft this client's player picked at a workbench, its own run refused (coop/props/craft_sync); the
@@ -2162,6 +2159,10 @@ enum class ReliableKind : uint16_t {
     // so it is sent pre-world too: a loading guest may talk. Host authored: a client's copy is refused at the host's
     // receive edge; never relayed. Late join: none, it answers an act. ChatAnswerPayload.
     ChatAnswer = 459,
+    // HOST->CLIENTS: the skin file the host wears and gives out, or its row taken back (SkinRowPayload,
+    // coop/server_skins). To all when the file is picked, to a joiner at its world-ready. The file is asked for by
+    // FileWant. Never relayed; not pre-world.
+    SkinRow = 460,
     // HOST->CLIENTS: a level building's own prop (a bunkhouse door, built by its parent on every machine and so with no
     // element) broke on the host; a client destroys its copy (coop/props/child_prop_break). Named by class and portable key.
     // Late join: at its world-ready a joiner is sent every one broken in this world. Host authored: a client's copy is
@@ -2192,6 +2193,10 @@ enum class ReliableKind : uint16_t {
     // refused. The host runs its own function and the parts it moves cross on the driven-prop stream. Queued per sender
     // at a bounded rate. Never relayed; not pre-world. Late join: none, a request is an act. PcPartsResetIntentPayload.
     PcPartsResetIntent = 630,
+    // HOST->CLIENTS: whether the host's game runs an event, which jams the radios (coop/voice/jam). Sent where the host's
+    // count crosses zero, both ways, and to one client at its world-ready, jammed or not. Host authored: a client's copy is
+    // refused at the host's receive edge; never relayed; not pre-world. RadioJamPayload.
+    RadioJam = 640,
 };
 
 #pragma pack(push, 1)
@@ -2576,7 +2581,7 @@ static_assert(sizeof(DeskCursorPosePacket) == 28, "DeskCursorPosePacket must be 
 // One 20 ms Opus frame (MsgType::VoiceFrame). The datagram carries 8 + opusLen bytes. seq is the
 // per-sender voice sequence the jitter buffer orders by. A stop marker (flag bit 1, opusLen 0)
 // ends a burst: the receiver flushes and resets its decoder. Whisper (bit 0) halves the
-// attenuation radius. Radio (bit 2) is heard by every player at one level, with no distance or pan, and over static. The
+// attenuation radius. Radio (bit 2) is heard by every player in the speaker's level, all alike, with no distance or pan, over static. The
 // host clears it, sent or relayed, while the server rule voice.radio_reach_all is off, so the frame is a normal voice, and
 // drops a frame that carries it while its game runs an event (coop/net/radio_relay); a stop marker carries no radio bit and
 // always passes. The speaker is the header's senderSlot.
@@ -2616,11 +2621,9 @@ struct VoiceStatePayload {
 };
 static_assert(sizeof(VoiceStatePayload) == 4, "VoiceStatePayload must be 4 bytes");
 
-// One client's radio jammed or clear (ReliableKind::RadioJam): `why` is kRadioJamEvent and/or kRadioJamAway, 0 = clear.
-inline constexpr uint8_t kRadioJamEvent = 0x01;   // the host's game runs an event
-inline constexpr uint8_t kRadioJamAway  = 0x02;   // this player is in another level
+// The radios' jam (ReliableKind::RadioJam).
 struct RadioJamPayload {
-    uint8_t why;
+    uint8_t jammed;         // 1 = the host's game runs an event, 0 = it does not
     uint8_t _pad[3];
 };
 static_assert(sizeof(RadioJamPayload) == 4, "RadioJamPayload must be 4 bytes");
@@ -3139,7 +3142,8 @@ struct MediaDeviceStatePayload {
     int64_t  ticks;    // 8  -- the player's time, 100 ns
     uint8_t  playing;  // 1
     uint8_t  mode;     // 1  -- playmode, 0 to 3
-    uint8_t  _pad[2];  // 2  -- zero
+    uint8_t  refused;  // 1  -- 1 on the host's answer to the receiver's refused edit, else 0; a client never sets it
+    uint8_t  _pad;     // 1  -- zero
     int32_t  channel;     // 4  -- a TV's, -1 for none
     float    volume;      // 4  -- a TV's
     float    brightness;  // 4  -- a TV's
@@ -3778,6 +3782,20 @@ struct PrinterModelRowPayload {
     uint32_t bytes;   // 4
 };
 static_assert(sizeof(PrinterModelRowPayload) == 44, "PrinterModelRowPayload must be 44 bytes");
+// SkinRow. The skin file the host wears and gives out: the file's SHA-256, its length and its title. A guest takes it from
+// the host alone, of exactly this size, with no flag but kSkinRowGone, a title of 1 to 48 bytes of UTF-8 with zeros behind
+// it and a length of 1 byte to the skin file's bound; with kSkinRowGone the row of that id is taken back, and the length
+// and the title are zero (coop/server_skins/skin_row).
+inline constexpr uint8_t kSkinRowGone = 1u << 0;
+inline constexpr size_t  kSkinTitleBytes = 48;
+struct SkinRowPayload {
+    uint8_t  id[32];                  // 32
+    uint32_t bytes;                   // 4
+    uint8_t  flags;                   // 1
+    uint8_t  titleLen;                // 1
+    char     title[kSkinTitleBytes];  // 48
+};
+static_assert(sizeof(SkinRowPayload) == 86, "SkinRowPayload must be 86 bytes");
 // PrintedState. op kPrintedBorn: a printed object as the host holds it, where it rests; op kPrintedGone: destroyed on
 // the host (eid alone). The hash is the host's model folder's, so a client tells its own copy from it.
 struct PrintedStatePayload {

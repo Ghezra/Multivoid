@@ -531,6 +531,11 @@ CFG_FLOAT(voice_mic_gain_db, "voice.mic_gain_db", "voice", 0.0f, -60, 60, nullpt
 CFG_SCOPE(voice_mic_gain_db, Player)
 CFG_PLACE(voice_mic_gain_db, Settings)
 CFG_BOUND(voice_mic_gain_db, Node, "multivoid.mute")
+CFG_FLAG(voice_noise_suppression, "voice.noise_suppression", "voice", true, "VOTVCOOP_VOICE_NOISE_SUPPRESSION",
+    "Take the noise of the room (fans, keys, hum) out of the microphone before sending (on, the default).")
+CFG_SCOPE(voice_noise_suppression, Player)
+CFG_PLACE(voice_noise_suppression, Settings)
+CFG_BOUND(voice_noise_suppression, Node, "multivoid.mute")
 CFG_STRING(voice_mic_device, "voice.mic_device", "voice", "", nullptr, false,
     "Capture device name; empty = system default. Pick it in Settings > Multiplayer: Voice chat.")
 CFG_SCOPE(voice_mic_device, Machine)
@@ -552,6 +557,13 @@ CFG_PLACE(voice_distance_cm, Settings)
 CFG_ROWFLAGS(voice_distance_cm, kRowServer | kRowReplicated | kRowLive | kRowNotify)
 CFG_LABEL(voice_distance_cm, L10N_MARK("Voice range"))
 CFG_FILE_NOTE(voice_distance_cm, "In centimetres; 0 is unlimited.")
+CFG_FLAG(voice_walls, "voice.walls", "voice", true, "VOTVCOOP_VOICE_WALLS",
+    L10N_MARK("On: a voice behind a wall, a floor or a closed door is quieter and duller. An open doorway lets it through. "
+              "The radio is not affected."))
+CFG_SCOPE(voice_walls, Server)
+CFG_PLACE(voice_walls, Settings)
+CFG_ROWFLAGS(voice_walls, kRowServer | kRowReplicated | kRowLive | kRowNotify)
+CFG_LABEL(voice_walls, L10N_MARK("Walls muffle voices"))
 CFG_FLAG(voice_radio_reach_all, "voice.radio_reach_all", "voice", true, "VOTVCOOP_VOICE_RADIO_REACH_ALL",
     L10N_MARK("Off: the radio key carries only as far as the voice range, like a normal voice."))
 CFG_SCOPE(voice_radio_reach_all, Server)
@@ -715,7 +727,7 @@ CFG_PLACE(voice_through_game, Settings)
 // The [content] section: this client's own say over what the host's custom content does here. A local pref, live.
 // Fail-closed: a value that is neither a token nor readable governs as "fetch nothing and show nothing".
 CFG_ENUM_FAILCLOSED(content_custom, "content.custom", "content", "ask", "ask|all|cached|off", nullptr, "VOTVCOOP_CONTENT_CUSTOM",
-    "Custom content from the host (pictures, printed models): ask = a window on joining decides, per server, for the "
+    "Custom content from the host (pictures, printed models, player skins): ask = a window on joining decides, per server, for the "
     "files it lists (Remember: for later ones too); all = "
     "download and show everything; cached = show only what this machine already holds; off = none. The host serves its "
     "own content whatever this says. Any other value, or a multivoid.ini that cannot be read, fetches and shows "
@@ -749,6 +761,8 @@ CFG_DEV_DEFAULT_SCOPE
 #include "coop/config/config_registry_rows_dev_hose.inc"
 // The voice engine's test tone and the reds of its drill: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_voice_engine.inc"
+// The microphone's noise drill and its red: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_noise.inc"
 // The computer's power drill's arm and red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_laptop_power.inc"
 // The base computer's loose parts: their drill's arm and red arms: their own file, one concept.

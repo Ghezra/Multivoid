@@ -33,14 +33,16 @@ namespace coop::owner_entity_sync {
 // so it is hooked before a member class loads), and hook the native finish of a spawn, which every
 // spawn a Blueprint or our own code makes passes: a member class born here is recorded and, with a
 // peer, broadcast as OwnerEntitySpawn. ScopedMirrorSpawn keeps our own mirror spawns out of it. The
-// catch is armed from its hook to a session's end. Net-pump ensure.
+// catch is armed from its hook to a session's end. Also subscribes to the member classes' ends of play
+// (coop/element/death_seam): an owned entity's end sends OwnerEntityDestroy, a mirror's drops its mark
+// and row. Net-pump ensure.
 void Install(coop::net::Session* session);
 
 // 4 Hz driver (TickGameplay), the OWNER side of the lane: stream OwnerEntityPose while the entity
-// moves, re-announce Spawn about every 10 s, and death-watch the actor through IsLiveByIndex to
-// send OwnerEntityDestroy. The keepalive re-announce IS the late-joiner delivery, since a receiver
-// treats a known key as a pose refresh. A host alone records and death-watches its entities and
-// sends nothing, so a later joiner hears of them. Also prunes dead mirrors on the receiver side.
+// moves, re-announce Spawn about every 10 s, and send again an OwnerEntityDestroy the channel
+// refused. The keepalive re-announce IS the late-joiner delivery, since a receiver treats a known key
+// as a pose refresh. A host alone records its entities and sends nothing, so a later joiner hears of
+// them.
 void Tick();
 
 // Receivers (event_feed drain, game thread); senderPeerSlot keys the mirror. A spawn materializes
@@ -71,6 +73,13 @@ uint16_t OwnedSeq(const void* actor);
 void* MirrorActor(int ownerSlot, uint16_t seq);
 // How many live mirrors of other peers' entities stand here. Game thread.
 int MirrorCount();
+// Whether the owned list holds a row for `seq`, and whether that row waits only for a peer to take its destroy.
+bool OwnedHeld(uint16_t seq);
+bool OwnedPending(uint16_t seq);
+// Whether a mirror row for `ownerSlot`'s `seq` stands, live actor or not.
+bool MirrorHeld(int ownerSlot, uint16_t seq);
+// The end drill's cleanup after a control: the owned row of `seq` goes as at its end, its destroy told. Game thread.
+void DropOwnedRow(uint16_t seq);
 }  // namespace dev
 
 }  // namespace coop::owner_entity_sync

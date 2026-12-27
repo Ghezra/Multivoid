@@ -1,5 +1,6 @@
-// coop/player/death_screen.h -- the screen a death leaves behind: the black screen widget, the damage indicator and its
-// full-screen red, the blood-loss effect, and the window of retries that follows a revive until they are gone. The
+// coop/player/death_screen.h -- the screen a death leaves behind: the black screen widget, the game-over sequence, the
+// damage indicator and its full-screen red, the blood-loss effect, and the window of retries that follows a revive until
+// they are gone. The
 // revive (coop/player/death_revive) calls these; none of them decides that anyone revives. Local to this machine, no
 // wire.
 
@@ -10,7 +11,7 @@
 namespace coop::death_screen {
 
 // The cleanup window: how many pump ticks after a revive the cleanup is re-attempted, and how many ticks apart. The
-// measured case needs ONE attempt; each is a no-op once the artifact is gone, and the run stops the moment all three
+// measured case needs ONE attempt; each is a no-op once the artifact is gone, and the run stops the moment all four
 // read clear. The stride is not cosmetic: the stuck case -- an effect actor whose own tick never destroys it -- would
 // otherwise ask for the bloodLoss actors on 120 consecutive pump ticks. Same wall-clock window, an eighth of the
 // asks. A
@@ -26,11 +27,14 @@ bool Resolve();
 // dispose of). True once none is on it. Game thread.
 bool ClearBlackScreen();
 
-// The game-over text (gameover_C: the Bad Sun's kill and theEvil's spawn it), which types its message over the world on a
-// screen of its own and then asks for the menu, a travel that is refused. True while one runs here. The cleanup takes its
-// screen and its actor. Game thread.
+// Whether a game-over sequence (gameover_C: the Bad Sun's kill and theEvil's spawn it) runs here: it types its message
+// over the world on a screen of its own and then asks for the menu, a travel that is refused. Game thread.
 inline constexpr const wchar_t* kGameOverClass = L"gameover_C";
 bool GameOverRunning();
+
+// End the game-over sequence a Bad Sun's or the Evil's death started, and take its screen off: its text is cut where it
+// is, and its own travel to the menu never comes. True once none stands. Game thread.
+bool ClearGameOver();
 
 // Clear the damage indicator's four accumulators. Returns the largest value found after the write, or a negative
 // number if the chain did not resolve; `outBefore` gets the largest before it. Game thread.

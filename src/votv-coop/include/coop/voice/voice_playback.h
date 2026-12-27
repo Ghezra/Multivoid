@@ -4,10 +4,11 @@
 // make it faithful are a jitter threshold of 3 frames (in order delivers at once, out of order sorts, an overflow pops the oldest, a stop
 // marker flushes the buffer and resets lastSeq and the decoder), a gap of up to 5 frames covered by opus PLC and a wider one resetting
 // the decoder, dupes dropped, ~100 ms of prebuffer (5 frames) before a ring channel plays again after silence, the distance gain of
-// voice_gain.h, the REDUCED-mode pan in [-0.5,0.5] (volume clamp(1 -+ pan*1.4, 0.3, 1)), talking = decoded <250 ms.
+// voice_gain.h with its pan and walls, talking = decoded <250 ms.
 // Threading: OnFrame, TickDecode, SetListener, SetSpeaker, SlotGain and SetThroughGame are GAME THREAD; the miniaudio callback touches
-// only the PCM rings (SPSC), the position atomics, the range atomic (distanceCm_) and the row's default (DefaultRangeCm(), a constant
-// read), and makes no engine access. No allocation after Start beyond the lazily created per-slot opus decoders.
+// only the PCM rings (SPSC), the position atomics, the range and walls atomics (distanceCm_, walls_) and the row's default
+// (DefaultRangeCm(), a constant read), and makes no engine access. No allocation after Start beyond the lazily created per-slot
+// opus decoders.
 
 #pragma once
 
@@ -60,7 +61,7 @@ public:
     bool ThroughGame() const { return throughGame_; }
 
     // Game thread: `slot`'s volume multiplier for the engine voice: the shared distance gain (when `positional` and the speaker's
-    // position was snapshotted) times the master and per-player volumes, with no pan. True when the position was used.
+    // position was snapshotted) with its walls' loss, times the master and per-player volumes, with no pan. True when the position was used.
     bool SlotGain(int slot, bool positional, float& gain) const;
 
     // Game thread: one wire frame for `slot` (jitter-buffer insert).
@@ -68,6 +69,13 @@ public:
 
     // Game thread: drain jitter buffers -> decode/PLC -> PCM rings.
     void TickDecode();
+
+    // Game thread: what stands between `slot` and the listener (voice_walls: 0 open, 1 a wall, 2 several).
+    void SetObstruction(int slot, float obstruction);
+    // Game thread: the low-pass a wall puts on `slot`'s voice, as a cutoff.
+    float SlotCutoffHz(int slot) const;
+    // The newest frame was whispered (the radius it is heard in). Any thread.
+    bool Whispering(int slot) const;
 
     // Game thread: position snapshots for the mixer (atomics).
     void SetListener(float x, float y, float z, float yawDeg);
@@ -85,18 +93,24 @@ public:
     // [dev] The voice engine drill's counts of `slot`'s voice. Game thread.
     SlotCounts CountsOf(int slot) const;
 
-    // [fork] The jam's static for this player alone (coop/voice/jam_notice): PCM on `slot`, the local player's own channel,
-    // heard as radio (no distance); EndLocal ends its engine voice. Game thread.
+    // Game thread: the frames of `slot` that still wait for their order are not to be played.
+    void DropHeld(int slot);
+
+    // Game thread: sound of this machine's own making on `slot`'s channel, heard as radio (voice_chat's jam static, on the
+    // player's own channel). EndLocal ends the channel's engine voice; the device's rings run dry by themselves.
     void PlayLocal(int slot, const int16_t* samples, int count);
     void EndLocal(int slot);
 
-    // Live-tunable (dev menu).
+    // Live-tunable.
     void SetMasterVolume(float v) { masterVolume_.store(v, std::memory_order_relaxed); }
     float MasterVolume() const { return masterVolume_.load(std::memory_order_relaxed); }
     // The proximity range (cm; 0 = unlimited): the session's voice.distance_cm, applied live by
     // the row's subscriber; the mixer thread reads it.
     void SetDistanceCm(float cm) { distanceCm_.store(cm, std::memory_order_relaxed); }
     float DistanceCm() const { return distanceCm_.load(std::memory_order_relaxed); }
+    // Whether walls muffle voices: the session's voice.walls, applied live by the row's subscriber; the mixer thread reads it.
+    void SetWalls(bool on) { walls_.store(on, std::memory_order_relaxed); }
+    bool Walls() const { return walls_.load(std::memory_order_relaxed); }
     void SetSlotVolume(int slot, float v);
     float SlotVolume(int slot) const;
 
@@ -133,6 +147,11 @@ private:
         // a torn read across components misplaces one 10 ms block, inaudible).
         std::atomic<float> posX{0}, posY{0}, posZ{0};
         std::atomic<bool> posValid{false};
+        std::atomic<float> obstruction{0};
+        // The audio callback's alone: the gains the last block ended on, which the next one glides from, and the walls' low-pass.
+        float gainL = 0, gainR = 0;
+        bool  gainSet = false;
+        WallFilter wall;
 
         std::atomic<float> volume{1.0f};
     };
@@ -150,6 +169,7 @@ private:
     std::atomic<float> listenerX_{0}, listenerY_{0}, listenerZ_{0}, listenerYaw_{0};
     std::atomic<float> masterVolume_{1.0f};
     std::atomic<float> distanceCm_{4800.0f};
+    std::atomic<bool> walls_{true};
     int jitterThreshold_ = 3;
     int prebufferFrames_ = 5;
 

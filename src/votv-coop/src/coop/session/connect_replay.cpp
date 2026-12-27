@@ -27,8 +27,8 @@
 #include "coop/interactables/sat_console_sync.h"  // the SAT console's shared commands run on the host
 #include "coop/world/daily_task_sync.h"
 #include "coop/interactables/device_occupancy.h"
+#include "coop/content_policy/content_lanes.h"
 #include "coop/content_policy/host_list.h"
-#include "coop/custom_picture/custom_picture.h"
 #include "coop/object_content/content.h"
 #include "coop/world/email_sync.h"
 #include "coop/interactables/laptop_power.h"  // the base computer's power level
@@ -234,7 +234,7 @@ void ConnectReplayForSlot(int slot) {
     coop::fridge_knock_sync::SendJoin(slot);                     // and the basement fridge, while it is mid-knock
     coop::atv_host_sync::QueueConnectBroadcastForSlot(slot);  // every ATV's host state again
     coop::device_occupancy::QueueConnectBroadcastForSlot(slot);  // live device claims (busy table)
-    coop::custom_picture::OnPeerWorldReady(slot);  // the host's picture table, behind its save
+    coop::content_policy::content_lanes::SendJoin(slot);  // the content kinds' rows (picture table, skin), behind its save
     coop::content_policy::host_list::Owe(slot);  // then the word that the rows are every file: after the last kind's rows
     coop::object_content::OnPeerWorldReady(slot);  // the boards newer than its save: their revisions, then their pictures, after the claims they gate
     coop::download_arm_sync::QueueConnectResetForSlot(slot);  // a reset since the capture, ahead of the desk's seed: the game's order is reset, catch, arm
@@ -266,7 +266,7 @@ void ConnectReplayForSlot(int slot) {
     coop::dish_calib_sync::QueueConnectBroadcastForSlot(slot);  // every dish's precision, the joiner's seed
     coop::sleep_sync::QueueConnectBroadcastForSlot(slot);  // the host's sleeping flag + every peer's rest state that is not awake
     coop::comp_sync::QueueConnectBroadcastForSlot(slot);  // the refiner's seed (CompState + CompData)
-    coop::voice_chat::ReplayPeerStatesToSlot(slot);  // voice mute/disabled states -> joiner
+    coop::voice_chat::ReplayPeerStatesToSlot(slot);  // voice mute/disabled states and the radios' jam -> joiner
     coop::window_sync::QueueConnectBroadcastForSlot(slot);  // base-window clean (adopt=1)
     coop::npc_world_enum::RegisterExistingWorldNpcs(slot);  // pre-existing/level-load NPCs (the save's kerfur) -> the peers already in; the joiner (slot) is skipped, its connect broadcast below sends it and it adopts its twin
     coop::building_enrol::EnrolLivePieces();  // the level's and the save's walls, nails, posters and rugs get rows (after the join's deletes above, which read the world, never rows)

@@ -319,6 +319,7 @@ void InstallLoadWatchers(coop::net::Session& session) {
 void Install(coop::net::Session& session) {
     coop::grab_observer::Install();
     coop::prop_lifecycle::Install(&session);
+    coop::trash_channel::Install(&session);  // a carried clump's end
     coop::npc_sync::Install(&session);
     coop::world_actor_sync::Install(&session);  // non-Character event-actor mirror (its births are shared_births')
     coop::piramid_sync::Install(&session);  // piramid event choreography lane (the brain and reached-check watches by name at the script gate)
@@ -550,6 +551,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::kerfur_command_wire::OnPeerGone(static_cast<uint8_t>(slot));  // a kerfur command it had half sent
     coop::building_join::ClearJoinPieces(slot);  // the piece keys kept at its save cut
     coop::garbage_bin_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a replay it was still owed
+    coop::media_device_sync::OnPeerLeft(slot);  // and a refused edit's answer
     coop::kerfur_command_answer::OnPeerGone(static_cast<uint8_t>(slot));  // a consumed-held answer it was owed
     coop::signal_sync::OnDisconnectSlot(slot);
     coop::email_sync::OnDisconnectSlot(slot);
@@ -651,7 +653,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_act_fire"}; coop::prop_act_fire::Tick(); coop::prop_act_fire_ask::Tick(); }  // a client's lights go out, the host serves each sender's queue
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_act_health"}; coop::prop_act_health::Tick(); }  // the health watches settle; the props marked since the last tick are read once and sent by their author
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:roach"}; coop::roach_sync::Tick(); }  // roach infestation: HOST 4 Hz poll -> paged snapshots; CLIENT per-frame glide, 1 Hz look roll
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:owner_entity"}; coop::owner_entity_sync::Tick(); }  // owner-entity: 4 Hz own-pose stream + keepalive + death-watch + mirror prune
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:owner_entity"}; coop::owner_entity_sync::Tick(); }  // owner-entity: 4 Hz own-pose stream + keepalive (ends come through the death seam)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:hook"}; coop::hook_sync::Tick(); }  // hook: one activeHook read, then a gated 4/20 Hz head poll only while a hook exists
     if (isHost) { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:explosion_coast"}; coop::explosion_parking::Tick(&session); }  // HOST: the props a blast flung, handed to the driven-prop channel (before its tick below; an empty list costs one size check)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:fireext_thrust"}; coop::fireext_thrust_sync::Tick(&session); }  // the extinguisher's names, then HOST: an extinguisher in runaway thrust, onto the driven-prop channel (returns at once when none is)
@@ -739,7 +741,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     coop::dev::dev_lanes::TickInventory(session);  // [dev] the live store readout and the pickup drill, each in its perf bucket
     if (isHost) { PP::Scope _s{PP::Bucket::TrashWatch};
       { coop::dev::clump_drill::CostScope _cost;  // [dev] the clump drill times the two calls below (a latched read when it is off)
-      coop::trash_channel::TickCarry(session, coop::local_streams::LastHeldActor());  // birth-cert prune + land-settle commit + guaranteed carry termination (dead/rest lanes close)
+      coop::trash_channel::TickCarry(session, coop::local_streams::LastHeldActor());  // birth-cert prune + land-settle commit + the close of a rested clump's lane
       coop::trash_roll::Tick(session, coop::players::Registry::Get().Local());  // open the clumps a broom stroke made or pushed + publish their roll (AFTER TickCarry so the latch is current; reads the local hand live)
       }
       coop::puppet_carry_drive::Tick(session); }  // drive each puppet-held clump to its hand + publish the host-auth carry/flight pose batch (AFTER TickCarry so the latch is current)

@@ -205,24 +205,56 @@ texture in the package `tex_<name>`. A pak's file name means nothing, and one pa
 is read once in a game's run. The starter bundle carries four
 scientists, and a new identity rolls one of them at random. The local first-person body wears the
 same skin as the puppet and is re-applied across pawn generations (`coop/player/local_body`).
-Where a pak cannot be worn, its player shows their backup, by design, and nothing is downloaded
+Where a pak cannot be worn, its player shows their backup, by design, and no pak is downloaded
 from another peer. Each machine decides it for itself: for the other players' bodies in
 `coop/player/skin_shown`, the same code on host and guest, and for its own body in
 `coop/player/local_body`, by the same order: the pick, the backup, the stock body.
-A player's own skin file (`.mvskin` in `skins/` of the mod's data folder; `coop/skin_file`) is worn by that player
-alone: its name, `file-` and 40 hex digits of the file's id, never crosses the wire, and peers see the backup. The
-folder is read and checked on its own thread when the profile or a skin list is opened; a picked file is built into a
-pak, mounted, loaded and removed (`coop/skin_file/skin_maker`), and the body wears the backup until it is made. [?]
+A player's own skin file (`.mvskin` in `skins/` of the mod's data folder; `coop/skin_file`) is worn by that player;
+its name, `file-` and 40 hex digits of the file's id, never crosses the wire. The folder is read and checked on its
+own thread when the profile or a skin list is opened; a picked file is built into a pak, mounted, loaded and removed
+(`coop/skin_file/skin_maker`), and the body wears the backup until it is made. [?]
+The one file that crosses is the host's (`coop/server_skins`). While the host wears a skin file that does not say it is
+an adult one, it names that file's id and title, and a guest whose "Custom content from servers" choice allows it
+downloads it, checks it as its own files are checked and sees the host in it, under the title the host sent. The
+window at the join lists it as the host's own skin. Until the guest has it the host is seen in the backup. An adult
+file is not given out, the host is told so once, and a guest refuses one, neither keeping nor showing it. A guest's
+skin file reaches nobody: the others see that guest's backup. [?]
 The Settings > Multiplayer: Profile section lists the skins with a picture of each, shot from a live mannequin
 (`coop/player/skin_preview`, `ui/skin_thumbs`), in three groups, the game's bodies, the scientists and the
 player's own (pak skins and skin files; a file still being read, or refused, stands greyed). While the skin picked is one another install may not have, a
 second row under it, "Backup skin", picks the shipped skin seen by players who lack the picked one; a shipped pick
 becomes the backup, and a hidden row keeps its value (`ui/mod_settings/mod_settings_profile`). On the Players
 page a card's picture is the skin on that player's body here and "Skin" names what they wear; while that is a
-pak this machine cannot wear, its label reads "Skin (not installed)". A row "Multivoid" stands there only for a player whose build is
+pak, or the host's skin file, that this machine cannot wear, its label reads "Skin (not installed)". A row "Multivoid" stands there only for a player whose build is
 unsigned ([versioning.md](versioning.md)). Your own card reads both skin lines from
-`coop/player/local_body` [V]. Making a skin from a GoldSrc model, without the editor, is
-a converter that needs no editor; the starter bundle is `assets/paks/README.md`.
+`coop/player/local_body` [V]. A skin file can be made from a GoldSrc player model without the editor
+(below); the starter bundle is `assets/paks/README.md`.
+
+#### A GoldSrc model as a skin file
+
+`coop/skin_convert` makes a `.mvskin` from a `.mdl` of version 10, with the `<name>T.mdl` beside it
+when the model holds no pictures of its own. Nothing in the game offers it yet; only its boot selftest
+runs it. [?] The model is the player's own file on their own PC and is read as a stranger's: every
+read is bounded, and the same input gives the same bytes on every PC. [?]
+
+Each bone gets a part of the body by its name ("Bip01 L UpperArm", "Bip01 Pelvis"). Each part is
+turned and stretched so that the model's joints lie on the player's, the model taken to face -y with z
+up; the trunk runs from the middle of the hips to the neck, and a palm is not turned. A foot is made
+lower or higher, within 0.6 to 1.2 times, to bring its sole to the floor, and a leg with no foot bone
+ends on the floor with its lowest point. A point follows one bone. Of every bodypart and skin family
+the first is taken. See-through (additive) and wholly transparent triangles are left out, holes in a
+masked picture take the colour round them, and the pictures are packed on one and made smaller
+together when they do not fit. [?]
+
+It refuses, by a word: a file under 244 bytes or over 32 MB; anything but version 10; a count or an
+offset outside the file, or over its bound (100000 points, normals or triangles); a bone tree, a number
+or a part's stretch (along its length, under 0.25 or over 8 times the model's height ratio, or joints
+closer than a hundredth of its height) that makes no body; no pictures; no triangle to show; no bone
+named for the pelvis, spine, head, a thigh, a calf, an upper arm or a forearm; triangles that cover
+more than 16 million rows of masked pictures (`Work`); and whatever the skin file's own check refuses,
+by that check's word, such as a model with too many points, one reaching past the body's box, or one
+with nothing where the player stands. [?] What it changed or left out is returned as counts for the
+screen that will use it. [?]
 
 ### Vitals, damage and death
 
@@ -460,6 +492,7 @@ The roster, kick and ban, the host's commands, the rights a friend is given and 
 | damage from contact | the victim's machine | other bodies' impact entries are cancelled |
 | damage from enemies | the host detects, the victim applies | a reliable relay to the hit peer |
 | death and revive | that peer | the native chain; the run-ending travel refused by its author |
+| a trip to another level | that peer, refused; a host alone takes it | a session holds one world: `coop/player/run_end_travel` refuses the travel of the six sites and of the Sandbox menu's "Go to main map", which loads the main map again even from itself (`solo_trip_drill`), tells the player and clears the site's black screen, pause and blanked slot name; a host with no peer seated or knocking (`coop/net/host_alone`) takes the game's own trip, their session ending first, and one line after the arrival tells them their server closed; a clip's maps are visited in place |
 | sleep | each peer sleeps natively; each peer reports its rest state, the host relays it and its own sleeping flag; a client's nightmare roll is the mod's, at the host's pace | |
 | inventory | that peer; the host stores it | never on the wire as gameplay |
 
@@ -531,4 +564,4 @@ unless `[dev] sub_level_block`; a host with nobody seated or knocking (`coop/net
 | sleep | `coop/player/sleep_sync`, `coop/player/sleep_rest`, `coop/player/nightmare_roll`, `harness/autotest/autotest_nightmare.cpp` (the drill) |
 | another map (the backrooms, the dimensions) | `coop/player/level_visit`, `coop/player/level_visit_maps`, `ue_wrap/world/level_instance`, `harness/autotest/autotest_level_visit.cpp` (the drill) |
 | inventory | `coop/items/player_inventory_sync` |
-| tests | `harness/autotest/autotest_death.cpp` (the drill) + `death_state_probe.cpp` (the reads it and `autotest_runend.cpp` share), `death_fade_arm.cpp` (the picture after a revive), `autotest_damage.cpp`, `autotest_playerdmg.cpp`, `autotest_ragdoll.cpp`, `autotest_puppetframe.cpp`; the hurt tint drill (`coop/dev/hurt_tint_drill`, two players, red arm) |
+| tests | `harness/autotest/autotest_death.cpp` (the drill) + `death_state_probe.cpp` (the reads it and `autotest_runend.cpp` share), `death_fade_arm.cpp` (the picture after a revive), `autotest_damage.cpp`, `autotest_playerdmg.cpp`, `autotest_ragdoll.cpp`, `autotest_puppetframe.cpp`; the hurt tint drill (`coop/dev/hurt_tint_drill`, two players, red arm); the revive after a Bad Sun's death (`coop/dev/gameover_drill`, arms `guest` and `alone`, red `death_gameover_off`) |

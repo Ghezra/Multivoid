@@ -30,5 +30,6 @@ CFG_FLAG(sub_level_block, "sub_level_block", "dev", false, "VOTVCOOP_SUB_LEVEL_B
     "travelling player leaves the shared world. The dimensions and the clip's maps are visited in place either way "
     "(coop/player/level_visit). On, the a1 drill's travel arm judges the refusal.")
 CFG_FLAG(sub_level_refuse_off, "sub_level_refuse_off", "dev", false, "VOTVCOOP_SUB_LEVEL_REFUSE_OFF",
-    "Developer red arm of the a1 drill (travel): never set; either peer. A session no longer refuses a trip to a sub-level, "
-    "so the drill must FAIL at the first loadLevel the refusal did not cancel (the trip then runs, as it did).")
+    "Developer red arm of the a1 drill (travel) and of solo_trip_drill (reload, reloadguest): never set; either peer. A "
+    "session neither refuses a trip to a map nor ends for it, so the drill must FAIL at the first loadLevel the refusal "
+    "did not cancel, or at the world that changed under a running session (the trip then runs, as it did).")

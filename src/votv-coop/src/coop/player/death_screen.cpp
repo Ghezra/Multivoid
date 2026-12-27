@@ -2,6 +2,9 @@
 
 #include "coop/player/death_screen.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
+
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
@@ -102,33 +105,11 @@ bool ReadInViewport(void* widget, bool& out) {
     return true;
 }
 
-constexpr const wchar_t* kGameOverScreenClass = L"ui_gameoverscreen_C";
-
 std::vector<void*> LiveOf(const wchar_t* cls) {
     std::vector<void*> out;
     for (void* o : OI::InstancesOf(cls))
         if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) out.push_back(o);
     return out;
-}
-
-// Every game-over screen off the viewport and every sequence actor ended; true when none is left on screen.
-bool ClearGameOver() {
-    bool allOff = true;
-    for (void* w : LiveOf(kGameOverScreenClass)) {
-        bool inViewport = false;
-        if (!ReadInViewport(w, inViewport)) {
-            allOff = false;
-            continue;
-        }
-        if (!inViewport) continue;
-        CallNoArgs(w, g_verbs.removeFromParent);
-        if (!ReadInViewport(w, inViewport) || inViewport) allOff = false;
-    }
-    for (void* a : LiveOf(kGameOverClass)) {
-        UE_LOGI("death_revive: the game-over sequence %p ended after the revive", a);
-        ue_wrap::engine::DestroyActor(a);
-    }
-    return allOff;
 }
 
 // What covers the view after a revive, logged at the screen cleanup's end and again 5 s later: a field client's
@@ -139,19 +120,21 @@ bool ClearGameOver() {
 // (not known clear); a blur read gap is not. The first reading arms the second.
 void LogScreenCensus(const char* when, bool armSecond) {
     const ue_wrap::engine::ScreenState s = ue_wrap::engine::ReadScreenState();
-    const bool covered = s.blackOnScreen > 0 || s.blackUnreadable > 0 || !s.listed;
+    const bool covered = s.blackOnScreen > 0 || s.blackUnreadable > 0 || s.gameOverLive > 0 || s.gameOverOnScreen > 0 ||
+                         s.gameOverUnreadable > 0 || !s.listed;
     UE_LOG_AT(covered ? ::ue_wrap::log::Level::Warn : ::ue_wrap::log::Level::Info,
                           "death_revive: screen census %s -- blackScreen_C live=%d on viewport=%d unreadable=%d | "
-                          "bloodLoss blur on viewport=%d "
+                          "game over live=%d on viewport=%d unreadable=%d | bloodLoss blur on viewport=%d "
                           "unreadable=%d | listed=%d | view target=%ls",
-                          when, s.blackLive, s.blackOnScreen, s.blackUnreadable, s.blurOnScreen, s.blurUnreadable,
+                          when, s.blackLive, s.blackOnScreen, s.blackUnreadable, s.gameOverLive, s.gameOverOnScreen,
+                          s.gameOverUnreadable, s.blurOnScreen, s.blurUnreadable,
                           s.listed ? 1 : 0, s.viewTarget.empty() ? L"?" : s.viewTarget.c_str());
     g_screenCensusAtMs.store(armSecond ? ::GetTickCount64() + 5000 : 0, std::memory_order_relaxed);
 }
 
-// Re-attempt the three screen artifacts until they are provably gone; true when nothing is
-// left. Idempotent; each attempt drains the object index once (the black screens) and looks a
-// class up per artifact.
+// Re-attempt the four screen artifacts until they are provably gone; true when nothing is
+// left. Idempotent; each attempt drains the object index twice (the game-over sequences and the black
+// screens; the second finds nothing new) and looks a class up per artifact.
 bool TickScreenCleanup() {
     const bool gameOver = ClearGameOver();
     const bool black = ClearBlackScreen();
@@ -219,6 +202,11 @@ bool ClearBlackScreen() {
         if (!ReadInViewport(w, inViewport) || inViewport) allOff = false;
     }
     return allOff;
+}
+
+bool ClearGameOver() {
+    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::death_gameover_off);  // [dev] the red
+    return off || ue_wrap::engine::TakeDownGameOver();
 }
 
 // The one latch the ENDING itself writes: ui_damageIndicator_C.dmg_full.Visibility. The Tick's death
@@ -332,8 +320,8 @@ void TickCleanup() {
     if (g_screenCleanupLeft > 0) {
         const int tick = kScreenCleanupTicks - g_screenCleanupLeft--;  // 0 on the revive's first tick
         if (tick % kScreenCleanupStride == 0 && TickScreenCleanup()) {
-            UE_LOGI("death_revive: screen cleanup complete (black screen, damage indicator and "
-                    "bloodLoss all clear) after %d of %d retry ticks", tick + 1, kScreenCleanupTicks);
+            UE_LOGI("death_revive: screen cleanup complete (black screen, game over, damage "
+                    "indicator and bloodLoss all clear) after %d of %d retry ticks", tick + 1, kScreenCleanupTicks);
             g_screenCleanupLeft = 0;
             g_screenCleanupsEnded.fetch_add(1, std::memory_order_relaxed);
             LogScreenCensus("at the cleanup's end", true);

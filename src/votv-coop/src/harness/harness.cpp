@@ -29,6 +29,7 @@
 #include "coop/dev/show_drill.h"   // [dev] OnBoot: the same
 #include "coop/dev/backup_skin_drill.h"  // [dev] stages its pick before the skin is read
 #include "coop/dev/own_skin_drill.h"     // [dev] and so does the own skin drill
+#include "coop/dev/server_skin_drill.h"  // [dev] and the server skin drill
 #include "coop/dev/input_focus_probe.h"
 #include "coop/dev/join_abort_drill.h"
 #include "coop/dev/join_cover_drill.h"
@@ -52,6 +53,7 @@
 #include "coop/save/save_transfer.h"
 #include "coop/custom_picture/custom_picture.h"
 #include "coop/printer_model/printer_model.h"
+#include "coop/server_skins/server_skins.h"
 #include "coop/object_content/content.h"  // the object-content lane
 #include "coop/save/save_transfer_selftest.h"
 #include "coop/dev/pile_orphan_drill.h"  // the orphan drill's signal clock, started at boot
@@ -247,6 +249,7 @@ DWORD WINAPI TimelineThread(LPVOID param) {
     // The persisted body skin; local_body owns it and the Join reads it from there.
     coop::dev::backup_skin_drill::StageAtBoot();  // [dev] writes the drill's pick before it is read
     coop::dev::own_skin_drill::StageAtBoot();     // [dev] puts the drill's files and pick there before they are read
+    coop::dev::server_skin_drill::StageAtBoot();  // [dev] the same for the server skin drill's
     const std::string skin = cfg::ReadPlayerSkin();
     coop::local_body::SetInitialSkin(skin, cfg::ReadBackupSkin(skin));
     // The boot file-versus-schema sweep, after the mints above so the post-mint file is what is
@@ -618,6 +621,7 @@ void Start() {
     coop::object_content::Install(&session_runtime::Session());  // the Picture type's sink; its kinds register from their own Install
     coop::custom_picture::Install();  // the host's custom pictures: their file kind and their content policy
     coop::printer_model::Install();  // the printer's models: their file kind, and what dead processes left of them
+    coop::server_skins::Install();  // the skin file the host wears: its file kind and what the body code asks
     coop::join_window_baseline::Install(&session_runtime::Session());
     // The SaveGames directory the engine names is asked once, on the game thread, and every other thread (the bulk worker that
     // stages a received save, the session-start backup) reads the kept answer; the sweep is posted behind that ask.

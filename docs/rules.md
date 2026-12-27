@@ -25,7 +25,8 @@ player.
 | Setting | ini key | What it does |
 |---|---|---|
 | Voice range | `voice.distance_cm` | How far a voice carries, in centimetres (4800 is 48 m). 0 means no limit. |
-| Radio reaches everyone | `voice.radio_reach_all` | On, the default, the radio key is heard by every player at any distance, over static. Off, it carries only as far as Voice range, like a normal voice, with no static. `[?]` |
+| Walls muffle voices | `voice.walls` | On, the default, a voice behind a wall, a floor or a closed door is quieter and duller, and an open doorway lets it through. The radio is not affected. `[V]` for one wall and a door, else `[?]` |
+| Radio reaches everyone | `voice.radio_reach_all` | On, the default, the radio key is heard by every player at any distance, over static, but not to or from the backrooms. Off, it carries only as far as Voice range, like a normal voice, with no static. `[?]` |
 | Tell everyone when someone joins or leaves | `chat.joins` | Whether players see the lines of others connecting, joining and leaving. Off, nobody sees them, the host included. |
 | Tell everyone about skin changes | `chat.skin_changes` | Whether the game announces when a player changes their skin. Off, the default, nobody sees those lines. |
 | Tell everyone about emails and signals | `chat.shared_work` | Whether players see the lines of a deleted email or a caught signal; the lines name the player, never the email's subject or the signal. Off, nobody sees them, the host included. |
@@ -90,6 +91,7 @@ These are yours, because they are about you. They reach other people, so some ar
 | Voice chat | `voice.enabled` | Turns your voice chat on or off, from when you next join or host. | The host can mute one player: nobody then hears them or reads their chat. |
 | Talk mode | `voice.mode` | Push to talk or open mic. | The same mute. |
 | Microphone gain (dB) | `voice.mic_gain_db` | How loud your microphone is before it is sent. | The same mute. |
+| Noise suppression | `voice.noise_suppression` | On, the default, it takes fans, keyboard clicks and hum out of your microphone. It is made for speech: music is removed too. `[?]` | The same mute. |
 
 ## Your own machine
 
@@ -143,7 +145,7 @@ The row's description says who hears each channel of the choice shown. `[?]`
   - Co-op rules (the host's): Cheats, Let players use cheats (shown while Cheats is on, and in a loaded Sandbox
     game `[?]`), Time speeds up while sleeping, Slower hunger in larger groups, Holidays, Allow the backrooms, Fallen
     players look like the plush Kel.
-  - Custom content: what you take of a host's pictures and printed models.
+  - Custom content: what you take of a host's pictures, printed models and player skin.
   - Voice chat: voice chat on or off, the other players' volume, talk mode, activation threshold, the microphone and its
     gain, the output device, Voice range and Radio reaches everyone (the host's), and 3D voice through the game's audio.
   - Interface: network stats, language, the two Hide rows and the chat's text size.

@@ -1768,6 +1768,10 @@ msgid "For how long"
 msgstr "На сколько"
 
 #: include/ui/mod_settings/mod_settings_rows.inc
+msgid "For speech: removes fans, keyboard clicks and hum from your microphone. Music is removed too."
+msgstr "Оставляет речь: убирает из микрофона шум вентиляторов, стук клавиш и гул, а с ними и музыку."
+
+#: include/ui/mod_settings/mod_settings_rows.inc
 msgid ""
 "For the games you host.\n"
 "\n"
@@ -1915,6 +1919,10 @@ msgstr "Зелёно-красный"
 #: src/ui/mod_settings/mod_settings_profile.cpp
 msgid "Grey"
 msgstr "Серый"
+
+#: src/coop/server_skins/server_skins_host.cpp
+msgid "Guests can download the skin file you wear, to see you in it."
+msgstr "Гости могут скачать файл вашего скина, чтобы видеть вас в нём."
 
 #: src/ui/mod_settings/mod_settings_rows.cpp
 msgid "HUD stats"
@@ -2524,6 +2532,10 @@ msgstr "Заглушённого игрока никто не слышит. Сн
 msgid "Nobody hears them or reads their chat."
 msgstr "Никто не услышит этого игрока и не увидит его сообщений в чате."
 
+#: include/ui/mod_settings/mod_settings_rows.inc
+msgid "Noise suppression"
+msgstr "Шумоподавление"
+
 #: src/coop/config/setting_words.cpp src/ui/mod_settings/mod_settings_rows.cpp
 msgid "None"
 msgstr "Нет"
@@ -2647,6 +2659,10 @@ msgstr ""
 msgid "On: a player who falls down turns into the plush Kel, as in single player. Off: they fall in their own body."
 msgstr "Вкл.: упавший игрок превращается в плюшевого КЕЛа, как в одиночной игре. Выкл.: падает в собственном теле."
 
+#: include/coop/config/config_registry_rows.inc
+msgid "On: a voice behind a wall, a floor or a closed door is quieter and duller. An open doorway lets it through. The radio is not affected."
+msgstr "Вкл.: за стеной, за закрытой дверью и на другом этаже голос тише и глуше. Открытый проход не мешает. На рацию не влияет."
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "On: a voice comes from where the player stands, and the in-game video camera records it. Off: voices go straight to the output device below."
 msgstr "Вкл.: голос слышен оттуда, где стоит игрок, и игровая видеокамера его записывает. Выкл.: голоса идут прямо на устройство вывода, выбранное ниже."
@@ -2747,6 +2763,10 @@ msgstr ""
 msgid "Other players see a box instead of your model \"%1$s\": %2$s."
 msgstr "Другие игроки видят ящик вместо вашей модели «%1$s»: %2$s."
 
+#: src/coop/server_skins/server_skins_host.cpp
+msgid "Others see your backup skin: adult skins are not shared yet."
+msgstr "Остальные видят ваш запасной скин: скины для взрослых пока не передаются."
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Output device"
 msgstr "Устройство вывода"
@@ -2808,12 +2828,12 @@ msgid "Pictures (posters, rugs, flags, paintings)"
 msgstr "Картинки (плакаты, ковры, флаги, картины)"
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Pictures and models from servers stay on this PC, so they are not downloaded again. Over the limit the oldest go first. Nothing: deletes them all, and every join downloads again."
-msgstr "Картинки и модели с серверов остаются на этом ПК, и их не приходится скачивать заново. Сверх лимита первыми удаляются самые старые. «Ничего»: всё удаляется, и при каждом подключении всё скачивается заново."
+msgid "Pictures, models and player skins from servers stay on this PC, so they are not downloaded again. Over the limit the oldest go first. Nothing: deletes them all, and every join downloads again."
+msgstr "Картинки, модели и скины игроков с серверов остаются на этом ПК, чтобы не скачивать их снова. Когда лимит превышен, первыми удаляются самые старые. «Ничего»: удаляется всё, и при каждом подключении файлы скачиваются заново."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Pictures and printed models a host made. Ask me when I join a server: you choose then, for the files listed. An answer the mod remembers for a server covers later files too and is used without asking. Download and show: downloads everything. Show only what I already have: shows what is already on this PC. Don't show custom content: nothing."
-msgstr "Картинки и напечатанные модели, сделанные хостом. «Спрашивать при подключении к серверу»: вы выбираете тогда, для файлов из списка. Ответ, который мод запомнил для сервера, касается и более поздних файлов и применяется без вопроса. «Загружать и показывать»: скачивается всё. «Показывать только то, что у меня уже есть»: показывается то, что уже на этом ПК. «Не показывать пользовательский контент»: ничего."
+msgid "Pictures, printed models and player skins of a host. Ask me when I join a server: you choose then, for the files listed. An answer the mod remembers for a server covers later files too and is used without asking. Download and show: downloads everything. Show only what I already have: shows what is already on this PC. Don't show custom content: nothing."
+msgstr "Картинки, модели для 3D-принтера и скины игроков от хоста. «Спрашивать при подключении к серверу»: при подключении вы увидите список файлов и решите сами. Если мод запомнил ваш ответ для сервера, новые файлы обрабатываются так же, без вопроса. «Загружать и показывать»: скачивается всё. «Показывать только то, что у меня уже есть»: показывается то, что уже на этом ПК. «Не показывать пользовательский контент»: ничего."
 
 #: src/ui/pause_players/pause_players_details.cpp
 msgid "Ping"
@@ -2842,6 +2862,10 @@ msgstr "Лимит игроков"
 #: src/ui/server_browser_pane.cpp
 msgid "Player names are hidden by this server"
 msgstr "Этот сервер скрывает имена игроков"
+
+#: src/ui/content_offer_dialog.cpp
+msgid "Player skins"
+msgstr "Скины игроков"
 
 #: src/ui/pause_players/pause_players_button.cpp
 msgid "Players"
@@ -2926,12 +2950,12 @@ msgid "Push to talk"
 msgstr "Нажми и говори"
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "Push to talk: players near you hear you while you hold the key. The radio key reaches everyone at any distance but is jammed while an event runs. If the host turned Radio reaches everyone off, it carries like a normal voice. Open mic: whenever you are louder than the activation threshold. Keys: Settings, Binds."
-msgstr "«Нажми и говори»: игроки рядом слышат вас, пока вы держите клавишу. Клавиша рации доносит голос до всех на любом расстоянии, но во время события рация заглушена. Если хост отключил настройку «Рация слышна всем», голос слышен как обычная речь. «Открытый микрофон»: вас слышно, когда вы говорите громче порога активации. Клавиши назначаются в настройках, кнопка «Binds»."
+msgid "Push to talk: players near you hear you while you hold the key. The radio key reaches everyone at any distance but is jammed while an event runs and in the backrooms. If the host turned Radio reaches everyone off, it carries like a normal voice. Open mic: whenever you are louder than the activation threshold. Keys: Settings, Binds."
+msgstr "«Нажми и говори»: игроки рядом слышат вас, пока вы держите клавишу. По рации вас слышат все на любом расстоянии, но во время события и в закулисье она заглушена. Если хост отключил настройку «Рация слышна всем», по рации вас слышно не дальше, чем обычный голос. «Открытый микрофон»: вас слышно, когда вы говорите громче порога активации. Клавиши назначаются в настройках, кнопка «Binds»."
 
-#: src/coop/voice/voice_chat.cpp
-msgid "Radio interference: nobody hears your radio."
-msgstr ""
+#: src/ui/voice_lines.cpp
+msgid "Radio interference"
+msgstr "Помехи в эфире"
 
 #: src/ui/mod_settings/mod_settings_binds_rows.cpp
 msgid "Radio push to talk"
@@ -3818,12 +3842,21 @@ msgid "The host added %d custom pictures. Download them: pause menu > Players > 
 msgstr "Хост добавил свои картинки: %d. Скачать: меню паузы > Игроки > Контент"
 
 #: src/coop/content_policy/offer.cpp
+#, c-format
+msgid "The host added %d player skins. Download them: pause menu > Players > Custom content"
+msgstr "Хост добавил скины игроков: %d. Скачать: меню паузы > Игроки > Контент"
+
+#: src/coop/content_policy/offer.cpp
 msgid "The host added a 3D printer model. Download it: pause menu > Players > Custom content"
 msgstr "Хост добавил модель для 3D-принтера. Скачать: меню паузы > Игроки > Контент"
 
 #: src/coop/content_policy/offer.cpp
 msgid "The host added a custom picture. Download it: pause menu > Players > Custom content"
 msgstr "Хост добавил свою картинку. Скачать: меню паузы > Игроки > Контент"
+
+#: src/coop/content_policy/offer.cpp
+msgid "The host added a player skin. Download it: pause menu > Players > Custom content"
+msgstr "Хост добавил скин игрока. Скачать: меню паузы > Игроки > Контент"
 
 #: src/ui/end_reason_dialog.cpp
 #, c-format
@@ -3914,6 +3947,10 @@ msgstr "Хост не разрешает инструмент удаления"
 msgid "The host does not have that model."
 msgstr "У хоста нет этой модели."
 
+#: src/coop/world/media_device_sync.cpp
+msgid "The host does not have that track."
+msgstr "У хоста нет этого трека."
+
 #: src/coop/props/printer_job_client.cpp
 msgid "The host does not know that printer."
 msgstr "Хост не знает этот принтер."
@@ -3946,11 +3983,11 @@ msgstr "Хост прервал ваш сеанс: %s."
 
 #: src/ui/pause_players/pause_players_status.cpp
 #, c-format
-msgid "The host has %d file you have not downloaded. Without it, models are plain boxes and pictures are not shown."
-msgid_plural "The host has %d files you have not downloaded. Without them, models are plain boxes and pictures are not shown."
-msgstr[0] "У хоста %d файл, которого у вас нет. Без него вместо моделей серые ящики, а картинок не видно."
-msgstr[1] "У хоста %d файла, которых у вас нет. Без них вместо моделей серые ящики, а картинок не видно."
-msgstr[2] "У хоста %d файлов, которых у вас нет. Без них вместо моделей серые ящики, а картинок не видно."
+msgid "The host has %d file you have not downloaded. Without it, models are plain boxes, pictures are not shown and you see the host's backup skin."
+msgid_plural "The host has %d files you have not downloaded. Without them, models are plain boxes, pictures are not shown and you see the host's backup skin."
+msgstr[0] "У хоста %d файл, которого у вас нет. Без него вместо моделей серые ящики, картинок не видно, а хост виден в запасном скине."
+msgstr[1] "У хоста %d файла, которых у вас нет. Без них вместо моделей серые ящики, картинок не видно, а хост виден в запасном скине."
+msgstr[2] "У хоста %d файлов, которых у вас нет. Без них вместо моделей серые ящики, картинок не видно, а хост виден в запасном скине."
 
 #: src/coop/net/end_reason.cpp
 msgid "The host has no randomness to challenge with."
@@ -4002,9 +4039,17 @@ msgstr "Хост так и не подготовил свой мир для ва
 msgid "The host never sent your inventory."
 msgstr "Хост так и не прислал ваш инвентарь."
 
+#: src/coop/world/media_device_sync.cpp
+msgid "The host plays a custom track. Custom Content is off in your game."
+msgstr "Хост включил свой трек, а у вас в игре выключен Custom Content."
+
 #: src/coop/net/end_reason.cpp
 msgid "The host plays a different version of the game."
 msgstr "Хост играет в другую версию игры."
+
+#: src/coop/world/media_device_sync.cpp
+msgid "The host plays a track you do not have."
+msgstr "Хост включил трек, которого у вас нет."
 
 #: src/coop/net/end_reason.cpp
 msgid "The host received a malformed packet."
@@ -4049,6 +4094,10 @@ msgstr "Игра хоста не может заспавнить этот пре
 #: src/coop/cheats/cheat_request.cpp
 msgid "The host's game has no such event."
 msgstr "В игре хоста нет такого события."
+
+#: src/ui/content_offer_dialog.cpp
+msgid "The host's own skin. Without it you see the host's backup skin."
+msgstr "Скин хоста. Пока он не скачан, вы видите хоста в запасном скине."
 
 #: src/coop/net/end_reason.cpp
 msgid "The host's world arrived damaged and could not be used."
@@ -4774,6 +4823,10 @@ msgstr "Дойдите до определённого места: стук в �
 msgid "Walk to a spot upstairs: a vent cover bursts off and crashes down."
 msgstr "Подойдите к определённому месту наверху: крышка вентиляции срывается и с грохотом падает."
 
+#: include/coop/config/config_registry_rows.inc
+msgid "Walls muffle voices"
+msgstr "Стены приглушают голос"
+
 #: src/ui/host_session_settings.cpp
 msgid "Want it to just work? Leave NAT traversal: no port to open. The mod connects you directly, or through the relay when that fails."
 msgstr "Хотите, чтобы всё просто работало? Оставьте «NAT traversal / relay»: порт открывать не нужно. Мод соединит вас напрямую, а если не выйдет, то через relay."
@@ -4836,8 +4889,8 @@ msgid "When somebody deletes an email or catches a signal. The host can turn the
 msgstr "Когда кто-то удаляет письмо или ловит сигнал. Хост может отключить эти сообщения для всех."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
-msgid "When the host adds a picture or a 3D printer model that you have not downloaded."
-msgstr "Когда хост добавляет картинку или модель для 3D-принтера, которых у вас нет."
+msgid "When the host adds a picture, a 3D printer model or a player skin that you have not downloaded."
+msgstr "Когда хост добавляет картинку, модель для 3D-принтера или скин игрока, которых у вас нет."
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone."
@@ -6234,6 +6287,11 @@ msgstr "Skerfuro"
 msgctxt "skin"
 msgid "Varg skeleton"
 msgstr "Скелет варга"
+
+#: src/coop/player/skin_label.cpp
+msgctxt "skin"
+msgid "their own skin"
+msgstr "свой скин"
 
 #: src/ui/thanks_msgids.inc
 msgctxt "thanks section"

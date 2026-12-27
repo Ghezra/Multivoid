@@ -67,6 +67,8 @@
 #include "coop/save/save_guard.h"
 #include "coop/server_profile/server_profile.h"
 #include "coop/session/boot_selftests.h"
+#include "coop/server_skins/server_skins.h"
+#include "coop/skin_convert/skin_convert.h"
 #include "coop/skin_file/skin_file.h"
 #include "coop/world/explosion_recipe.h"
 
@@ -256,6 +258,11 @@ void RunAll() {
     // And the skin file: a rule of its check read wrong passes a stranger's bytes to the engine, and a writer one byte off
     // gives the engine a package it cannot load; no honest run sends either.
     coop::skin_file::RunSelftest();
+    // And the host's skin row: no honest host sends one out of its bounds.
+    coop::server_skins::RunSelftest();
+    // And the model converter: a joint laid in the wrong place or a byte read past a stranger's file shows only on the
+    // one model that meets it, and nothing calls it yet but this.
+    coop::skin_convert::RunSelftest();
     // And the module selftests no LAN drill stages (join beacon, nickname arbiter and trims, novelty cap, the prop turn).
     coop::boot_selftests::RunOnce();
 }

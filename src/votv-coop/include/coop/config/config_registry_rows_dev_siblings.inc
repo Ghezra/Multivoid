@@ -259,7 +259,7 @@
 #include "coop/config/config_registry_rows_dev_tick_probe.inc"
 // The red of the frame's phase scopes: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_frame.inc"
-// The red of the fade after a revive: its own file, one concept.
+// The reds of the screen after a revive, its fade and its game-over sequence: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_death_fade.inc"
 // The backup skin's drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_backup_skin.inc"
@@ -283,7 +283,15 @@
 #include "coop/config/config_registry_rows_dev_skin_load.inc"
 // A player's own skin files: the drill and its reds, their own file, one concept.
 #include "coop/config/config_registry_rows_dev_own_skin.inc"
+// The skin file a server gives out: the drill and its reds, their own file, one concept.
+#include "coop/config/config_registry_rows_dev_server_skin.inc"
 // The dead player's body drill: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_dead_body.inc"
 // The vacuum drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_vacuum.inc"
+// The drill of the sound device ids kept for the game: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_sound_devices.inc"
+// The drill of the ends the engine tells four lanes, and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_ends.inc"
+// The drill of the game-over sequence a revive ends: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_gameover_drill.inc"

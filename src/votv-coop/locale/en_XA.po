@@ -1361,6 +1361,9 @@ msgstr "[[For games with port forwarding: the host's IP, or IP:port.]]"
 msgid "For how long"
 msgstr "[[For how long]]"
 
+msgid "For speech: removes fans, keyboard clicks and hum from your microphone. Music is removed too."
+msgstr "[[For speech: removes fans, keyboard clicks and hum from your microphone. Music is removed too.]]"
+
 msgid ""
 "For the games you host.\n"
 "\n"
@@ -1474,6 +1477,9 @@ msgstr "[[Green-red]]"
 
 msgid "Grey"
 msgstr "[[Grey]]"
+
+msgid "Guests can download the skin file you wear, to see you in it."
+msgstr "[[Guests can download the skin file you wear, to see you in it.]]"
 
 msgid "HUD stats"
 msgstr "[[HUD stats]]"
@@ -1934,6 +1940,9 @@ msgstr "[[Nobody hears a muted player. They cannot lift your own mutes.]]"
 msgid "Nobody hears them or reads their chat."
 msgstr "[[Nobody hears them or reads their chat.]]"
 
+msgid "Noise suppression"
+msgstr "[[Noise suppression]]"
+
 msgid "None"
 msgstr "[[None]]"
 
@@ -2028,6 +2037,9 @@ msgstr ""
 msgid "On: a player who falls down turns into the plush Kel, as in single player. Off: they fall in their own body."
 msgstr "[[On: a player who falls down turns into the plush Kel, as in single player. Off: they fall in their own body.]]"
 
+msgid "On: a voice behind a wall, a floor or a closed door is quieter and duller. An open doorway lets it through. The radio is not affected."
+msgstr "[[On: a voice behind a wall, a floor or a closed door is quieter and duller. An open doorway lets it through. The radio is not affected.]]"
+
 msgid "On: a voice comes from where the player stands, and the in-game video camera records it. Off: voices go straight to the output device below."
 msgstr "[[On: a voice comes from where the player stands, and the in-game video camera records it. Off: voices go straight to the output device below.]]"
 
@@ -2106,6 +2118,9 @@ msgstr ""
 msgid "Other players see a box instead of your model \"%1$s\": %2$s."
 msgstr "[[Other players see a box instead of your model \"%1$s\": %2$s.]]"
 
+msgid "Others see your backup skin: adult skins are not shared yet."
+msgstr "[[Others see your backup skin: adult skins are not shared yet.]]"
+
 msgid "Output device"
 msgstr "[[Output device]]"
 
@@ -2151,11 +2166,11 @@ msgstr "[[Pick an item from the list; a double-click spawns it.]]"
 msgid "Pictures (posters, rugs, flags, paintings)"
 msgstr "[[Pictures (posters, rugs, flags, paintings)]]"
 
-msgid "Pictures and models from servers stay on this PC, so they are not downloaded again. Over the limit the oldest go first. Nothing: deletes them all, and every join downloads again."
-msgstr "[[Pictures and models from servers stay on this PC, so they are not downloaded again. Over the limit the oldest go first. Nothing: deletes them all, and every join downloads again.]]"
+msgid "Pictures, models and player skins from servers stay on this PC, so they are not downloaded again. Over the limit the oldest go first. Nothing: deletes them all, and every join downloads again."
+msgstr "[[Pictures, models and player skins from servers stay on this PC, so they are not downloaded again. Over the limit the oldest go first. Nothing: deletes them all, and every join downloads again.]]"
 
-msgid "Pictures and printed models a host made. Ask me when I join a server: you choose then, for the files listed. An answer the mod remembers for a server covers later files too and is used without asking. Download and show: downloads everything. Show only what I already have: shows what is already on this PC. Don't show custom content: nothing."
-msgstr "[[Pictures and printed models a host made. Ask me when I join a server: you choose then, for the files listed. An answer the mod remembers for a server covers later files too and is used without asking. Download and show: downloads everything. Show only what I already have: shows what is already on this PC. Don't show custom content: nothing.]]"
+msgid "Pictures, printed models and player skins of a host. Ask me when I join a server: you choose then, for the files listed. An answer the mod remembers for a server covers later files too and is used without asking. Download and show: downloads everything. Show only what I already have: shows what is already on this PC. Don't show custom content: nothing."
+msgstr "[[Pictures, printed models and player skins of a host. Ask me when I join a server: you choose then, for the files listed. An answer the mod remembers for a server covers later files too and is used without asking. Download and show: downloads everything. Show only what I already have: shows what is already on this PC. Don't show custom content: nothing.]]"
 
 msgid "Ping"
 msgstr "[[Ping]]"
@@ -2177,6 +2192,9 @@ msgstr "[[Player limit]]"
 
 msgid "Player names are hidden by this server"
 msgstr "[[Player names are hidden by this server]]"
+
+msgid "Player skins"
+msgstr "[[Player skins]]"
 
 msgid "Players"
 msgstr "[[Players]]"
@@ -2240,11 +2258,11 @@ msgstr "[[Purple]]"
 msgid "Push to talk"
 msgstr "[[Push to talk]]"
 
-msgid "Push to talk: players near you hear you while you hold the key. The radio key reaches everyone at any distance but is jammed while an event runs. If the host turned Radio reaches everyone off, it carries like a normal voice. Open mic: whenever you are louder than the activation threshold. Keys: Settings, Binds."
-msgstr "[[Push to talk: players near you hear you while you hold the key. The radio key reaches everyone at any distance but is jammed while an event runs. If the host turned Radio reaches everyone off, it carries like a normal voice. Open mic: whenever you are louder than the activation threshold. Keys: Settings, Binds.]]"
+msgid "Push to talk: players near you hear you while you hold the key. The radio key reaches everyone at any distance but is jammed while an event runs and in the backrooms. If the host turned Radio reaches everyone off, it carries like a normal voice. Open mic: whenever you are louder than the activation threshold. Keys: Settings, Binds."
+msgstr "[[Push to talk: players near you hear you while you hold the key. The radio key reaches everyone at any distance but is jammed while an event runs and in the backrooms. If the host turned Radio reaches everyone off, it carries like a normal voice. Open mic: whenever you are louder than the activation threshold. Keys: Settings, Binds.]]"
 
-msgid "Radio interference: nobody hears your radio."
-msgstr "[[Radio interference: nobody hears your radio.]]"
+msgid "Radio interference"
+msgstr "[[Radio interference]]"
 
 msgid "Radio push to talk"
 msgstr "[[Radio push to talk]]"
@@ -2913,11 +2931,18 @@ msgstr "[[The host added %d custom files. Download them: pause menu > Players > 
 msgid "The host added %d custom pictures. Download them: pause menu > Players > Custom content"
 msgstr "[[The host added %d custom pictures. Download them: pause menu > Players > Custom content]]"
 
+#, c-format
+msgid "The host added %d player skins. Download them: pause menu > Players > Custom content"
+msgstr "[[The host added %d player skins. Download them: pause menu > Players > Custom content]]"
+
 msgid "The host added a 3D printer model. Download it: pause menu > Players > Custom content"
 msgstr "[[The host added a 3D printer model. Download it: pause menu > Players > Custom content]]"
 
 msgid "The host added a custom picture. Download it: pause menu > Players > Custom content"
 msgstr "[[The host added a custom picture. Download it: pause menu > Players > Custom content]]"
+
+msgid "The host added a player skin. Download it: pause menu > Players > Custom content"
+msgstr "[[The host added a player skin. Download it: pause menu > Players > Custom content]]"
 
 #, c-format
 msgid "The host allows %d players."
@@ -2986,6 +3011,9 @@ msgstr "[[The host does not allow the remover]]"
 msgid "The host does not have that model."
 msgstr "[[The host does not have that model.]]"
 
+msgid "The host does not have that track."
+msgstr "[[The host does not have that track.]]"
+
 msgid "The host does not know that printer."
 msgstr "[[The host does not know that printer.]]"
 
@@ -3010,10 +3038,10 @@ msgid "The host ended your use of %s."
 msgstr "[[The host ended your use of %s.]]"
 
 #, c-format
-msgid "The host has %d file you have not downloaded. Without it, models are plain boxes and pictures are not shown."
-msgid_plural "The host has %d files you have not downloaded. Without them, models are plain boxes and pictures are not shown."
-msgstr[0] "[[The host has %d file you have not downloaded. Without it, models are plain boxes and pictures are not shown.]]"
-msgstr[1] "[[The host has %d files you have not downloaded. Without them, models are plain boxes and pictures are not shown.]]"
+msgid "The host has %d file you have not downloaded. Without it, models are plain boxes, pictures are not shown and you see the host's backup skin."
+msgid_plural "The host has %d files you have not downloaded. Without them, models are plain boxes, pictures are not shown and you see the host's backup skin."
+msgstr[0] "[[The host has %d file you have not downloaded. Without it, models are plain boxes, pictures are not shown and you see the host's backup skin.]]"
+msgstr[1] "[[The host has %d files you have not downloaded. Without them, models are plain boxes, pictures are not shown and you see the host's backup skin.]]"
 
 msgid "The host has no randomness to challenge with."
 msgstr "[[The host has no randomness to challenge with.]]"
@@ -3053,8 +3081,14 @@ msgstr "[[The host never finished preparing its world for you.]]"
 msgid "The host never sent your inventory."
 msgstr "[[The host never sent your inventory.]]"
 
+msgid "The host plays a custom track. Custom Content is off in your game."
+msgstr "[[The host plays a custom track. Custom Content is off in your game.]]"
+
 msgid "The host plays a different version of the game."
 msgstr "[[The host plays a different version of the game.]]"
+
+msgid "The host plays a track you do not have."
+msgstr "[[The host plays a track you do not have.]]"
 
 msgid "The host received a malformed packet."
 msgstr "[[The host received a malformed packet.]]"
@@ -3088,6 +3122,9 @@ msgstr "[[The host's game cannot spawn that item.]]"
 
 msgid "The host's game has no such event."
 msgstr "[[The host's game has no such event.]]"
+
+msgid "The host's own skin. Without it you see the host's backup skin."
+msgstr "[[The host's own skin. Without it you see the host's backup skin.]]"
 
 msgid "The host's world arrived damaged and could not be used."
 msgstr "[[The host's world arrived damaged and could not be used.]]"
@@ -3636,6 +3673,9 @@ msgstr "[[Walk to a certain spot: knocks on a metal door, then an alien egg appe
 msgid "Walk to a spot upstairs: a vent cover bursts off and crashes down."
 msgstr "[[Walk to a spot upstairs: a vent cover bursts off and crashes down.]]"
 
+msgid "Walls muffle voices"
+msgstr "[[Walls muffle voices]]"
+
 msgid "Want it to just work? Leave NAT traversal: no port to open. The mod connects you directly, or through the relay when that fails."
 msgstr "[[Want it to just work? Leave NAT traversal: no port to open. The mod connects you directly, or through the relay when that fails.]]"
 
@@ -3682,8 +3722,8 @@ msgstr "[[When somebody comes into the game or leaves it. The host can turn thes
 msgid "When somebody deletes an email or catches a signal. The host can turn these off for everyone."
 msgstr "[[When somebody deletes an email or catches a signal. The host can turn these off for everyone.]]"
 
-msgid "When the host adds a picture or a 3D printer model that you have not downloaded."
-msgstr "[[When the host adds a picture or a 3D printer model that you have not downloaded.]]"
+msgid "When the host adds a picture, a 3D printer model or a player skin that you have not downloaded."
+msgstr "[[When the host adds a picture, a 3D printer model or a player skin that you have not downloaded.]]"
 
 msgid "When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone."
 msgstr "[[When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone.]]"
@@ -4769,6 +4809,10 @@ msgstr "[[Skerfuro]]"
 msgctxt "skin"
 msgid "Varg skeleton"
 msgstr "[[Varg skeleton]]"
+
+msgctxt "skin"
+msgid "their own skin"
+msgstr "[[their own skin]]"
 
 msgctxt "thanks section"
 msgid "Contributors"

@@ -1,13 +1,15 @@
-// coop/creatures/npc_sync.cpp -- the host side of NPC sync: the reverse map, the K2_DestroyActor
-// PRE that broadcasts EntityDestroy, and the silent register and release the kerfur conversion
-// uses. Creatures are enrolled by npc_world_enum.cpp (the spawn catch and the level
-// walk); the receivers live in npc_mirror.cpp, the pose egress in npc_pose_host.cpp, the install in
-// npc_sync_install.cpp, a guest's refusal of its own births in shared_births.cpp.
+// coop/creatures/npc_sync.cpp -- the host side of NPC sync: the reverse map, the two ways a creature's
+// end reaches EntityDestroy (the K2_DestroyActor PRE, and the engine's end of play for a destroy the PRE
+// cannot see), and the silent register and release the kerfur conversion uses. Creatures are enrolled by
+// npc_world_enum.cpp (the spawn catch and the level walk); the receivers live in npc_mirror.cpp, the pose
+// egress in npc_pose_host.cpp, the install in npc_sync_install.cpp, a guest's refusal of its own births in
+// shared_births.cpp.
 
 #include "coop/creatures/npc_sync.h"
-#include "npc_sync_internal.h"  // the callback the install registers (impl-private, src-local)
+#include "npc_sync_internal.h"  // the callbacks the install registers (impl-private, src-local)
 #include "npc_mirror_families.h"  // MeshTurns: the word an element keeps from its bind
 
+#include "coop/dev/end_red.h"   // [dev] end_drill's mute of the end handler
 #include "coop/element/element_deleter.h"
 #include "coop/element/mirror_manager.h"
 #include "coop/element/mirror_managers.h"  // PropMirrors/NpcMirrors/WaMirrors
@@ -75,7 +77,7 @@ void NotifyHostNpcRetired(coop::element::ElementId eid) {
     }
 }
 
-}  // namespace; the callback below is named, registered by npc_sync_install.cpp
+}  // namespace; the callbacks below are named, registered by npc_sync_install.cpp
 
 // The K2_DestroyActor PRE, fired for every actor destroy: the reverse-map lookup is the gate (a
 // non-NPC touches the lock and returns); a hit Takes the Element from the manager, defers its
@@ -107,6 +109,23 @@ void NpcDestroy_PRE(void* self, void* /*function*/, void* /*params*/) {
     if (!s->SendEntityDestroy(static_cast<uint32_t>(eid))) {
         UE_LOGW("npc-sync[host destroy PRE]: SendEntityDestroy failed for eid=%u", eid);
     }
+}
+
+// A creature's end of play, handed out by the death seam's drain: the destroys the PRE cannot see (a
+// wisp's self-despawn is a call from inside its own Blueprint), a stream-out, a lifespan. An element
+// the PRE or a conversion already took is not retired again: SyncDestroyedNpcByEid run twice would send
+// EntityDestroy twice.
+void OnNpcEnd(const coop::element::death_seam::Death& death) {
+    UE_ASSERT_GAME_THREAD("npc_sync::OnNpcEnd");
+    namespace ER = coop::dev::end_red;
+    if (ER::Armed() && ER::Is(ER::Red::Npc, death.actor)) return;   // [dev] end_drill's control
+    if (death.mirror) return;
+    auto* s = LoadSession();
+    if (!s || !s->running() || s->role() != coop::net::Role::Host) return;
+    coop::element::Npc* el = NpcMirrors().Get(death.eid);
+    const bool untested = ER::Armed() && ER::Is(ER::Red::NpcStillOurs, death.actor);   // [dev] the test below off
+    if (!untested && (!el || el->GetActor() != death.actor || el->GetInternalIdx() != death.actorIndex)) return;
+    SyncDestroyedNpcByEid(death.eid, death.actor);
 }
 
 void SetSession(coop::net::Session* session) {
@@ -149,18 +168,11 @@ coop::element::ElementId GetNpcIdForActor(void* actor) {
     return it == g_actorToNpcId.end() ? coop::element::kInvalidId : it->second;
 }
 
-void SyncDestroyedNpcActor(void* actor) {
-    // The K2_DestroyActor PRE body, for destroys the PRE cannot see (a BP-internal by-name destroy,
-    // kerfurOmega.dropKerfurProp). `actor` is a map key only, never dereferenced, so a PendingKill
-    // or purged pointer is safe, and a double call no-ops on the map miss.
-    NpcDestroy_PRE(actor, nullptr, nullptr);
-}
-
 void SyncDestroyedNpcByEid(coop::element::ElementId eid, void* actorKey) {
-    // The pose walk's dead-actor retire (a wisp's self-despawn is an EX_VirtualFunction self-call
-    // the PRE never sees). Keyed by eid, unlike the by-actor variant: a same-address rebind may
-    // have overwritten the reverse map, and keying by eid can never retire a different NPC; the map
-    // entry goes only if it still maps to this eid. `actorKey` is never dereferenced.
+    // The retire of a creature whose element is named: its actor's end of play, or a conversion that
+    // made no successor. Keyed by eid: a same-address rebind may have
+    // overwritten the reverse map, and keying by eid can never retire a different NPC; the map entry
+    // goes only if it still maps to this eid. `actorKey` is never dereferenced.
     if (eid == coop::element::kInvalidId) return;
     if (actorKey) {
         std::lock_guard<std::mutex> lk(g_actorToNpcIdMutex);
@@ -171,12 +183,12 @@ void SyncDestroyedNpcByEid(coop::element::ElementId eid, void* actorKey) {
     NotifyHostNpcRetired(eid);
     // A kerfur dead outside a conversion, as at the destroy PRE; a no-op for any other NPC.
     coop::kerfur_entity::ReleaseKerfurForEid(eid);
-    UE_LOGI("npc-sync[pose dead-retire]: Npc eid=%u actor=%p released (PE-invisible destroy)",
+    UE_LOGI("npc-sync[retire by eid]: Npc eid=%u actor=%p released",
             static_cast<uint32_t>(eid), actorKey);
     auto* s = LoadSession();
     if (!s || !s->connected() || s->role() != coop::net::Role::Host) return;
     if (!s->SendEntityDestroy(static_cast<uint32_t>(eid))) {
-        UE_LOGW("npc-sync[pose dead-retire]: SendEntityDestroy failed for eid=%u", eid);
+        UE_LOGW("npc-sync[retire by eid]: SendEntityDestroy failed for eid=%u", eid);
     }
 }
 

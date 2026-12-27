@@ -99,7 +99,7 @@ MS_SERVER_ACTION(chat_setup, kCoopRules, L10N_MARK("Chat channels"),
 
 MS_SECTION(kContent, L10N_MARK_C("settings section", "Custom content"))
 MS_FAILCLOSED(content_custom, kContent, L10N_MARK("Custom content from servers"),
-              L10N_MARK("Pictures and printed models a host made. Ask me when I join a server: you choose then, "
+              L10N_MARK("Pictures, printed models and player skins of a host. Ask me when I join a server: you choose then, "
                         "for the files listed. An answer the mod remembers for a server covers later files too and "
                         "is used without asking. Download and show: downloads "
                         "everything. Show only what I already have: shows what is already on this PC. Don't show custom "
@@ -108,8 +108,8 @@ MS_FAILCLOSED(content_custom, kContent, L10N_MARK("Custom content from servers")
 MS_ACTION(content_forget, kContent, L10N_MARK("Remembered servers"),
           L10N_MARK("Forgets your answers, so every server asks you again."), L10N_MARK("Forget"), content::AskForget)
 MS_FAILCLOSED_KEPT(content_keep, kContent, L10N_MARK("Content cache"),
-              L10N_MARK("Pictures and models from servers stay on this PC, so they are not downloaded again. Over the limit "
-                        "the oldest go first. Nothing: deletes them all, and every join downloads again."),
+              L10N_MARK("Pictures, models and player skins from servers stay on this PC, so they are not downloaded again. "
+                        "Over the limit the oldest go first. Nothing: deletes them all, and every join downloads again."),
               OptionsContentKeep)
 MS_ACTION(content_clear, kContent, L10N_MARK("Clear the content cache"),
           L10N_MARK("Deletes what servers sent. A server can tell whether this PC already has a file it names, also one "
@@ -126,13 +126,15 @@ MS_FLOAT(voice_volume, kVoice, L10N_MARK("Volume of other players"),
          0.0, 3.0, 2)
 MS_ENUM(voice_mode, kVoice, L10N_MARK("Talk mode"),
         L10N_MARK("Push to talk: players near you hear you while you hold the key. The radio key reaches everyone at any "
-                  "distance but is jammed while an event runs. If the host turned Radio reaches everyone off, it carries like "
-                  "a normal voice. Open mic: whenever you are louder than the activation threshold. Keys: Settings, Binds."),
+                  "distance but is jammed while an event runs and in the backrooms. If the host turned Radio reaches everyone off, "
+                  "it carries like a normal voice. Open mic: whenever you are louder than the activation threshold. Keys: Settings, Binds."),
         OptionsTalkMode)
 MS_PICK(voice_mic_device, kVoice, L10N_MARK("Microphone"),
         L10N_MARK("The device your voice comes from."), OptionsMicrophones)
 MS_FLOAT(voice_mic_gain_db, kVoice, L10N_MARK("Microphone gain (dB)"),
          L10N_MARK("Makes you louder or quieter for the others."), -40.0, 24.0, 0)
+MS_CHECK(voice_noise_suppression, kVoice, L10N_MARK("Noise suppression"),
+         L10N_MARK("For speech: removes fans, keyboard clicks and hum from your microphone. Music is removed too."))
 MS_FLOAT(voice_threshold_db, kVoice, L10N_MARK("Voice activation threshold (dB)"),
          L10N_MARK("In Open mic, how loud you must be to be heard. Set it just above the noise in your room."),
          -100.0, 0.0, 0)
@@ -147,6 +149,7 @@ MS_PICK(voice_output_device, kVoice, L10N_MARK("Output device"),
         L10N_MARK("The device other players' voices play on. Works only while 3D voice through the game's audio is off."),
         OptionsSpeakers)
 MS_SERVER_METRES(voice_distance_cm, kVoice, OptionsRange)
+MS_SERVER_CHECK(voice_walls, kVoice)
 MS_SERVER_CHECK(voice_radio_reach_all, kVoice)
 
 MS_SECTION(kInterface, L10N_MARK_C("settings section", "Interface"))
@@ -182,7 +185,7 @@ MS_ENUM(ui_messages_host_rest, kMessages, L10N_MARK("Host sleeping or saving"),
         L10N_MARK("When the host sleeps or saves the game. A save that failed always shows. The host can turn these off for everyone."),
         OptionsMessage)
 MS_ENUM(ui_messages_content, kMessages, L10N_MARK("New custom content"),
-        L10N_MARK("When the host adds a picture or a 3D printer model that you have not downloaded."),
+        L10N_MARK("When the host adds a picture, a 3D printer model or a player skin that you have not downloaded."),
         OptionsMessage)
 MS_ENUM(ui_messages_rules, kMessages, L10N_MARK("Changed co-op rules"),
         L10N_MARK("When a co-op rule is changed. The host always reads what a guest changed."),

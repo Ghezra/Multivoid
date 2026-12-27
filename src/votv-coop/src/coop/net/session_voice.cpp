@@ -28,8 +28,6 @@ bool Session::SendVoiceFrame(const VoiceFramePayload& frame) {
     if (frame.opusLen > kVoiceMaxOpusBytes) return false;
     VoiceFramePayload out = frame;  // the host's own frame, as the radio rules (coop/net/radio_relay) let it go
     if (cfg_.role == Role::Host && radioRelay_.Take(out) == RadioRelay::Pass::Drop) return false;
-    if (cfg_.role == Role::Host && radioRelay_.DropsAway(0, out)) return false;   // the host is in another level
-    const uint64_t awayMask = cfg_.role == Role::Host ? radioRelay_.AwayMaskFor(out) : 0ull;
     const int bodyLen = kVoiceFrameHeadBytes + out.opusLen;
     const int total = static_cast<int>(sizeof(PacketHeader)) + bodyLen;
     const uint32_t seq = sendSeq_.fetch_add(1);
@@ -42,7 +40,6 @@ bool Session::SendVoiceFrame(const VoiceFramePayload& frame) {
         const uint32_t hConn = peerConns_[i].load();
         if (hConn == 0) continue;
         if (!IsSlotWorldReady(i)) continue;  // a menu-mode joiner has no listener yet
-        if ((awayMask & (1ull << i)) != 0) continue;   // a radio frame never reaches a player in another level
         SteamNetworkingMessage_t* msg = utils->AllocateMessage(total);
         if (!msg) continue;
         auto* buf = static_cast<uint8_t*>(msg->m_pData);
@@ -89,9 +86,7 @@ void Session::StoreVoiceFrame(int routeSlot, int peerSlot, const void* data, int
     RadioRelay::Pass pass = RadioRelay::Pass::AsSent;
     if (cfg_.role == Role::Host) pass = radioRelay_.Take(vm.frame);
     if (pass == RadioRelay::Pass::Drop) return;
-    if (cfg_.role == Role::Host && radioRelay_.DropsAway(peerSlot, vm.frame)) return;   // its speaker is in another level
-    // The host in another level hears no radio; the others still do.
-    if (!(cfg_.role == Role::Host && radioRelay_.Away(0) && (vm.frame.flags & kVoiceFlagRadio) != 0)) {
+    {
         std::lock_guard<std::mutex> lk(voiceInboxMutex_);
         VoiceSlotRing& r = voiceRings_[routeSlot];
         if (r.tail - r.head >= static_cast<uint32_t>(kVoiceRingPerSlot))
@@ -103,7 +98,7 @@ void Session::StoreVoiceFrame(int routeSlot, int peerSlot, const void* data, int
     // attenuation silences out-of-range audio; see the MsgType doc).
     if (cfg_.role != Role::Host) return;
     if (pass != RadioRelay::Pass::Cleared) {
-        RelayUnreliableToOtherClients(peerSlot, data, len, radioRelay_.AwayMaskFor(vm.frame));
+        RelayUnreliableToOtherClients(peerSlot, data, len);
         return;
     }
     // The flag was cleared, so the relayed datagram is rebuilt: the sender's header, then the checked head and audio of the parsed

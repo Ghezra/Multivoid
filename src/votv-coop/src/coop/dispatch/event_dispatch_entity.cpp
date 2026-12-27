@@ -14,6 +14,7 @@
 #include "coop/session/join_progress.h"
 #include "coop/dev/clump_drill.h"  // OnConvert: the clump birth drill's judge
 #include "coop/dev/dronesack_drill.h"  // NoteWirePropDestroy (the drone sack drill's record)
+#include "coop/dev/end_drill.h"        // the two destroys' arrivals (the end drill's count)
 #include "coop/dev/letgo_release_delay.h"  // Release: remote_prop::OnRelease, held first on a client when the knob is set
 #include "coop/dev/pile_take_drill.h"  // NoteWireSpawn (the pile take drill's count of pieces)
 #include "coop/creatures/npc_mirror.h"
@@ -266,6 +267,7 @@ bool HandleEntityEvent(net::Session& session,
         if (p.key.len > 0 && session.role() == net::Role::Client && msg.senderPeerSlot == 0)
             coop::walker_state_client::OnHostDestroy(p.key);
         coop::dev::dronesack_drill::NoteWirePropDestroy(p.elementId, p.key.data, p.key.len, msg.senderPeerSlot);
+        coop::dev::end_drill::NoteWirePropDestroy(p.elementId);   // [dev] the end drill's count, a latched read when off
         // A spawn waiting for the snapshot bracket's end is dropped by its own eid, or by its key for a key-only destroy.
         coop::props::bracket_position_wait::OnDestroy(p.elementId, p.key);
         remote_prop::OnDestroy(p, localPlayer, msg.senderPeerSlot);
@@ -520,6 +522,7 @@ bool HandleEntityEvent(net::Session& session,
         // Host-authoritative: a client could otherwise destroy any NPC id it learned from a spawn.
         net::EntityDestroyPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
+        coop::dev::end_drill::NoteWireEntityDestroy(p.elementId);   // [dev] the end drill's count, a latched read when off
         net::EntityDestroyPayload pCopy = p;
         ue_wrap::game_thread::Post([pCopy] {
             ::coop::npc_mirror::OnEntityDestroy(pCopy);

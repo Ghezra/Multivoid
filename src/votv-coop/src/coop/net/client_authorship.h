@@ -358,7 +358,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::WorldSpeed:
     case ReliableKind::EvilEnding:
     case ReliableKind::RunEndDeliver:
-    case ReliableKind::RadioJam:
     case ReliableKind::SnowballScale:
     case ReliableKind::NestFeedAnswer:
     case ReliableKind::LockerHeadState:
@@ -385,6 +384,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::FileDeny:      // the host's refusal of a Want: no client authors one
     case ReliableKind::ContentListEnd: // the host has announced every file it offers: no client authors it
     case ReliableKind::PrinterModelRow: // the file the host made of its printer model: no client authors a row
+    case ReliableKind::SkinRow:       // the skin file the host gives out: no client authors a row
     case ReliableKind::WindowDraw:    // the host's numbered draw of its window: no client authors one
     case ReliableKind::Ping:          // the host's mark for everybody: a client's copy is a forged ping
     case ReliableKind::CraftRecipe:
@@ -404,6 +404,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::MinerState:
     case ReliableKind::CreatureShow:   // what a host creature showed: a client authors none
     case ReliableKind::HandGive:       // a prop the host made for one guest's hand: a client gives none
+    case ReliableKind::RadioJam:       // the host's word that its event jams the radios: a client authors none
     case ReliableKind::SpillState:
     case ReliableKind::SpillPour:
     case ReliableKind::SwingerRestPose:
