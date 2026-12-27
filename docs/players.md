@@ -571,7 +571,7 @@ out, the pause quit and a death there put the player back where it set off `[V]`
 `[?]`; goop and the poop dimension end at five minutes and a cave's eating at the KPP gate (the bed in a Bad Sun), and a
 cave's kick-out leaves the host's antibreather behind the player `[V]`; a ping there is refused `[V]` (`level_visit_drill`;
 reds `level_visit_home_off`, `ping_visit_off`). The tutorial and placed triggers travel
-unless `[dev] sub_level_block`; a host with nobody seated or knocking (`coop/net/host_alone`) closes the server first and is told so.
+unless `[dev] sub_level_block`, but the Sandbox menu's "Go to main map" from the main map is refused; a host with nobody seated or knocking (`coop/net/host_alone`) closes the server first and is told so.
 
 ## Code map
 

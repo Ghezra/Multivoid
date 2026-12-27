@@ -190,6 +190,13 @@ void EndAtMenuDecision(const char* what) {
     if (!sRed) EndSessionAtDecision(what, /*toMenu=*/true);
 }
 
+// The Sandbox menu's "Go to main map" asked from the main map: the world would be loaded again under everyone in it. A
+// visited map's way out names the main map too, and is coop/player/level_visit's.
+bool ReloadsMainMap(const R::FName& level) {
+    return R::NameEquals(level, L"untitled_1") && !coop::level_visit::CurrentLevel() &&
+           _wcsicmp(ue_wrap::world_identity::CurrentWorldName().c_str(), L"untitled_1") == 0;
+}
+
 // A session holds one world, and a peer that leaves it stops being in the session: the client's own
 // session ended and the host's ended everyone's (measured on the rig, both at the reaper's flee). So,
 // unless the host is alone, the trip is refused and the player stays. The site has already run up to its
@@ -275,8 +282,10 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
         // never a refusal.
         coop::net::Session* s = g_session.load(std::memory_order_acquire);
         // Dev red arm of the a1 drill (travel), never set: the refusal is skipped, as before it existed.
-        static const bool refuseOff = coop::config::ResolveFlag(coop::config_registry::rows::sub_level_refuse_off) ||
-                                      !coop::config::ResolveFlag(coop::config_registry::rows::sub_level_block);
+        static const bool refuseRed = coop::config::ResolveFlag(coop::config_registry::rows::sub_level_refuse_off);
+        // Ghezra/Multivoid: a trip out of the main map runs unless sub_level_block; its load from itself never does.
+        static const bool tripsRun = !coop::config::ResolveFlag(coop::config_registry::rows::sub_level_block);
+        const bool refuseOff = refuseRed || (tripsRun && !ReloadsMainMap(level));
         // A clip's map is coop/player/level_visit's: it takes the trip and loads the map in place.
         if (s && s->running() && !refuseOff && !coop::level_visit::IsVisitMap(R::ToString(level)) &&
             ue_wrap::world_identity::CurrentWorldKind() == ue_wrap::world_identity::WorldKind::Gameplay) {
