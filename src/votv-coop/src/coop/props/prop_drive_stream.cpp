@@ -505,7 +505,7 @@ void ReleaseHost(const coop::net::PropDriveEndPayload& end) {
 }
 
 namespace {
-struct Launch { void* actor; uint32_t actorIdx; void* mesh; ue_wrap::FVector lin, ang; uint64_t dueMs; };
+struct Launch { ue_wrap::CachedObjRef actor, mesh; ue_wrap::FVector lin, ang; uint64_t dueMs; };
 std::vector<Launch> g_launches;
 
 bool Driven(void* actor) {
@@ -517,12 +517,14 @@ bool Driven(void* actor) {
 void TickLaunches(uint64_t nowMs) {
     for (size_t i = 0; i < g_launches.size();) {
         Launch& l = g_launches[i];
-        const bool live = R::IsLiveByIndex(l.actor, l.actorIdx);
-        if (live && !Driven(l.actor) && nowMs < l.dueMs) { ++i; continue; }
-        if (live && !Driven(l.actor)) {
-            E::SetComponentSimulatePhysics(l.mesh, true);
-            E::SetComponentLinearVelocity(l.mesh, l.lin.X, l.lin.Y, l.lin.Z);
-            E::SetComponentAngularVelocity(l.mesh, l.ang.X, l.ang.Y, l.ang.Z);
+        void* const actor = l.actor.Get();
+        void* const mesh = l.mesh.Get();
+        const bool free = actor && mesh && !Driven(actor);
+        if (free && nowMs < l.dueMs) { ++i; continue; }
+        if (free) {
+            E::SetComponentSimulatePhysics(mesh, true);
+            E::SetComponentLinearVelocity(mesh, l.lin.X, l.lin.Y, l.lin.Z);
+            E::SetComponentAngularVelocity(mesh, l.ang.X, l.ang.Y, l.ang.Z);
         }
         g_launches[i] = g_launches.back();
         g_launches.pop_back();
@@ -533,8 +535,9 @@ void TickLaunches(uint64_t nowMs) {
 void LaunchAfterSlideDelay(void* actor, void* mesh, const ue_wrap::FVector& lin, const ue_wrap::FVector& ang) {
     UE_ASSERT_GAME_THREAD("prop_drive_stream::LaunchAfterSlideDelay");
     if (!actor || !mesh) return;
-    g_launches.push_back(Launch{actor, static_cast<uint32_t>(R::InternalIndexOf(actor)), mesh, lin, ang,
-                                AD::NowMs() + static_cast<uint64_t>(AD::kMinDelayMs)});
+    Launch& l = g_launches.emplace_back(Launch{{}, {}, lin, ang, AD::NowMs() + static_cast<uint64_t>(AD::kMinDelayMs)});
+    l.actor.Set(actor);
+    l.mesh.Set(mesh);
 }
 
 void TickApplyAndDrive(coop::net::Session& s) {

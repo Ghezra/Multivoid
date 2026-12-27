@@ -93,14 +93,16 @@ float Dist2(void* a, const ue_wrap::FVector& p) {
 }
 
 // A nearest record's answer, picked at the read: the posed client puppet nearer `at` than the host's own body, or
-// null when the host's is the nearest (the read then stays as written).
+// null when the host's is the nearest (the read then stays as written). A dead player is passed over, the host too,
+// while a client lives.
 void* NearestPawn(const ue_wrap::FVector& at) {
-    float best = Dist2(coop::players::Registry::Get().Local(), at);
+    auto& reg = coop::players::Registry::Get();
+    float best = reg.SlotAlive(coop::players::kPeerIdHost) ? Dist2(reg.Local(), at) : std::numeric_limits<float>::max();
     void* pawn = nullptr;
     for (int slot = 1; slot < static_cast<int>(coop::players::kMaxPeers); ++slot) {
-        void* p = PawnOf(static_cast<uint8_t>(slot));
-        const float d = Dist2(p, at);
-        if (p && d < best) { best = d; pawn = p; }
+        void* const p = PawnOf(static_cast<uint8_t>(slot));
+        if (!p || !reg.SlotAlive(static_cast<uint8_t>(slot))) continue;
+        if (const float d = Dist2(p, at); d < best) { best = d; pawn = p; }
     }
     return pawn;
 }

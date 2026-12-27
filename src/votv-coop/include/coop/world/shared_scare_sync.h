@@ -49,5 +49,7 @@ void OnDisconnect();
 // Instruments (the shared probe): cues sent (host), applied here (client).
 uint32_t DevSent();
 uint32_t DevApplied();
+// The players a noiser's player may be, by slot bit: what the shared probe checks against who lives.
+uint64_t DevTargets();
 
 }  // namespace coop::shared_scare_sync

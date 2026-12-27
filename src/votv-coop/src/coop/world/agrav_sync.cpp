@@ -8,6 +8,7 @@
 #include "coop/net/session.h"
 #include "coop/props/prop_rest_sync.h"
 #include "coop/props/remote_prop.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
@@ -189,7 +190,7 @@ bool g_watched = false;
 int g_inTick = 0;
 bool g_floating = false;                 // HOST: the show is on
 float g_floatAt[3] = {};
-void* g_localTrigger = nullptr;          // CLIENT: its own copy of the trigger, which only shows
+ue_wrap::CachedObjRef g_localTrigger;    // CLIENT: its own copy of the trigger, which only shows
 uint32_t g_cuesSent = 0, g_cuesShown = 0;
 
 void* ObjField(void* o, const wchar_t* name) {
@@ -246,11 +247,10 @@ void OnGraphPost(const sg::Call& call) {
 
 // CLIENT: its own trigger at the host's, spawned on the first begin and kept for the next.
 void* LocalTrigger(const float at[3]) {
-    if (g_localTrigger && R::IsLive(g_localTrigger)) return g_localTrigger;
-    g_localTrigger = nullptr;
+    if (void* const t = g_localTrigger.Get()) return t;
     void* const cls = OI::ClassByName(L"trigger_agrav_C");
-    if (cls) g_localTrigger = E::SpawnActor(cls, ue_wrap::FVector{at[0], at[1], at[2]});
-    return g_localTrigger;
+    g_localTrigger.Set(cls ? E::SpawnActor(cls, ue_wrap::FVector{at[0], at[1], at[2]}) : nullptr);
+    return g_localTrigger.Raw();
 }
 
 void ShowBegin(const float at[3]) {
@@ -281,7 +281,7 @@ void ShowBegin(const float at[3]) {
 }
 
 void ShowEnd() {
-    void* const t = g_localTrigger && R::IsLive(g_localTrigger) ? g_localTrigger : nullptr;
+    void* const t = g_localTrigger.Get();
     if (!t) return;
     CallBool2(ObjField(t, L"arirhover_cue"), L"SetActive", L"bNewActive", false, L"bReset", false);
     CallBool2(ObjField(t, L"pointlight"), L"SetVisibility", L"bNewVisibility", false, L"bPropagateToChildren", false);
@@ -378,8 +378,8 @@ void OnDisconnect() {
         UE_LOGI("agrav_sync: session end -- float show cues sent %u, shown %u", g_cuesSent, g_cuesShown);
     g_cuesSent = g_cuesShown = 0;
     g_floating = false;
-    if (g_localTrigger && R::IsLive(g_localTrigger)) E::DestroyActor(g_localTrigger);
-    g_localTrigger = nullptr;
+    if (void* const t = g_localTrigger.Get()) E::DestroyActor(t);
+    g_localTrigger.Reset();
     g_lifted.clear();
     g_clientLifted.clear();
     g_inTick = 0;

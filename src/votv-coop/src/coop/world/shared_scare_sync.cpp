@@ -243,14 +243,22 @@ void PostBlink(const sg::Call& c) {
 
 // ---- the noisers: the host's three about one player ----
 
+// The living players here.
+std::vector<uint8_t> NoiserPlayers() {
+    std::vector<uint8_t> slots;
+    auto& reg = coop::players::Registry::Get();
+    if (reg.SlotAlive(0)) slots.push_back(0);
+    for (uint8_t s = 1; s < N::kMaxPeers; ++s)
+        if (coop::RemotePlayer* const rp = reg.Puppet(s); rp && rp->valid() && rp->GetActor() && reg.SlotAlive(s)) slots.push_back(s);
+    return slots;
+}
+
 sg::Verdict PreNoiserBegin(const sg::Call& c) {
     if (!Live(N::Role::Host)) return sg::Verdict::Run;
     const uint64_t now = ::GetTickCount64();
     if (g_noiserPickAt == 0 || now - g_noiserPickAt > kNoiserPickMs) {
-        std::vector<uint8_t> slots{0};
-        auto& reg = coop::players::Registry::Get();
-        for (uint8_t s = 1; s < N::kMaxPeers; ++s)
-            if (coop::RemotePlayer* const rp = reg.Puppet(s); rp && rp->valid() && rp->GetActor()) slots.push_back(s);
+        std::vector<uint8_t> slots = NoiserPlayers();
+        if (slots.empty()) slots.push_back(0);   // nobody alive: the host
         g_noiserSlot = slots[static_cast<size_t>(now / 7u) % slots.size()];
         g_noiserPickAt = now;
     }
@@ -400,5 +408,11 @@ void OnDisconnect() {
 
 uint32_t DevSent() { return g_sent; }
 uint32_t DevApplied() { return g_applied; }
+
+uint64_t DevTargets() {
+    uint64_t mask = 0;
+    for (const uint8_t s : NoiserPlayers()) mask |= uint64_t{1} << s;
+    return mask;
+}
 
 }  // namespace coop::shared_scare_sync

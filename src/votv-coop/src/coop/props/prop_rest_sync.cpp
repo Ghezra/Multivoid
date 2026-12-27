@@ -71,12 +71,10 @@ bool AtRest(void* actor) {
     return l.X * l.X + l.Y * l.Y + l.Z * l.Z < kRestCmS * kRestCmS;
 }
 
-// The live actor of host element `eid`, validated by its index; null when this peer binds none.
+// The live actor of host element `eid`; null when this peer binds none.
 void* ActorOf(uint32_t eid) {
     coop::element::Element* el = coop::element::Registry::Get().Get(static_cast<coop::element::ElementId>(eid));
-    void* actor = el ? el->GetActor() : nullptr;
-    if (!actor || !R::IsLiveByIndex(actor, el->GetInternalIdx())) return nullptr;
-    return actor;
+    return el ? el->LiveActor() : nullptr;
 }
 
 int16_t Cdeg(float deg) { return static_cast<int16_t>(std::lround(ue_wrap::NormalizeAxis(deg) * 100.f)); }

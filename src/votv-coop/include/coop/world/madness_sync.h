@@ -44,5 +44,7 @@ uint32_t DevZones();
 uint32_t DevGruntsServed();
 uint32_t DevGunCopies();
 uint32_t DevScoresApplied();
+// The players a new target may be, by slot bit: what the shared probe checks against who lives.
+uint64_t DevTargets();
 
 }  // namespace coop::madness_sync

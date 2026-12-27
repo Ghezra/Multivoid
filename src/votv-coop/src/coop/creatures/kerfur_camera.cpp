@@ -10,14 +10,13 @@
 #include "ue_wrap/actors/kerfur.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <cstdint>
-#include <unordered_map>
-#include <unordered_set>
 
 namespace coop::kerfur_camera {
 namespace {
@@ -34,11 +33,11 @@ bool g_watched = false;
 bool g_dirty = false;      // CLIENT: the list was written since its last read
 int g_ownPutBack = 0;      // inside this lane's own saveInit: not a write to answer
 constexpr int32_t kMaxCams = 256;   // a list longer than this is unreadable garbage
-std::unordered_set<void*> g_said;   // cameras whose put-back was said once
+ue_wrap::ObjectMap<bool> g_said;   // cameras whose put-back was said once
 // The put-backs of each camera: a saveInit that does not list it was run every 2 s for good. Past kMaxPutBacks it is
-// left off the list, said once. A camera gone is dropped from the count.
+// left off the list, said once.
 constexpr uint8_t kMaxPutBacks = 3;
-std::unordered_map<void*, uint8_t> g_putBacks;
+ue_wrap::ObjectMap<uint8_t> g_putBacks;
 
 struct Arr {
     void** data;
@@ -80,15 +79,13 @@ void Tick(coop::net::Session& session) {
     if (camsOff < 0) return;
     const auto* cams = reinterpret_cast<const Arr*>(static_cast<const uint8_t*>(gm) + camsOff);
     if (cams->num < 0 || cams->num > kMaxCams) return;
-    for (auto it = g_putBacks.begin(); it != g_putBacks.end();)
-        it = R::IsLive(it->first) ? std::next(it) : g_putBacks.erase(it);
     for (void* k : ue_wrap::kerfur::AllKerfurs()) {
         void* const cam = CameraOf(k);
         // [dev] the red arm: every camera read as off the list, and its saveInit not run, as one the game never lists.
         static const bool s_arm = coop::config::ResolveFlag(coop::config_registry::rows::kerfur_camera_putback_off);
         if (!cam) continue;
         if (Listed(cams, cam) && !s_arm) {
-            g_putBacks.erase(cam);   // listed: a later fall off the list starts over
+            g_putBacks.Erase(cam);   // listed: a later fall off the list starts over
             continue;
         }
         uint8_t& tries = g_putBacks[cam];
@@ -109,7 +106,7 @@ void Tick(coop::net::Session& session) {
         ++g_ownPutBack;
         const bool ran = !s_arm && f.valid() && ue_wrap::Call(cam, f);
         --g_ownPutBack;
-        if (g_said.insert(cam).second)
+        if (g_said.Emplace(cam, true).second)
             UE_LOGI("kerfur_camera: an Omega's camera was off the laptop's list -- put back (ran=%d, listed=%d)", ran ? 1 : 0,
                     Listed(cams, cam) ? 1 : 0);
     }

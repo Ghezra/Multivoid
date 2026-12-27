@@ -16,6 +16,7 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
@@ -25,7 +26,6 @@
 
 #include <cmath>
 #include <cstring>
-#include <unordered_map>
 #include <vector>
 
 namespace coop::prank_sync {
@@ -70,7 +70,7 @@ ue_wrap::FVector g_placeWanted{};   // CLIENT: the place of the last place cue, 
 bool g_placeHave = false;
 
 N::Session* g_session = nullptr;
-std::unordered_map<void*, bool> g_told;   // HOST: each actor's hidden flag as last sent (its birth's until then)
+ue_wrap::ObjectMap<bool> g_told;   // HOST: each actor's hidden flag as last sent (its birth's until then)
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->connected() && g_session->role() == N::Role::Client; }
@@ -159,14 +159,12 @@ SG::Verdict OnSkyPre(const SG::Call& c) {
 void HostFlag(uint32_t row, void* a) {
     if (!a || !R::IsLive(a) || R::NameStartsWith(R::NameOf(a), L"Default__")) return;
     const bool hidden = Hidden(a);
-    auto it = g_told.find(a);
-    const bool told = it != g_told.end() ? it->second : kRows[row].bornHidden;
+    const bool* const was = g_told.Find(a);
+    const bool told = was ? *was : kRows[row].bornHidden;
     if (hidden == told) return;
     ue_wrap::FVector at{};
     if (!E::TryGetActorLocation(a, at)) return;
     if (!SendCue(hidden ? kCueHide : kCueShow, at.X, at.Y, at.Z)) return;
-    if (g_told.size() > 32)
-        for (auto e = g_told.begin(); e != g_told.end();) e = R::IsLive(e->first) ? std::next(e) : g_told.erase(e);
     g_told[a] = hidden;
     UE_LOGI("prank_sync: HOST %ls %s at (%.0f, %.0f, %.0f) -- sent to every client", kRows[row].cls,
             hidden ? "hides" : "shows", at.X, at.Y, at.Z);
@@ -308,7 +306,7 @@ void OnPeerWorldReady(int slot) {
 }
 
 void OnDisconnect() {
-    g_told.clear();
+    g_told.Clear();
     for (Place& t : g_placeTold) t = Place{};
     g_placeHave = false;
     g_watched = false;

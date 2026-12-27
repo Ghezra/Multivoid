@@ -68,13 +68,13 @@ constexpr uint64_t kStaleEndMs = 15000;   // CLIENT: how long, from a join's non
 std::atomic<N::Session*> g_session{nullptr};
 bool g_box = false, g_sense = false, g_damage = false, g_hooked = false, g_traceHooked = false, g_traceArmed = false;
 uint32_t g_cleared = 0, g_hits = 0;
-void* g_igetis = nullptr;     // HOST: the Igetis whose montage's start is watched, and its `anim` last seen
+ue_wrap::CachedObjRef g_igetis;   // HOST: the Igetis whose montage's start is watched, and its `anim` last seen
 bool g_igetisAnim = false;
-std::vector<void*> g_shots;   // HOST: shots made this tick, read on the next (their transform is set at their finish)
+std::vector<ue_wrap::CachedObjRef> g_shots;   // HOST: shots made this tick, read on the next (their transform is set at their finish)
 constexpr float kBodyRadius = 70.f, kShotRange = 50000.f;
 ue_wrap::FRotator g_shotRot{};   // CLIENT: the next shot's rotation, which its 119 brings before its place
 uint32_t g_handed = 0, g_visits = 0, g_shotsSent = 0, g_shotsMade = 0, g_refused = 0;
-std::vector<void*> g_newRooms;   // HOST: rooms born this tick, sent on the next (their place is set at their finish)
+std::vector<ue_wrap::CachedObjRef> g_newRooms;   // HOST: rooms born this tick, sent on the next (their place is set at their finish)
 bool g_guardBorn = false;        // HOST: a guard was born: the trace hook arms
 bool g_guardGone = false;        // HOST: a guard's death drained: its guards are counted again
 bool g_listening = false;
@@ -122,7 +122,8 @@ void Send(uint32_t cue, float x, float y, float z) {
 }
 
 // HOST: a guard's sense found nobody (it skips a puppet). While its Igetis is not visited, a client's body within 5 m of
-// the Igetis visits it, as the host's player does; otherwise the guard is handed the nearest client's body in range.
+// the Igetis visits it, as the host's player does; otherwise the guard is handed the nearest client's body in range. A dead
+// client's body is neither.
 void OnSensePost(const sg::Call& call) {
     if (call.tag != kTagSense || IsClient() || RedHost() || !call.object) return;
     static int32_t s_off = -2;
@@ -148,7 +149,7 @@ void OnSensePost(const sg::Call& call) {
     for (uint8_t slot = 1; slot < N::kMaxPeers; ++slot) {
         coop::RemotePlayer* const rp = reg.Puppet(slot);
         ue_wrap::FVector p{};
-        if (!rp || !rp->valid() || !rp->HasPose() || !rp->GetActor() || !rp->TryGetLocation(p)) continue;
+        if (!rp || !rp->valid() || !rp->HasPose() || !rp->GetActor() || !reg.SlotAlive(slot) || !rp->TryGetLocation(p)) continue;
         if (Dist2(p, igetisAt) <= kVisitRange * kVisitRange) {
             visited = static_cast<uint8_t>(visited | vMask);
             ++g_visits;
@@ -207,7 +208,7 @@ void DeliverCrossing(void* shot, const ue_wrap::FVector& a, const ue_wrap::FRota
     for (uint8_t slot = 1; slot < N::kMaxPeers; ++slot) {
         coop::RemotePlayer* const rp = reg.Puppet(slot);
         ue_wrap::FVector p{};
-        if (!rp || !rp->valid() || !rp->HasPose() || !rp->GetActor() || !rp->TryGetLocation(p)) continue;
+        if (!rp || !rp->valid() || !rp->HasPose() || !rp->GetActor() || !reg.SlotAlive(slot) || !rp->TryGetLocation(p)) continue;
         float t = (p.X - a.X) * dir.X + (p.Y - a.Y) * dir.Y + (p.Z - a.Z) * dir.Z;
         if (t < 0.f || t > kShotRange) continue;
         const ue_wrap::FVector c{a.X + dir.X * t, a.Y + dir.Y * t, a.Z + dir.Z * t};
@@ -245,9 +246,9 @@ void OnBeginDeferred(void* /*context*/, void* srcObj, void* spawned) {
     if (IsClient() || RedHost() || !spawned) return;
     const auto& name = R::NameOf(R::ClassOf(spawned));
     if (R::NameEquals(name, kGuard)) g_guardBorn = true;            // the patrol's guard: the trace hook arms
-    else if (R::NameEquals(name, kRoom)) g_newRooms.push_back(spawned);
+    else if (R::NameEquals(name, kRoom)) g_newRooms.emplace_back().Set(spawned);
     else if (srcObj && R::NameEquals(name, kShot) && R::NameEquals(R::NameOf(R::ClassOf(srcObj)), kGuard))
-        g_shots.push_back(spawned);
+        g_shots.emplace_back().Set(spawned);
 }
 
 // HOST: the Igetis's `anim` turns true as its montage starts (the walk to the device, the capsule's take and drop).
@@ -258,17 +259,18 @@ void WatchIgetis() {
     int32_t off = -1;
     uint8_t mask = 0;
     if (!ig || !R::FindBoolProperty(R::ClassOf(ig), L"anim", off, mask) || off < 0) {
-        g_igetis = nullptr;
+        g_igetis.Reset();
         return;
     }
     const bool anim = (static_cast<const uint8_t*>(ig)[off] & mask) != 0;
-    if (ig == g_igetis && anim && !g_igetisAnim) {
+    const bool same = g_igetis.Is(ig);
+    if (same && anim && !g_igetisAnim) {
         ue_wrap::FVector at{};
         ue_wrap::engine::TryGetActorLocation(ig, at);
         Send(kCueIgetisPlay, at.X, at.Y, at.Z);
         UE_LOGI("hole: the host's Igetis plays its montage -- sent");
     }
-    g_igetis = ig;
+    if (!same) g_igetis.Set(ig);
     g_igetisAnim = anim;
 }
 
@@ -307,12 +309,13 @@ void PlayIgetis() {
 
 // HOST: the shots made since the last tick, at their place now.
 void SendShots() {
-    std::vector<void*> shots;
+    std::vector<ue_wrap::CachedObjRef> shots;
     shots.swap(g_shots);
-    for (void* shot : shots) {
+    for (const ue_wrap::CachedObjRef& ref : shots) {
+        void* const shot = ref.Get();
         ue_wrap::FVector at{};
         ue_wrap::FRotator rot{};
-        if (!R::IsLive(shot) || !ue_wrap::engine::TryGetActorLocation(shot, at) ||
+        if (!shot || !ue_wrap::engine::TryGetActorLocation(shot, at) ||
             !ue_wrap::engine::TryGetActorRotation(shot, rot))
             continue;
         Send(kCueShotRot, rot.Pitch, rot.Yaw, rot.Roll);
@@ -369,8 +372,8 @@ bool SendRoom(N::Session& s, void* room, int slot) {
 
 // HOST: the rooms born last tick, now placed.
 void SendNewRooms(N::Session& s) {
-    for (void* room : g_newRooms)
-        if (SendRoom(s, room, -1)) UE_LOGI("hole: the host's Hole's bottom room is born -- its place sent");
+    for (const ue_wrap::CachedObjRef& room : g_newRooms)
+        if (SendRoom(s, room.Get(), -1)) UE_LOGI("hole: the host's Hole's bottom room is born -- its place sent");
     g_newRooms.clear();
 }
 
@@ -498,7 +501,7 @@ bool OnCue(const N::EventCuePayload& p) {
 
 void OnDisconnect() {
     g_shots.clear();
-    g_igetis = nullptr;
+    g_igetis.Reset();
     g_igetisAnim = false;
     if (g_traceHooked && g_traceArmed)
         ue_wrap::ufunction_hook::SetArmed(ue_wrap::facts::Resolve(kRowLineTrace).Fn(), &OnLineTracePost, false);

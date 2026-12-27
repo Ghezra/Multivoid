@@ -6,6 +6,9 @@
 #include "ue_wrap/desk/console_desk.h"
 #include "ue_wrap/desk/phys_mods.h"
 #include "ue_wrap/desk/sat_console.h"
+#include "coop/creatures/furfur_haunt.h"
+#include "coop/world/madness_sync.h"
+#include "coop/world/shared_scare_sync.h"
 #include "coop/dev/director/director.h"
 #include "coop/dev/set_clock.h"
 #include "harness/screenshot.h"
@@ -424,12 +427,22 @@ void DeadTargetStep(coop::net::Session& /*session*/, bool host, uint64_t t) {
     if (!a1 && reg.Puppet(1)) s_slot1Dead = true;
     if (!a0) s_hostDead = true;
     if (!a2 && reg.Puppet(2) && reg.LifeOf(2) == coop::players::PuppetLife::Dead) s_slot2Died = true;
-    UE_LOGI("[DEADTARGET] host t=%llu: alive host %d, slot 1 %d, slot 2 %d", static_cast<unsigned long long>(t / 1000u), a0 ? 1 : 0,
-            a1 ? 1 : 0, a2 ? 1 : 0);
+    // The lanes that pick a player of their own: no pick may be a dead one, and none is empty while anybody lives.
+    static uint32_t s_deadPicked = 0, s_nobody = 0;
+    const uint64_t dead = (a0 ? 0u : 1u) | (a1 ? 0u : 2u) | (a2 ? 0u : 4u);
+    const uint64_t picks[] = {coop::furfur_haunt::DevTargets(), coop::madness_sync::DevTargets(), coop::shared_scare_sync::DevTargets()};
+    for (const uint64_t p : picks) {
+        if (p & dead) ++s_deadPicked;
+        if (!p && (a0 || a1 || a2)) ++s_nobody;
+    }
+    UE_LOGI("[DEADTARGET] host t=%llu: alive host %d, slot 1 %d, slot 2 %d; may be picked: furfur %llx, madness %llx, noiser %llx",
+            static_cast<unsigned long long>(t / 1000u), a0 ? 1 : 0, a1 ? 1 : 0, a2 ? 1 : 0, static_cast<unsigned long long>(picks[0]),
+            static_cast<unsigned long long>(picks[1]), static_cast<unsigned long long>(picks[2]));
     if (t >= 140000u) {
-        const bool pass = s_slot1Dead && s_hostDead && !s_slot2Died;
-        UE_LOGI("[DEADTARGET] verdict %s -- slot 1's death read %d, the host's %d, slot 2 read dead %d", pass ? "PASS" : "FAIL",
-                s_slot1Dead ? 1 : 0, s_hostDead ? 1 : 0, s_slot2Died ? 1 : 0);
+        const bool pass = s_slot1Dead && s_hostDead && !s_slot2Died && !s_deadPicked && !s_nobody;
+        UE_LOGI("[DEADTARGET] verdict %s -- slot 1's death read %d, the host's %d, slot 2 read dead %d; a dead player pickable %u, "
+                "nobody pickable %u", pass ? "PASS" : "FAIL", s_slot1Dead ? 1 : 0, s_hostDead ? 1 : 0, s_slot2Died ? 1 : 0, s_deadPicked,
+                s_nobody);
         ArmDone();
     }
 }

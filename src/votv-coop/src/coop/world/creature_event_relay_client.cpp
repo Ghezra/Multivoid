@@ -12,6 +12,7 @@
 #include "coop/net/protocol.h"
 #include "coop/player/players_registry.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -270,8 +271,8 @@ constexpr uint64_t kWispCheckMs = 3000;   // the Blueprint's Delay
 constexpr float    kWispViewCm  = 5000.f;  // its distance to player 0
 
 struct WispView {
-    void* actor = nullptr;
-    bool  rendered = false;
+    ue_wrap::CachedObjRef actor;
+    bool rendered = false;
 };
 std::unordered_map<EL::ElementId, WispView> g_wispViews;
 uint64_t g_nextWispCheck = 0;
@@ -299,9 +300,10 @@ void CheckWisp(void* wisp, void* me, const ue_wrap::FVector& at) {
     const float dx = w.X - at.X, dy = w.Y - at.Y, dz = w.Z - at.Z;
     const bool rendered = dx * dx + dy * dy + dz * dz <= kWispViewCm * kWispViewCm && !avoid;
     auto it = g_wispViews.find(eid);
-    if (it == g_wispViews.end() || it->second.actor != wisp) {
+    if (it == g_wispViews.end() || !it->second.actor.Is(wisp)) {
         // First sight: the Blueprint's first pass already ran on this mirror at its BeginPlay and set `rendered`.
-        it = g_wispViews.insert_or_assign(eid, WispView{wisp, was}).first;
+        it = g_wispViews.insert_or_assign(eid, WispView{{}, was}).first;
+        it->second.actor.Set(wisp);
     }
     if (it->second.rendered == rendered) return;
     uint8_t* const b = static_cast<uint8_t*>(wisp) + off;
@@ -329,7 +331,7 @@ void ClientTickWisps(uint64_t nowMs) {
             }, &wisps);
     for (void* w : wisps) CheckWisp(w, me, at);
     for (auto it = g_wispViews.begin(); it != g_wispViews.end();)
-        it = R::IsLive(it->second.actor) ? std::next(it) : g_wispViews.erase(it);
+        it = it->second.actor.Alive() ? std::next(it) : g_wispViews.erase(it);
 }
 
 void ClientOnDisconnect() {
