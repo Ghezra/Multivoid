@@ -18,6 +18,8 @@
 #include "coop/player/remote_player.h"
 #include "coop/world/ambient_births.h"
 #include "coop/world/anomaly_ask.h"
+#include "coop/requester_feedback/refusal_line.h"
+#include "l10n/l10n.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/log.h"
@@ -288,6 +290,12 @@ void OnPumpkinsChunk(const N::BlobChunkPayload& p) {
     g_applied = false;
 }
 
+// HOST: a client's refused take of a pumpkin, tallied and told to it.
+void RefuseTake(uint8_t slot, const char* why, const char* line) {
+    g_refusals.Note(slot, why, N::RefusalTally::Clock::now());
+    coop::refusal_line::Tell(*g_session, slot, line);
+}
+
 void OnTakeAsk(uint8_t senderSlot, float x, float y, float z) {
     if (!IsHost()) return;
     const ue_wrap::FVector asked{x, y, z};
@@ -299,8 +307,9 @@ void OnTakeAsk(uint8_t senderSlot, float x, float y, float z) {
     if (!body || !E::TryGetActorLocation(body, bodyAt) || coop::players::Registry::Get().LifeOf(senderSlot) == coop::players::PuppetLife::Dead)
         return g_refusals.Note(senderSlot, "the sender has no living body", tnow);
     if (!coop::element::IntentTarget::ForClientIntent(*g_session, senderSlot, kReachCm).AuthorizeSegment(asked, asked))
-        return g_refusals.Note(senderSlot, "its body is not within reach", tnow);
-    if (!g_bucket[senderSlot].Take(kBudget, N::NowMs())) return g_refusals.Note(senderSlot, "past the slot's budget", tnow);
+        return RefuseTake(senderSlot, "its body is not within reach", l10n::T("That item is too far away."));
+    if (!g_bucket[senderSlot].Take(kBudget, N::NowMs()))
+        return RefuseTake(senderSlot, "past the slot's budget", l10n::T("That can't be done right now."));
     static std::vector<void*> s_pumpkins;
     void* best = nullptr;
     float bestD = kTakeCm * kTakeCm;
@@ -312,7 +321,7 @@ void OnTakeAsk(uint8_t senderSlot, float x, float y, float z) {
         }
     }
     if (!best) {
-        g_refusals.Note(senderSlot, "no pumpkin of the host's there", tnow);
+        RefuseTake(senderSlot, "no pumpkin of the host's there", l10n::T("That can't be done right now."));
         g_dirty = true;   // its copy is stale: the set goes out again
         g_toldCount = -1;
         return;

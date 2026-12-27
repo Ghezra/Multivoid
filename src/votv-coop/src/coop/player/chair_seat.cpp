@@ -35,6 +35,7 @@
 #include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/world/world_instances.h"
 
+#include "coop/requester_feedback/refusal_line.h"
 #include "l10n/l10n.h"
 
 #include <cmath>
@@ -274,6 +275,12 @@ bool HeldByOther(void* chair, int slot) {
     return slot != coop::players::Registry::Get().LocalPeerId() && coop::local_streams::LastHeldActor() == chair;
 }
 
+// HOST: a client's refused sit, told to it: it pressed the chair and is stood up again.
+void TellRefused(int slot, const char* line) {
+    if (g_session && slot > 0 && slot != coop::players::Registry::Get().LocalPeerId())
+        coop::refusal_line::Tell(*g_session, static_cast<uint8_t>(slot), line);
+}
+
 // HOST: judges `slot`'s sit on chair `eid`.
 void Judge(int slot, uint32_t eid, int seat) {
     void* chair = coop::remote_prop::ResolveLiveActorByEid(eid);
@@ -281,18 +288,25 @@ void Judge(int slot, uint32_t eid, int seat) {
     for (int i = 0; i < kSlots; ++i)
         if (i != slot && g_seat[i] == eid && g_seatBox[i] == static_cast<uint8_t>(seat)) {
             GetUp(slot, eid, "the seat is taken");
+            TellRefused(slot, l10n::T("Another player is using that item."));
             return;
         }
-    if (HeldByOther(chair, slot)) { GetUp(slot, eid, "the chair is in another's hand"); return; }
+    if (HeldByOther(chair, slot)) {
+        GetUp(slot, eid, "the chair is in another's hand");
+        TellRefused(slot, l10n::T("Another player is using that item."));
+        return;
+    }
     if (slot != coop::players::Registry::Get().LocalPeerId()) {
         const uint8_t s = static_cast<uint8_t>(slot);
         const char* why = nullptr;
-        if (coop::players::Registry::Get().LifeOf(s) == coop::players::PuppetLife::Dead) why = "the sender is dead";
+        const bool dead = coop::players::Registry::Get().LifeOf(s) == coop::players::PuppetLife::Dead;
+        if (dead) why = "the sender is dead";
         else if (!g_session || !coop::element::IntentTarget::ForClientIntent(*g_session, s, kReachCm).Authorize(chair))
             why = "out of reach";
         if (why) {
             g_refusals.Note(s, why, N::RefusalTally::Clock::now());
             GetUp(slot, eid, why);
+            if (!dead) TellRefused(slot, l10n::T("That item is too far away."));
             return;
         }
     }
@@ -446,6 +460,7 @@ void OnIntent(int slot, const N::ChairSeatPayload& p) {
         if (!g_bucket[slot].Take(kBudget, N::NowMs())) {
             g_refusals.Note(static_cast<uint8_t>(slot), "past the slot's budget", N::RefusalTally::Clock::now());
             GetUp(slot, p.eid, "past the slot's budget");
+            TellRefused(slot, l10n::T("That can't be done right now."));
             return;
         }
         Judge(slot, p.eid, p.seat);

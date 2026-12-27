@@ -14,6 +14,8 @@
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
+#include "coop/requester_feedback/refusal_line.h"
+#include "l10n/l10n.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -144,6 +146,7 @@ void OnState(int senderSlot, const N::ArirGunPayload& in) {
         if (why) {
             ++g_judgeRefused;
             g_refusals.Note(p.slot, why, N::RefusalTally::Clock::now());
+            if (p.op == kOpShot) coop::refusal_line::Tell(*g_session, p.slot, l10n::T("That can't be done right now."));
             return;
         }
         Show(p.slot, p.op, p.value);   // the host's shot from a client's gun is the one whose hits count

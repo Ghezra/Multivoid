@@ -20,8 +20,12 @@
 #include "coop/world/anomaly_ask.h"
 #include "coop/world/world_actor_sync.h"
 
+#include "coop/requester_feedback/refusal_line.h"
+#include "l10n/l10n.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
@@ -35,7 +39,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <unordered_map>
 #include <vector>
 
 namespace coop::hexpillar_sync {
@@ -72,8 +75,8 @@ constexpr float kMatchCm = 100.f;       // a cue's place to a client's mirror
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
 uint64_t g_nextPass = 0;
-std::unordered_map<void*, float> g_sentRise;   // HOST: every pillar born (the birth hub), and the `a` last sent
-std::vector<void*> g_join[N::kMaxPeers];       // HOST: a joiner's pillars, sent in batches
+ue_wrap::ObjectMap<float> g_sentRise;   // HOST: every pillar born (the birth hub), and the `a` last sent
+std::vector<ue_wrap::CachedObjRef> g_join[N::kMaxPeers];   // HOST: a joiner's pillars, sent in batches
 void* g_pillars[kCap];
 ue_wrap::FVector g_at{};                       // CLIENT: the place 151 named
 bool g_haveAt = false;
@@ -159,13 +162,13 @@ sg::Verdict OnBlastPre(const sg::Call& call) {
 void OnUpdPost(const sg::Call& c) {
     N::Session* const s = Session();
     if (c.tag != kTagUpd || !s || !s->connected() || s->role() != N::Role::Host || !c.object) return;
-    const auto it = g_sentRise.find(c.object);
-    if (it == g_sentRise.end() || it->second >= 1.f) return;
+    float* const sent = g_sentRise.Find(c.object);
+    if (!sent || *sent >= 1.f) return;
     float a = 0.f;
     if (ReadRise(c.object, a) &&
-        (std::isnan(it->second) || std::fabs(a - it->second) >= kRiseStep || (a >= 1.f && it->second < 1.f)) &&
+        (std::isnan(*sent) || std::fabs(a - *sent) >= kRiseStep || (a >= 1.f && *sent < 1.f)) &&
         SendPillar(*s, c.object, a, -1))
-        it->second = a;
+        *sent = a;
 }
 
 void Watch() {
@@ -186,14 +189,14 @@ void HostTakeBirths() {
     int enrolled = 0;
     for (const auto& e : g_births) {
         if (e.kind != coop::ambient_births::Kind::Birth) {
-            g_sentRise.erase(e.obj);   // a pillar that ended is forgotten: its address may come back as another's
+            g_sentRise.Erase(e.obj);   // a pillar that ended is forgotten
             continue;
         }
         if (!R::IsLiveByIndex(e.obj, e.index)) continue;
         if (WA::HostEnroll(e.obj) != 0) ++enrolled;
         g_sentRise[e.obj] = std::nanf("");   // not sent yet (a new pillar's `a` starts below 0)
     }
-    if (enrolled) UE_LOGI("hexpillar: %d pillar(s) born and enrolled as the host's (%zu standing)", enrolled, g_sentRise.size());
+    if (enrolled) UE_LOGI("hexpillar: %d pillar(s) born and enrolled as the host's (%zu standing)", enrolled, g_sentRise.Size());
 }
 
 // HOST: a joiner's pillars, in batches (a rise is sent from its own upd, OnUpdPost).
@@ -202,10 +205,10 @@ void HostPass(N::Session& s) {
     for (int slot = 1; slot < N::kMaxPeers && sends < kSendsPerPass; ++slot) {
         auto& q = g_join[slot];
         while (!q.empty() && sends < kSendsPerPass) {
-            void* const p = q.back();
+            void* const p = q.back().Get();
             q.pop_back();
             float a = 0.f;
-            if (R::IsLive(p) && ReadRise(p, a) && SendPillar(s, p, a, slot)) ++sends;
+            if (p && ReadRise(p, a) && SendPillar(s, p, a, slot)) ++sends;
         }
     }
 }
@@ -282,8 +285,7 @@ void SendJoin(int slot) {
     if (slot < 1 || slot >= N::kMaxPeers || !Session() || Session()->role() != N::Role::Host) return;
     auto& q = g_join[slot];
     q.clear();
-    for (const auto& kv : g_sentRise)
-        if (R::IsLive(kv.first)) q.push_back(kv.first);
+    g_sentRise.ForEach([&q](void* pillar, float&) { q.emplace_back().Set(pillar); });
     if (!q.empty()) UE_LOGI("hexpillar: slot %d's world is ready -- its %zu pillar(s)' rise queued", slot, q.size());
 }
 
@@ -309,6 +311,12 @@ bool OnCue(const N::EventCuePayload& p) {
     return true;
 }
 
+// HOST: a client's refused dig, tallied and told to it.
+void RefuseDig(N::Session& s, uint8_t slot, const char* why, const char* line) {
+    g_refusals.Note(slot, why, N::RefusalTally::Clock::now());
+    coop::refusal_line::Tell(s, slot, line);
+}
+
 void OnDigAsk(uint8_t slot, float x, float y, float z) {
     const ue_wrap::FVector at{x, y, z};
     coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(slot);
@@ -320,8 +328,9 @@ void OnDigAsk(uint8_t slot, float x, float y, float z) {
     if (!body || !E::TryGetActorLocation(body, bodyAt) || coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead)
         return g_refusals.Note(slot, "the sender has no living body", tnow);
     if (!coop::element::IntentTarget::ForClientIntent(*sess, slot, kDigReachCm).AuthorizeSegment(at, at))
-        return g_refusals.Note(slot, "its body is not within reach of the dig", tnow);
-    if (!g_bucket[slot].Take(kBudget, N::NowMs())) return g_refusals.Note(slot, "past the slot's budget", tnow);
+        return RefuseDig(*sess, slot, "its body is not within reach of the dig", l10n::T("That item is too far away."));
+    if (!g_bucket[slot].Take(kBudget, N::NowMs()))
+        return RefuseDig(*sess, slot, "past the slot's budget", l10n::T("That can't be done right now."));
     void* stones[16];
     const int n = ue_wrap::world_instances::Find(kStoneClass, stones, 16);
     void* best = nullptr;
@@ -336,7 +345,7 @@ void OnDigAsk(uint8_t slot, float x, float y, float z) {
         }
     }
     if (!best) {
-        g_refusals.Note(slot, "no stone there", tnow);
+        RefuseDig(*sess, slot, "no stone there", l10n::T("That can't be done right now."));
         return;
     }
     ue_wrap::ParamFrame pf(R::FindDispatchFunction(R::ClassOf(best), L"digUp", nullptr));
@@ -348,7 +357,7 @@ void OnDisconnect() {
     for (N::IntentBucket& b : g_bucket) b.Reset();
     g_refusals.Clear();
     g_nextPass = 0;
-    g_sentRise.clear();
+    g_sentRise.Clear();
     for (auto& q : g_join) q.clear();
     g_pending.clear();
     g_haveAt = false;

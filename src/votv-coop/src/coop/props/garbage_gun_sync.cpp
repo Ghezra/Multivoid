@@ -11,6 +11,8 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/requester_feedback/refusal_line.h"
+#include "l10n/l10n.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
@@ -109,13 +111,18 @@ void OnGarbageShot(int senderSlot, const coop::net::GarbageShotPayload& p) {
     const ue_wrap::FVector place{p.locX, p.locY, p.locZ};
     coop::hand_item::ApplyOwedNow(*g_session, slot);
     const char* why = nullptr;
+    const char* line = nullptr;   // told to the asker; a dead one is told nothing
     if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
     else if (!coop::hand_item::HeldClassIsA(slot, L"prop_garbageGun_C") && !coop::hand_item::LastHeldClassIsA(slot, L"prop_garbageGun_C"))
-        why = "the sender's hand holds no garbage gun";
+        why = "the sender's hand holds no garbage gun", line = l10n::T("That can't be done right now.");
     else if (!coop::element::IntentTarget::ForClientIntent(*g_session, slot, kReach).AuthorizeSegment(place, place))
-        why = "the clump is out of the sender's reach";
-    else if (!g_bucket[slot].Take(kBudget, coop::net::NowMs())) why = "past the slot's budget";
-    if (why) return g_refusals.Note(slot, why, tnow);
+        why = "the clump is out of the sender's reach", line = l10n::T("That item is too far away.");
+    else if (!g_bucket[slot].Take(kBudget, coop::net::NowMs()))
+        why = "past the slot's budget", line = l10n::T("That can't be done right now.");
+    if (why) {
+        g_refusals.Note(slot, why, tnow);
+        return coop::refusal_line::Tell(*g_session, slot, line);
+    }
     void* const cls = R::FindClass(kClump);
     const ue_wrap::FVector at{p.locX, p.locY, p.locZ};
     void* const a = cls ? E::BeginDeferredSpawn(cls, at, ue_wrap::FRotator{}) : nullptr;

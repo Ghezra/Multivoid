@@ -15,6 +15,8 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/requester_feedback/refusal_line.h"
+#include "l10n/l10n.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -93,12 +95,16 @@ void OnGive(const N::EasterEggGivePayload& p, int senderSlot) {
     void* const body = rp && rp->valid() ? rp->GetActor() : nullptr;
     const auto reach = EL::IntentTarget::ForClientIntent(*g_session, slot, kReachCm);
     const char* why = nullptr;
+    const char* line = l10n::T("That can't be done right now.");   // told to the asker; a dead one is told nothing
     if (!bunny || !R::NameEquals(R::NameOf(R::ClassOf(bunny)), L"ominousBunny_C")) why = "no such bunny";
     else if (!egg || !R::NameStartsWith(R::NameOf(R::ClassOf(egg)), L"prop_easteregg")) why = "no such egg";
-    else if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
-    else if (!reach.Authorize(bunny) || !reach.Authorize(egg)) why = "out of the sender's reach";
+    else if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead", line = nullptr;
+    else if (!reach.Authorize(bunny) || !reach.Authorize(egg)) why = "out of the sender's reach", line = l10n::T("That item is too far away.");
     else if (!g_bucket[slot].Take(kBudget, N::NowMs())) why = "past the slot's budget";
-    if (why) return g_refusals.Note(slot, why, tnow);
+    if (why) {
+        g_refusals.Note(slot, why, tnow);
+        return coop::refusal_line::Tell(*g_session, slot, line);
+    }
     void* const f = R::FindDispatchFunctionCached(R::ClassOf(bunny), L"playerUsedOn");
     ue_wrap::ParamFrame pf(f);
     bool ran = false;

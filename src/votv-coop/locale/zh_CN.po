@@ -999,7 +999,7 @@ msgstr "其他数量"
 msgid "Another game was starting with the same player key at that moment, so hosts see you as a new player this time. Restart the game. Nothing is wrong with your key file."
 msgstr "当时另一个游戏也正在用同一个玩家密钥启动，所以这次房主会把你当作新玩家。请重启游戏。你的密钥文件没有任何问题。"
 
-#: src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp
+#: src/coop/player/chair_seat.cpp src/coop/props/container_act_request.cpp src/coop/props/doll_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp
 msgid "Another player is using that item."
 msgstr "另一名玩家正在使用那件物品。"
 
@@ -3652,7 +3652,7 @@ msgstr "这个背包带不走，它留在原地。"
 msgid "That backpack can't be taken right now; try again in a moment."
 msgstr "现在无法取走这个背包，请稍后再试。"
 
-#: src/coop/creatures/kerfur_hold_sync.cpp src/coop/creatures/nest_feed.cpp src/coop/props/container_act_request.cpp src/coop/props/fishing_sync.cpp src/coop/props/prop_act_lines.cpp
+#: src/coop/creatures/kerfur_hold_sync.cpp src/coop/creatures/nest_feed.cpp src/coop/player/chair_seat.cpp src/coop/props/arir_gun_sync.cpp src/coop/props/container_act_request.cpp src/coop/props/fishing_sync.cpp src/coop/props/garbage_gun_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/world/easter_sync.cpp src/coop/world/halloween_sync.cpp src/coop/world/hexpillar_sync.cpp
 msgid "That can't be done right now."
 msgstr "现在做不了这件事。"
 
@@ -3708,7 +3708,7 @@ msgstr "这是你自己的游戏。"
 msgid "That item is gone."
 msgstr "那个物品已经没了。"
 
-#: src/coop/creatures/nest_feed.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp
+#: src/coop/creatures/nest_feed.cpp src/coop/player/chair_seat.cpp src/coop/props/doll_sync.cpp src/coop/props/garbage_gun_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp src/coop/world/easter_sync.cpp src/coop/world/halloween_sync.cpp src/coop/world/hexpillar_sync.cpp
 msgid "That item is too far away."
 msgstr "那个物品太远了。"
 

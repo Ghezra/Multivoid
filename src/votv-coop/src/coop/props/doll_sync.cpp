@@ -15,6 +15,9 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/props/prop_synth_key.h"
+#include "coop/requester_feedback/refusal_line.h"
+#include "l10n/l10n.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/facts/function_row.h"
@@ -85,8 +88,7 @@ bool SendOff() {
 }
 
 struct Doll {
-    void*              obj = nullptr;
-    int32_t            index = -1;
+    ue_wrap::CachedObjRef obj;
     ue_wrap::FVector   at{};    // HOST: its last sent place
     ue_wrap::FRotator  rot{};
     bool               sent = false;
@@ -100,9 +102,9 @@ constexpr N::IntentBudget kBudget{20.0f, 15.0f};
 N::IntentBucket g_bucket[N::kMaxPeers];
 N::RefusalTally g_refusals{"doll_sync"};
 std::vector<std::pair<void*, int32_t>> g_born;    // dolls the object index announced, keyed at the next tick
-void* g_hostHeld = nullptr;                       // HOST: the doll the host's own player drags
+ue_wrap::CachedObjRef g_hostHeld;                  // HOST: the doll the host's own player drags
 std::wstring g_dragging;                          // CLIENT: the doll this player drags
-void* g_dragObj = nullptr;
+ue_wrap::CachedObjRef g_dragObj;
 
 // A ragdoll keeps its save key in its own `key` (an FName), which the prop key reader does not know. A doll with none (a
 // new one) takes a random key, which its save keeps.
@@ -159,15 +161,13 @@ std::vector<std::pair<void*, int32_t>> Walk() {
     out.erase(std::remove_if(out.begin(), out.end(), [](const auto& d) { return !Usable(d.first); }), out.end());
     return out;
 }
-bool Live(const Doll& d) { return d.obj && R::IsLiveByIndex(d.obj, d.index); }
 Doll* Find(const std::wstring& key) {
     auto it = g_dolls.find(key);
-    if (it != g_dolls.end() && Live(it->second)) return &it->second;
+    if (it != g_dolls.end() && it->second.obj.Alive()) return &it->second;
     for (const auto& [o, i] : Walk())
         if (KeyOf(o, false) == key) {
             Doll& d = g_dolls[key];
-            d.obj = o;
-            d.index = i;
+            d.obj.Set(o);
             return &d;
         }
     if (it != g_dolls.end() && IsClient()) g_dolls.erase(it);
@@ -175,7 +175,7 @@ Doll* Find(const std::wstring& key) {
 }
 Doll* ByObject(void* o) {
     for (auto& [k, d] : g_dolls)
-        if (d.obj == o) return &d;
+        if (d.obj.Is(o)) return &d;
     return nullptr;
 }
 void SetMoving(Doll& d) {
@@ -217,13 +217,12 @@ void Place(void* doll, const N::DollPosePayload& p) {
 
 // HOST: a doll it has not met yet, keyed now (a new one mints its key) and set moving, so its place goes out.
 void Track(void* o, int32_t index) {
-    if (!Usable(o)) return;
+    if (!R::IsLiveByIndex(o, index) || !Usable(o)) return;
     const std::wstring key = KeyOf(o, true);
     if (key.empty()) return;
     Doll& d = g_dolls[key];
-    if (d.obj == o && Live(d)) return;
-    d.obj = o;
-    d.index = index;
+    if (d.obj.Is(o)) return;
+    d.obj.Set(o);
     d.sent = false;
     SetMoving(d);
 }
@@ -236,14 +235,14 @@ void OnCreated(void*, void* obj, void* cls, int32_t index) {
 void OnEnd(const coop::element::death_seam::ActorEnd& e) {
     if (!IsHost()) return;
     for (auto it = g_dolls.begin(); it != g_dolls.end(); ++it) {
-        if (it->second.obj != e.actor || it->second.index != e.actorIndex) continue;
+        if (it->second.obj.Raw() != e.actor || it->second.obj.Idx() != e.actorIndex) continue;
         if (!e.streamedOut && it->second.sent && !SendOff()) {
             const N::DollPosePayload p = Make(it->first, {}, {}, kGone);
             g_session->SendReliable(N::ReliableKind::DollPose, &p, sizeof(p));
             UE_LOGI("doll_sync: HOST doll '%ls' ended -- told every client", it->first.c_str());
         }
         g_heldBy.erase(it->first);
-        if (g_hostHeld == e.actor) g_hostHeld = nullptr;
+        if (g_hostHeld.Raw() == e.actor) g_hostHeld.Reset();
         g_dolls.erase(it);
         return;
     }
@@ -262,29 +261,30 @@ void OnPickupPost(const SG::Call& c) {
     if (IsHost()) {
         Track(held, R::InternalIndexOf(held));
         if (Doll* d = ByObject(held)) SetMoving(*d);
-        g_hostHeld = held;
+        g_hostHeld.Set(held);
     } else if (IsClient()) {
         g_dragging = KeyOf(held, false);
-        g_dragObj = g_dragging.empty() ? nullptr : held;
+        g_dragObj.Set(g_dragging.empty() ? nullptr : held);
         if (!g_dragging.empty()) UE_LOGI("doll_sync: CLIENT drags doll '%ls' -- its place to the host", g_dragging.c_str());
     }
 }
 // Its let-go, before the grab is cleared: a client's last place goes with flags 0; the host's doll falls on, still read.
 SG::Verdict OnDropPre(const SG::Call& c) {
     if (!c.object || c.object != coop::players::Registry::Get().Local()) return SG::Verdict::Run;
-    if (IsHost() && g_hostHeld) {
-        if (Doll* d = ByObject(g_hostHeld)) SetMoving(*d);
-        g_hostHeld = nullptr;
+    if (IsHost() && g_hostHeld.Raw()) {
+        if (Doll* d = ByObject(g_hostHeld.Raw())) SetMoving(*d);
+        g_hostHeld.Reset();
     } else if (IsClient() && !g_dragging.empty()) {
         ue_wrap::FVector at{};
         ue_wrap::FRotator rot{};
-        if (g_dragObj && R::IsLive(g_dragObj) && ReadPlace(g_dragObj, at, rot) && !SendOff()) {
-            const N::DollPosePayload p = Make(g_dragging, at, rot, 0, g_dragObj);
+        void* const doll = g_dragObj.Get();
+        if (doll && ReadPlace(doll, at, rot) && !SendOff()) {
+            const N::DollPosePayload p = Make(g_dragging, at, rot, 0, doll);
             g_session->SendReliable(N::ReliableKind::DollPose, &p, sizeof(p));
         }
         UE_LOGI("doll_sync: CLIENT let go of doll '%ls'", g_dragging.c_str());
         g_dragging.clear();
-        g_dragObj = nullptr;
+        g_dragObj.Reset();
     }
     return SG::Verdict::Run;
 }
@@ -313,17 +313,23 @@ void HostTick(uint64_t now) {
         if (!d.moving) continue;
         ue_wrap::FVector at{};
         ue_wrap::FRotator rot{};
-        if (!Live(d) || !ReadPlace(d.obj, at, rot)) continue;
+        void* const doll = d.obj.Get();
+        if (!doll || !ReadPlace(doll, at, rot)) continue;
         if (d.sent && !Moved(d, at, rot)) {
-            if (d.obj != g_hostHeld && !g_heldBy.count(key) && now - d.still >= kRestMs) d.moving = false;
+            if (g_hostHeld.Is(doll) || g_heldBy.count(key) || now - d.still < kRestMs) continue;
+            // At rest: its place once more, for a copy that slid on by itself after the last move it was told of.
+            d.moving = false;
+            if (SendOff()) continue;
+            const N::DollPosePayload last = Make(key, at, rot, 0, doll);
+            g_session->SendReliable(N::ReliableKind::DollPose, &last, sizeof(last));
             continue;
         }
         d.still = now;
         if (SendOff()) continue;
-        const N::DollPosePayload p = Make(key, at, rot, 0, d.obj);
+        const N::DollPosePayload p = Make(key, at, rot, 0, doll);
         if (g_session->SendReliable(N::ReliableKind::DollPose, &p, sizeof(p))) {
             if (!d.sent)
-                UE_LOGI("doll_sync: HOST %ls '%ls' at (%.0f, %.0f, %.0f) -- sent to every client", R::ClassNameOf(d.obj).c_str(),
+                UE_LOGI("doll_sync: HOST %ls '%ls' at (%.0f, %.0f, %.0f) -- sent to every client", R::ClassNameOf(doll).c_str(),
                         key.c_str(), at.X, at.Y, at.Z);
             d.at = at;
             d.rot = rot;
@@ -338,8 +344,9 @@ void ClientTick() {
     if (g_dragging.empty() || SendOff()) return;
     ue_wrap::FVector at{};
     ue_wrap::FRotator rot{};
-    if (!g_dragObj || !R::IsLive(g_dragObj) || !ReadPlace(g_dragObj, at, rot)) return;
-    const N::DollPosePayload p = Make(g_dragging, at, rot, kHeld, g_dragObj);
+    void* const doll = g_dragObj.Get();
+    if (!doll || !ReadPlace(doll, at, rot)) return;
+    const N::DollPosePayload p = Make(g_dragging, at, rot, kHeld, doll);
     g_session->SendReliable(N::ReliableKind::DollPose, &p, sizeof(p));
 }
 
@@ -372,27 +379,31 @@ void OnPose(const N::DollPosePayload& p, int senderSlot) {
         const ue_wrap::FVector at{p.x, p.y, p.z};
         const auto held = g_heldBy.find(key);
         const char* why = nullptr;
+        const char* line = nullptr;   // told to a player whose drag another holds or that is too far
         if (!d) why = "no such doll";
         else if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
-        else if (held != g_heldBy.end() && held->second != senderSlot) why = "another player drags it";
+        else if (held != g_heldBy.end() && held->second != senderSlot) why = "another player drags it", line = l10n::T("Another player is using that item.");
         else if (!coop::element::IntentTarget::ForClientIntent(*g_session, slot, kReachCm).AuthorizeSegment(at, at))
-            why = "out of the sender's reach";
+            why = "out of the sender's reach", line = l10n::T("That item is too far away.");
         else if (!g_bucket[slot].Take(kBudget, N::NowMs())) why = "past the slot's budget";
-        if (why) return g_refusals.Note(slot, why, N::RefusalTally::Clock::now());
+        if (why) {
+            g_refusals.Note(slot, why, N::RefusalTally::Clock::now());
+            return coop::refusal_line::Tell(*g_session, slot, line);
+        }
         if (p.flags & kHeld) {
             if (!g_heldBy.count(key)) UE_LOGI("doll_sync: HOST slot %d drags doll '%ls'", senderSlot, key.c_str());
             g_heldBy[key] = senderSlot;
         } else {
             g_heldBy.erase(key);
         }
-        Place(d->obj, p);
+        Place(d->obj.Raw(), p);
         SetMoving(*d);
         return;
     }
     if (!IsClient() || senderSlot != 0) return;
     Doll* const d = Find(key);
     if (p.flags & kGone) {
-        if (d) E::DestroyActor(d->obj);
+        if (d) E::DestroyActor(d->obj.Raw());
         g_dolls.erase(key);
         return;
     }
@@ -414,18 +425,16 @@ void OnPose(const N::DollPosePayload& p, int senderSlot) {
             return;
         }
         const bool keyed = SetKey(made, key);
-        Doll& nd = g_dolls[key];
-        nd.obj = made;
-        nd.index = R::InternalIndexOf(made);
+        g_dolls[key].obj.Set(made);
         UE_LOGI("doll_sync: CLIENT made the host's %ls '%ls' (keyed=%d)", cls.c_str(), key.c_str(), keyed ? 1 : 0);
         return;
     }
     ue_wrap::FVector at{};
     ue_wrap::FRotator rot{};
-    ReadPlace(d->obj, at, rot);
+    ReadPlace(d->obj.Raw(), at, rot);
     const float dx = p.x - at.X, dy = p.y - at.Y, dz = p.z - at.Z;
     if (dx * dx + dy * dy + dz * dz > kStrayCm * kStrayCm) {
-        Place(d->obj, p);
+        Place(d->obj.Raw(), p);
         static int s_said = 0;
         if (++s_said <= 6) UE_LOGI("doll_sync: CLIENT doll '%ls' put at the host's place (%.0f cm off)", key.c_str(), std::sqrt(dx * dx + dy * dy + dz * dz));
     }
@@ -452,8 +461,8 @@ void OnDisconnect() {
     g_heldBy.clear();
     g_born.clear();
     g_dragging.clear();
-    g_dragObj = nullptr;
-    g_hostHeld = nullptr;
+    g_dragObj.Reset();
+    g_hostHeld.Reset();
     g_seeded = false;
     g_next = 0;
 }
