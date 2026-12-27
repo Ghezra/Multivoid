@@ -17,17 +17,21 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"  // the joint drill's red arms
 #include "coop/element/element.h"
+#include "coop/element/death_seam.h"
 #include "coop/element/registry.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/props/actor_frame.h"
+#include "coop/props/prop_element_tracker.h"
 #include "coop/props/save_key.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
@@ -42,7 +46,6 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace coop::joint_sync::detail {
@@ -129,7 +132,7 @@ constexpr int kTagWeld = 0x4A4E5431, kTagGstUp = 0x4A4E5432, kTagGstTie = 0x4A4E
 
 constexpr size_t kMaxBorn = 4096;         // HOST: the welds, ties and points a joiner is told of
 constexpr size_t kMaxHeld = 256;          // CLIENT: words held for a prop copy not here yet
-constexpr uint64_t kEidWaitMs = 10000;    // HOST: a strut not given its eid within this long stays the host's alone
+constexpr size_t kMaxUnsent = 256;        // HOST: struts tied and not yet given their eid
 
 bool g_watched = false;
 
@@ -200,7 +203,7 @@ void* WeldHere(uint32_t eidA, const float (&relA)[3], uint32_t eidB, const float
     return RunWeld(weld, a, b, wb) ? weld : nullptr;
 }
 
-struct HostWeldRun { void* weld = nullptr; N::WeldBornPayload p{}; };
+struct HostWeldRun { void* weld = nullptr; N::WeldBornPayload p{}; };   // compared within its own call alone
 HostWeldRun g_hostRun;   // HOST: the weld body running now
 uint16_t g_nonce = 0;    // CLIENT
 
@@ -244,7 +247,7 @@ sg::Verdict OnWeldPre(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
-struct Weld { void* weld; N::WeldBornPayload p; };
+struct Weld { ue_wrap::CachedObjRef weld; N::WeldBornPayload p; };
 std::vector<Weld> g_hostWelds;   // HOST: every weld made this session, for a joiner
 
 void OnWeldPost(const sg::Call& c) {
@@ -269,10 +272,10 @@ Made MakeWeld(const N::WeldBornPayload& in) {
 
 // ---- struts ----
 
-struct Tie { void* gst; N::GstTiePayload p; };
+struct Tie { ue_wrap::CachedObjRef gst; N::GstTiePayload p; };
 std::vector<Tie> g_hostTies;   // HOST: every strut tied this session, for a joiner
-struct Unsent { void* gst; N::GstTiePayload p; uint64_t at; };
-std::vector<Unsent> g_unsent;   // HOST: ties whose strut has no eid yet
+std::vector<Tie> g_unsent;   // HOST: ties whose strut has no eid yet, or was given it since the last tick
+bool g_expressed = false;    // HOST: one of them was given it
 std::vector<N::GstTiePayload> g_heldTies;   // CLIENT
 
 bool OwnHand(void* o) { return o && o == coop::hand_item::LocalHandActor(); }
@@ -319,6 +322,31 @@ sg::Verdict OnGstUpPre(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
+// HOST: a strut's tie, its eid known, filed for a joiner and sent.
+void SendTie(const Tie& t) {
+    if (g_hostTies.size() < kMaxBorn) g_hostTies.push_back(t);
+    if (!GstTieOff()) g_session->SendReliable(N::ReliableKind::GstTie, &t.p, sizeof(t.p));
+    if (++g_counts.struts <= 8)
+        UE_LOGI("joint_sync: HOST strut eid %u tied to eid %u and eid %u -- sent", t.p.eid, t.p.eidA, t.p.eidB);
+}
+
+// HOST: a strut's `attach` runs a frame or more before the prop lane gives it its eid. That mint tells this lane
+// (OnExpressed, which may only note it), and the ties it names go at the next tick.
+void OnExpressed(void* actor, EL::ElementId eid) {
+    for (Tie& u : g_unsent)
+        if (u.gst.Raw() == actor) {
+            u.p.eid = static_cast<uint32_t>(eid);
+            g_expressed = true;
+        }
+}
+void SendTies() {
+    g_expressed = false;
+    std::erase_if(g_unsent, [](const Tie& u) {
+        if (u.p.eid && u.gst.Alive()) SendTie(u);
+        return u.p.eid != 0 || !u.gst.Alive();
+    });
+}
+
 void SetTieFields(void* gst, const N::GstTiePayload& p) {
     if (void** a = Field<void*>(gst, L"actor_a")) *a = Prop(p.eidA);
     if (void** b = Field<void*>(gst, L"actor_b")) *b = Prop(p.eidB);
@@ -335,7 +363,8 @@ sg::Verdict OnGstTiePre(const sg::Call&) {
 }
 void OnGstTiePost(const sg::Call& c) {
     if (g_applying || !IsHost() || !Is(c.object, L"prop_gst_C")) return;
-    Unsent u{c.object, {}, ::GetTickCount64()};
+    Tie u;
+    u.gst.Set(c.object);
     void** a = Field<void*>(c.object, L"actor_a");
     void** b = Field<void*>(c.object, L"actor_b");
     bool* fa = Field<bool>(c.object, L"fix_a");
@@ -346,28 +375,10 @@ void OnGstTiePost(const sg::Call& c) {
     u.p.fixA = fa && *fa ? 1 : 0;
     u.p.fixB = fb && *fb ? 1 : 0;
     if (lb) { u.p.locB[0] = lb->X; u.p.locB[1] = lb->Y; u.p.locB[2] = lb->Z; }
-    g_unsent.push_back(u);
-}
-
-// HOST: a strut's tie goes once the strut has its eid. The prop lane's spawn drain gives it a frame or more after its
-// `attach`, and nothing tells this lane when, so the few ties not yet sent are read here each frame.
-void SendTies() {
-    const uint64_t now = ::GetTickCount64();
-    for (size_t i = 0; i < g_unsent.size();) {
-        Unsent& u = g_unsent[i];
-        u.p.eid = R::IsLive(u.gst) ? PropEid(u.gst) : 0;
-        if (!u.p.eid && R::IsLive(u.gst) && now <= u.at + kEidWaitMs) {
-            ++i;
-            continue;
-        }
-        if (u.p.eid) {
-            if (g_hostTies.size() < kMaxBorn) g_hostTies.push_back({u.gst, u.p});
-            if (!GstTieOff()) g_session->SendReliable(N::ReliableKind::GstTie, &u.p, sizeof(u.p));
-            if (++g_counts.struts <= 8)
-                UE_LOGI("joint_sync: HOST strut eid %u tied to eid %u and eid %u -- sent", u.p.eid, u.p.eidA, u.p.eidB);
-        }
-        g_unsent.erase(g_unsent.begin() + static_cast<ptrdiff_t>(i));
-    }
+    u.p.eid = PropEid(c.object);
+    if (u.p.eid) return SendTie(u);
+    if (g_unsent.size() >= kMaxUnsent) std::erase_if(g_unsent, [](const Tie& t) { return !t.gst.Alive(); });
+    if (g_unsent.size() < kMaxUnsent) g_unsent.push_back(u);
 }
 
 bool TieHere(const N::GstTiePayload& p) {
@@ -385,11 +396,20 @@ bool TieHere(const N::GstTiePayload& p) {
 
 // ---- glue ----
 
-struct Point { void* actor; N::GlueBornPayload p; };
+struct Point {
+    ue_wrap::CachedObjRef actor;
+    N::GlueBornPayload p{};
+};
+void FilePoint(std::vector<Point>& points, void* actor, const N::GlueBornPayload& p) {
+    if (points.size() >= kMaxBorn) return;
+    Point& q = points.emplace_back();
+    q.actor.Set(actor);
+    q.p = p;
+}
 // HOST: every glue point this session (eid 0: on the level, the host's alone). CLIENT: the host's points made here and
 // this player's own on the level, which its next glue does not take for new.
 std::vector<Point> g_points;
-std::unordered_map<void*, bool> g_wasGlued;   // each running bottle's `glued` before its tick
+ue_wrap::ObjectMap<bool> g_wasGlued;   // each running bottle's `glued` before its tick
 std::vector<N::GlueBornPayload> g_heldGlue;   // CLIENT
 
 // CLIENT: a bottle in this player's own hand glues as the game does (its point is asked of the host below); every other
@@ -410,7 +430,7 @@ sg::Verdict OnGluePre(const sg::Call& c) {
 
 bool Known(void* point) {
     for (const Point& q : g_points)
-        if (q.actor == point) return true;
+        if (q.actor.Is(point)) return true;
     return false;
 }
 
@@ -423,7 +443,7 @@ void ClientGlued() {
         FVector at{};
         N::GlueBornPayload p{};
         if (!eid || !E::TryGetActorLocation(o, at) || !AF::ToLocal(*on, at, p.rel)) {
-            if (g_points.size() < kMaxBorn) g_points.push_back({o, {}});   // on the level or a creature: this player's alone
+            FilePoint(g_points, o, {});   // on the level or a creature: this player's alone
             continue;
         }
         p.eid = eid;
@@ -449,15 +469,15 @@ void OnGluePost(const sg::Call& c) {
         if (Known(o) || g_points.size() >= kMaxBorn) continue;
         void** on = Field<void*>(o, L"glueda");
         const uint32_t eid = on ? PropEid(*on) : 0;
-        Point pt{o, {}};
+        N::GlueBornPayload p{};
         FVector at{};
-        if (!eid || !E::TryGetActorLocation(o, at) || !AF::ToLocal(*on, at, pt.p.rel)) {
-            g_points.push_back({o, {}});   // on the level or a creature: the host's alone
+        if (!eid || !E::TryGetActorLocation(o, at) || !AF::ToLocal(*on, at, p.rel)) {
+            FilePoint(g_points, o, {});   // on the level or a creature: the host's alone
             continue;
         }
-        pt.p.eid = eid;
-        g_points.push_back(pt);
-        if (!GlueBornOff()) g_session->SendReliable(N::ReliableKind::GlueBorn, &pt.p, sizeof(pt.p));
+        p.eid = eid;
+        FilePoint(g_points, o, p);
+        if (!GlueBornOff()) g_session->SendReliable(N::ReliableKind::GlueBorn, &p, sizeof(p));
         if (++g_counts.glues <= 8) UE_LOGI("joint_sync: HOST glue point on eid %u -- sent", eid);
     }
 }
@@ -474,7 +494,7 @@ void* PointHere(const N::GlueBornPayload& p) {
     if (void** g = Field<void*>(pt, L"glueda")) *g = on;
     if (!E::FinishDeferredSpawn(pt, at, ue_wrap::FRotator{})) return nullptr;
     E::AttachActorToActorKeepWorld(pt, on, false);
-    if (g_points.size() < kMaxBorn) g_points.push_back({pt, p});
+    FilePoint(g_points, pt, p);
     return pt;
 }
 
@@ -483,6 +503,26 @@ bool GlueHere(const N::GlueBornPayload& p) {
     if (!Prop(p.eid)) return false;
     if (PointHere(p) && ++g_counts.glues <= 8) UE_LOGI("joint_sync: CLIENT glue point on eid %u made, as the host's", p.eid);
     return true;
+}
+
+// A weld, a strut or a glue point that ended is forgotten here at its end, so what a joiner is told, and what the caps
+// bound, is what stands. One whose level was streamed out is kept: it comes back. Client and host.
+void OnJointEnd(const EL::death_seam::ActorEnd& e) {
+    if (e.streamedOut) return;
+    const auto ended = [&e](const ue_wrap::CachedObjRef& r) { return r.Raw() == e.actor && r.Idx() == e.actorIndex; };
+    std::erase_if(g_hostWelds, [&](const Weld& w) { return ended(w.weld); });
+    std::erase_if(g_hostTies, [&](const Tie& t) { return ended(t.gst); });
+    std::erase_if(g_unsent, [&](const Tie& t) { return ended(t.gst); });
+    std::erase_if(g_points, [&](const Point& q) { return ended(q.actor); });
+}
+
+// Asked for until the seam takes all three, then never again.
+void HearEnds() {
+    static const wchar_t* const kClasses[] = {L"weld_C", L"prop_gst_C", L"gluePoint_C"};
+    static bool s_heard[3] = {};
+    if (s_heard[0] && s_heard[1] && s_heard[2]) return;
+    if (!EL::death_seam::Install()) return;
+    for (int i = 0; i < 3; ++i) s_heard[i] = s_heard[i] || EL::death_seam::SubscribeClass(kClasses[i], &OnJointEnd);
 }
 
 template <class T, class Fn>
@@ -512,7 +552,11 @@ void SendWeld(void* weld, const N::WeldBornPayload& in) {
     N::WeldBornPayload j = p;
     j.asker = 0xFF;
     j.nonce = 0;
-    if (g_hostWelds.size() < kMaxBorn) g_hostWelds.push_back({weld, j});
+    if (g_hostWelds.size() < kMaxBorn) {
+        Weld& w = g_hostWelds.emplace_back();
+        w.weld.Set(weld);
+        w.p = j;
+    }
     if (++g_counts.welds <= 8) UE_LOGI("joint_sync: HOST weld %s of eid %u to eid %u -- sent", p.key, p.eidA, p.eidB);
 }
 
@@ -553,12 +597,15 @@ void Install(N::Session* session) {
         !sg::WatchName(kRowGstTie, kTagGstTie, &OnGstTiePre, &OnGstTiePost) ||
         !sg::WatchName(kRowGlue, kTagGlue, &OnGluePre, &OnGluePost))
         UE_LOGE("joint_sync: a watch on the weld, the strut or the glue was refused");
+    if (!coop::prop_element_tracker::SubscribeHostPropExpressed(&OnExpressed))
+        UE_LOGE("joint_sync: the prop births' table is full -- a strut tied before it has its id stays the host's alone");
 }
 
 void Tick() {
+    HearEnds();
     if (!IsHost()) return;
     JudgeTick();
-    if (!g_unsent.empty()) SendTies();
+    if (g_expressed) SendTies();
 }
 
 void OnWeldAsk(int senderSlot, const N::WeldAskPayload& p) {
@@ -621,11 +668,11 @@ void SendJoinSnapshotForSlot(int slot) {
     }
     size_t welds = 0, ties = 0, glues = 0;
     for (const Weld& w : g_hostWelds)
-        if (R::IsLive(w.weld) && g_session->SendReliableToSlot(slot, N::ReliableKind::WeldBorn, &w.p, sizeof(w.p))) ++welds;
+        if (w.weld.Alive() && g_session->SendReliableToSlot(slot, N::ReliableKind::WeldBorn, &w.p, sizeof(w.p))) ++welds;
     for (const Tie& t : g_hostTies)
-        if (R::IsLive(t.gst) && g_session->SendReliableToSlot(slot, N::ReliableKind::GstTie, &t.p, sizeof(t.p))) ++ties;
+        if (t.gst.Alive() && g_session->SendReliableToSlot(slot, N::ReliableKind::GstTie, &t.p, sizeof(t.p))) ++ties;
     for (const Point& q : g_points)
-        if (q.p.eid && R::IsLive(q.actor) && g_session->SendReliableToSlot(slot, N::ReliableKind::GlueBorn, &q.p, sizeof(q.p)))
+        if (q.p.eid && q.actor.Alive() && g_session->SendReliableToSlot(slot, N::ReliableKind::GlueBorn, &q.p, sizeof(q.p)))
             ++glues;
     UE_LOGI("joint_sync: HOST joining slot %d told %zu welds, %zu struts and %zu glue points", slot, welds, ties, glues);
 }
@@ -641,6 +688,7 @@ Counts Read() {
     Counts c = g_counts;
     c.held = static_cast<uint32_t>(g_heldWelds.size() + g_heldTies.size() + g_heldGlue.size());
     if (IsHost()) c.queued = Queued();
+    c.standing = static_cast<uint32_t>(g_hostWelds.size() + g_hostTies.size() + g_points.size());
     return c;
 }
 
@@ -673,11 +721,12 @@ void OnDisconnect() {
     g_hostWelds.clear();
     g_hostTies.clear();
     g_unsent.clear();
+    g_expressed = false;
     g_heldWelds.clear();
     g_heldTies.clear();
     g_heldGlue.clear();
     g_points.clear();
-    g_wasGlued.clear();
+    g_wasGlued.Clear();
 }
 
 }  // namespace coop::joint_sync

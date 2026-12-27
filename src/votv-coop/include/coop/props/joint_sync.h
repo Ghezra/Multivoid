@@ -69,6 +69,7 @@ struct Counts {
     uint32_t tickRefused = 0;   // CLIENT: glue bottle ticks and strut `attach` calls refused on its copies
     uint32_t held = 0;          // CLIENT: births, ties and points held for a copy not here yet
     uint32_t queued = 0;        // HOST: asks waiting in the senders' queues
+    uint32_t standing = 0;      // the welds, ties and glue points kept here as standing
     uint32_t why[static_cast<int>(Why::Count)] = {};
 };
 Counts Read();

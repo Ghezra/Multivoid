@@ -76,11 +76,11 @@ std::wstring EnsureUniqueKey(void* actor, const std::wstring& key, const std::ws
 // recheck kept it, on every route that mints (the Init POST body, the census, the seed, the steady re-seed), never on a
 // client. THREAD CONTRACT: the callback runs on the game thread inside the mint, with no lock of this module held, so
 // it must be lock-light, allocate nothing and call no engine UFunction; a consumer that needs more queues and drains
-// at its tick. The table is fixed (kMaxHostPropSubscribers, eight: the walker, bucket, dingus, roomba,
-// prop_act_state, prop_act_fire and bury lanes use seven); a subscriber is added once at install and never removed,
+// at its tick. The table is fixed (kMaxHostPropSubscribers, twelve: the walker, bucket, dingus, roomba,
+// prop_act_state, prop_act_fire, bury, joint and kerfur-hold lanes use nine); a subscriber is added once at install and never removed,
 // and a second Subscribe of the same function is a no-op. Returns false when the table is full.
 using HostPropExpressedFn = void (*)(void* actor, coop::element::ElementId eid);
-constexpr size_t kMaxHostPropSubscribers = 8;
+constexpr size_t kMaxHostPropSubscribers = 12;
 bool SubscribeHostPropExpressed(HostPropExpressedFn fn);
 
 // The local element id for `actor`, or kInvalidId.

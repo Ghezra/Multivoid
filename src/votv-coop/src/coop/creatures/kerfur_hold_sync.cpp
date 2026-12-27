@@ -21,6 +21,7 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/props/prop_element_tracker.h"
 #include "coop/requester_feedback/refusal_line.h"
 #include "l10n/l10n.h"
 
@@ -164,10 +165,22 @@ N::KerfurHoldStatePayload StateOf(void* omega, uint32_t eid) {
     return p;
 }
 
-// HOST: one Omega's state after one of its writers ran, sent when it changed.
-void OnWriterPost(const sg::Call& c) {
-    if (c.tag != kTag || !IsHost() || !c.object) return;
-    void* const o = c.object;
+// HOST: the Omegas whose item was born inside their take and has no eid yet. The mint tells this lane (OnExpressed, which
+// may only note it), and their state goes at the next tick.
+struct Unnamed {
+    ue_wrap::CachedObjRef omega, item;
+};
+std::vector<Unnamed> g_unnamed;
+constexpr size_t kMaxUnnamed = 64;
+bool g_named = false;
+
+void OnExpressed(void* actor, EL::ElementId) {
+    for (const Unnamed& u : g_unnamed)
+        if (u.item.Raw() == actor) g_named = true;
+}
+
+// HOST: one Omega's state, sent when it changed.
+void TellState(void* o) {
     const uint32_t eid = EidOf(o);
     if (!eid) return;
     const N::KerfurHoldStatePayload p = StateOf(o, eid);
@@ -180,6 +193,33 @@ void OnWriterPost(const sg::Call& c) {
         t.kill = p.kill;
         t.onAtv = p.onAtv;
     }
+}
+
+// HOST: one of an Omega's writers ran.
+void OnWriterPost(const sg::Call& c) {
+    if (c.tag != kTag || !IsHost() || !c.object) return;
+    void* const item = LiveField(c.object, L"holdObject");
+    if (item && !EidOf(item)) {
+        std::erase_if(g_unnamed, [&](const Unnamed& u) { return u.omega.Is(c.object) || !u.item.Alive(); });
+        if (g_unnamed.size() < kMaxUnnamed) {
+            Unnamed& u = g_unnamed.emplace_back();
+            u.omega.Set(c.object);
+            u.item.Set(item);
+        }
+    }
+    TellState(c.object);
+}
+
+void TellNamed() {
+    g_named = false;
+    std::erase_if(g_unnamed, [](const Unnamed& u) {
+        void* const omega = u.omega.Get();
+        void* const item = u.item.Get();
+        if (!omega || !item) return true;
+        if (!EidOf(item)) return false;
+        TellState(omega);
+        return true;
+    });
 }
 
 // ---- CLIENT: the state ----
@@ -319,6 +359,8 @@ void Install(N::Session* session) {
     g_watched = sg::WatchName(kRowHold, kTag, nullptr, &OnWriterPost) && sg::WatchName(kRowDrop, kTag, nullptr, &OnWriterPost) &&
                 sg::WatchName(kRowDest, kTag, nullptr, &OnWriterPost) && sg::WatchName(kRowKill, kTag, nullptr, &OnWriterPost) &&
                 sg::WatchName(kRowSit, kTag, nullptr, &OnWriterPost) && sg::WatchName(kRowGetOff, kTag, nullptr, &OnWriterPost);
+    if (!coop::prop_element_tracker::SubscribeHostPropExpressed(&OnExpressed))
+        UE_LOGE("kerfur_hold: the prop births' table is full -- what an Omega takes is not shown on the clients");
     if (!g_watched) UE_LOGE("kerfur_hold: the gate took no watch on an Omega's hold, drop, kill or ATV seat");
 }
 
@@ -333,6 +375,7 @@ void Tick() {
         g_asmAnswer.Sweep(now, std::chrono::seconds(20));
     }
     if (IsClient()) ClientApply();
+    if (g_named) TellNamed();
 }
 
 bool OnClientTakeObject(void* omega) {
@@ -450,6 +493,8 @@ void OnDisconnect() {
     for (N::IntentBucket& b : g_bucket) b.Reset();
     g_refusals.Clear();
     g_told.clear();
+    g_unnamed.clear();
+    g_named = false;
     g_wanted.clear();
     g_asmAsk.Clear();
     g_asmAnswer.Clear();

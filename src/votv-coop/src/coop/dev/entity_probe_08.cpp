@@ -3,6 +3,7 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/props/joint_sync.h"
 #include "coop/props/arir_gun_sync.h"
 
 namespace coop::dev::entity_probe::detail {
@@ -92,7 +93,8 @@ void WireStep(coop::net::Session& session, bool host, uint64_t t) {
 // +150, each pair 40 cm apart), a glue bottle resting on a fourth bulb, and every client beside them. Slot 1, 60 s: a
 // weld of the first pair, made as the welder makes one. HOST 66 s: a weld of the second pair; 72 s: a strut between the
 // third pair, made as the strut maker makes one. Every peer, each 2 s (`[JOINT]`): whether each pair's first bulb is
-// attached to its second, the welds, struts tied and glue points near, and the lane's counters.
+// attached to its second, the welds, struts tied and glue points near, and the lane's counters. HOST 90 s: every one of
+// them is destroyed; 94 s, the verdict: the lane kept some before and keeps none now.
 bool JointMode() {
     return ArmIs("joint");
 }
@@ -214,6 +216,21 @@ void JointStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u), a1 ? 1 : 0, b1 ? 1 : 0, a2 ? 1 : 0, b2 ? 1 : 0,
             a3 ? 1 : 0, b3 ? 1 : 0, tied(a1, b1), tied(a2, b2), within(L"prop_gst_C"), gstTied, within(L"weld_C"),
             within(L"gluePoint_C"));
+    static uint32_t s_kept = 0;
+    if (host && s_step == 3 && t >= 90000u) {
+        s_step = 4;
+        s_kept = coop::joint_sync::Read().standing;
+        for (const wchar_t* cls : {L"weld_C", L"prop_gst_C", L"gluePoint_C"})
+            for (void* o : R::FindObjectsByClass(cls))
+                if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) E::DestroyActor(o);
+        UE_LOGI("[JOINT] host: every weld, strut and glue point destroyed; the lane kept %u", s_kept);
+    }
+    if (host && s_step == 4 && t >= 94000u) {
+        s_step = 5;
+        const uint32_t left = coop::joint_sync::Read().standing;
+        UE_LOGI("[JOINT] verdict %s -- the lane kept %u joints before their end and %u after", s_kept && !left ? "PASS" : "FAIL",
+                s_kept, left);
+    }
     if (host && t >= 105000u) ArmDone();
 }
 
