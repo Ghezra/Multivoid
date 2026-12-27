@@ -53,7 +53,7 @@ enum class Leg : uint8_t {
 };
 
 // What a guest could not do, for the host's verdict line.
-enum class Why : uint32_t { NoDispatch, NoDisc, NoTake };
+enum class Why : uint32_t { NoDispatch, NoDisc };
 
 // A creature's looks as one value: the flags, `type` in bits 8..15, its face actor's `type` in 16..23 (255 none).
 inline constexpr uint32_t kSentientBit = 1, kSpookyBit = 2, kKillBit = 4, kKillMeshBit = 8, kGlowBit = 16,

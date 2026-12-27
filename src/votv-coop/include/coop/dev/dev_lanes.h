@@ -22,6 +22,8 @@ void RearmSelftests();
 
 // In the gameplay tick, after the host publishes its driven props: the drills' and censuses' legs.
 void TickDrills(coop::net::Session& session);
+// TickDrills' own second part: the drills and probes the fork adds (dev_lanes_fork.cpp).
+void TickForkDrills(coop::net::Session& session);
 
 // Every pump tick of a session, outside the world-up gate: the probes and the census whose readings lie inside a
 // world load, which a reader that starts once the world is up never sees.

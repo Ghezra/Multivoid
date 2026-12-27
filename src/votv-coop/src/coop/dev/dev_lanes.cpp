@@ -58,27 +58,6 @@
 #include "coop/dev/hang_watch.h"  // [dev] a stopped game thread's stack, said in the log
 #include "coop/dev/hook_retrieve_drill.h"  // [dev] a client takes back an anchored hook, through the host
 #include "coop/dev/nametag_drill.h"  // [dev] a prop's nametag is the host's, on every peer
-#include "coop/dev/argy_drill.h"  // [dev] the argy ritual sets off for a client at it
-#include "coop/dev/laser_drill.h"  // [dev] a laser's damage is the host's copy's
-#include "coop/dev/break_birth_drill.h"
-#include "coop/dev/ghost_birth_drill.h"  // [dev] a client's world spawn reaches the host  // [dev] what a client's break makes is the host's
-#include "coop/dev/held_blast_drill.h"  // [dev] a client prop's blast or trip is the host's
-#include "coop/dev/broom_drill.h"  // [dev] a client's broom stroke moves the host's world
-#include "coop/dev/open_container_drill.h"  // [dev] every open container's glue on a client
-#include "coop/dev/food_tick_drill.h"  // [dev] the food tick gate on its untested classes
-#include "coop/dev/sibling_drill.h"  // [dev] the one-class lanes
-#include "coop/dev/ping_drill.h"  // [dev] a ping shown on both peers
-#include "coop/dev/fix1220_drill.h"  // [dev] the bug-report arms of issues 94-101
-#include "coop/dev/ping_perf.h"  // [dev] the ping under load, for the perf probe
-#include "coop/dev/holder_drill.h"  // [dev] the own-player items stay on their user
-#include "coop/dev/copy_drill.h"  // [dev] tier-2 classes laid, moved and copied
-#include "coop/dev/tool_drill.h"  // [dev] a plant tool used on a plant
-#include "coop/dev/unwise_drill.h"  // [dev] the unwise Ariral's ending is its thrower's
-#include "coop/dev/evil_drill.h"  // [dev] the Evil's ending, every player's
-#include "coop/dev/blink_drill.h"  // [dev] a blinking lamp's flicker is the host's
-#include "coop/dev/quit_drill.h"  // [dev] the game closing itself in a session
-#include "coop/dev/event_replay_drill.h"  // [dev] the client's replay of the host's eventer fires
-#include "coop/dev/doll_drill.h"  // [dev] a ragdoll's birth, move, drag and end
 #include "coop/dev/server_upgrade_drill.h"  // [dev] a client's install and take-out at a server box
 #include "coop/dev/server_drill.h"  // [dev] a server box's break is the host's; a client's repair runs there
 #include "coop/dev/camera_drill.h"  // [dev] a picked-up camera: does it stick to its wall again, and by whose hand
@@ -190,78 +169,9 @@
 #include "coop/dev/creature_hit_drill.h"  // [dev] a parked creature's hit delivered to a client, a client's hit on it judged by the host
 #include "coop/dev/hostile_drill.h"  // [dev] the receive boundary: a client forges malformed packets, the host judges
 #include "coop/dev/native_pile_inert_probe.h"
-#include "coop/dev/prop_accuracy_drill.h"   // a client handles props for the drift census
-#include "coop/dev/prop_census_drift.h"   // [dev] the keyed props' places on every peer
-#include "coop/dev/hunger_sleep_probe.h"   // [dev] a hungry player tries to sleep
-#include "coop/dev/beer_probe.h"   // [dev] the beer's nausea on a client, every peer watching
-#include "coop/dev/progress_probe.h"   // [dev] a timed tool's progress bar on a client, for the frame rate
-#include "coop/dev/satlog_probe.h"   // [dev] each peer's SAT console screen
-#include "coop/dev/hallfood_probe.h"   // [dev] a food hallucination, seen from every peer
-#include "coop/dev/lightsave_probe.h"   // [dev] a client's lights through the host's save
-#include "coop/dev/cremdoor_probe.h"   // [dev] a far client works the cremator's door
-#include "coop/dev/deskneedle_probe.h"   // [dev] the desk's needle and save latch on every peer
-#include "coop/dev/satpanels_drill.h"   // [dev] two SAT consoles at once, seen from three peers
-#include "coop/dev/halluc_probe.h"   // [dev] the hallucinations are their player's own
-#include "coop/dev/week2_drill.h"   // [dev] the story's second week on three peers
-#include "coop/dev/week3_drill.h"   // [dev] the story's third week on three peers
-#include "coop/dev/week4_drill.h"   // [dev] the story's fourth week on three peers
-#include "coop/dev/week5_drill.h"   // [dev] the story's fifth week on three peers
-#include "coop/dev/week6_drill.h"   // [dev] the story's sixth week on three peers
-#include "coop/dev/gravgun_drill.h"  // [dev] one gravity gun shot per click
-#include "coop/dev/radar_probe.h"    // [dev] the radar's dots on every peer
-#include "coop/dev/entity_probe.h"   // [dev] the wiki's extraterrestrials on every peer
-#include "coop/dev/prop_sweep_verify.h"
-#include "coop/dev/perf_sweep.h"   // [dev] the frame rate and traffic as the world fills
-#include "coop/dev/cleansound_drill.h"   // [dev] the cleaning sounds on the sound relay
-#include "coop/dev/sit_probe.h"   // the chair sit probe
 #include "coop/dev/join_stall_probe.h"   // [dev] a client's game thread held still while it joins
-#include "coop/dev/kdisc_watch.h"   // [dev] every floppy disc's place, parent and physics
-#include "coop/dev/kfollow_probe.h"   // [dev] an Omega following a player, each leap logged
-#include "coop/dev/blood_probe.h"   // [dev] a player's blood drops, counted on both
-#include "coop/dev/lift_probe.h"   // [dev] a client on the cargo lift while it moves
-#include "coop/dev/event_probe.h"   // [dev] what an event leaves on each peer
-#include "coop/dev/kdress_probe.h"   // [dev] an Omega's outfit and its pat, logged on both
-#include "coop/dev/hit_probe.h"   // [dev] a player's melee hit on the floor, its sound logged on both
-#include "coop/dev/flood_probe.h"   // [dev] the host bursts a basement pipe, a client mends it, logged on both
-#include "coop/dev/disceject_probe.h"   // [dev] a disc ejected twice from a server box, counted on both
-#include "coop/dev/ufo_probe.h"  // [dev] the ambient UFOs fired on the host, refused on the client, placed on both
-#include "coop/dev/roomba_probe.h"  // [dev] a robot cleaner run by the host, pressed by a client, placed on both
-#include "coop/dev/sky_tp_probe.h"  // [dev] the earth teleport fired on the host, refused on a client, its sky on both
-#include "coop/dev/poster_probe.h"  // [dev] a poster put up by the host, one taken down by a client, listed on both
-#include "coop/dev/miner_probe.h"  // [dev] a mining rig built by the host, claimed by a client, listed on both
-#include "coop/dev/foam_probe.h"  // [dev] a client's extinguisher spray and the host's thrust, logged on both
-#include "coop/dev/cover_probe.h"  // [dev] a client's desk plate and station door, then the host's, logged on both
-#include "coop/dev/item_trip_probe.h"  // [dev] an item's state across a trip into the inventory and back, logged on both
-#include "coop/dev/cookpad_probe.h"  // [dev] a food a client sets on a cooking pad, logged on both
-#include "coop/dev/binput_probe.h"  // [dev] a client's puts from its inventory into a garbage bin, logged on both
-#include "coop/dev/dial_probe.h"  // [dev] a client turning the desk's frequency dial, logged on both
-#include "coop/dev/grime_census.h"  // [dev] the grime decals counted per class with their dirt
-#include "coop/dev/droneunhook_probe.h"   // [dev] the host unhooks the drone sack, logged on both
-#include "coop/dev/blackfog_probe.h"   // [dev] the host rolls a black fog, logged on both
-#include "coop/dev/deathhand_probe.h"   // [dev] a player dies with an item in its hand, its hand logged
-#include "coop/dev/genp_probe.h"   // [dev] a portable generator fuelled and started, logged on every peer
-#include "coop/dev/carry_probe.h"      // [dev] a prop picked up and let go, every peer logging it
-#include "coop/dev/door_census.h"      // [dev] every door's state on every peer
-#include "coop/dev/firedmg_probe.h"    // [dev] a burning client, every player's health through the burn
-#include "coop/dev/reelspam_probe.h"   // [dev] the tape recorder's eject spammed, reels counted on every peer
-#include "coop/dev/slip_probe.h"   // [dev] a player slips on a soap, its health and death logged on every peer
-#include "coop/dev/dingus_probe.h"  // [dev] the dingus found, pocketed and dropped, its music logged on every peer
 #include "coop/dev/bucket_drill.h"  // [dev] a mop bucket's water and concrete, acted on by one player, logged on every peer
 #include "coop/dev/clean_drill.h"  // [dev] grime cleaned by one player and the sounds of it, logged on every peer
-#include "coop/dev/kgamer_probe.h"  // [dev] a gamer Kerfur Omega made by the host, logged on every peer
-#include "coop/dev/kprint_probe.h"  // [dev] a 3D print made by one player, its printed object logged on every peer
-#include "coop/dev/kwheel_probe.h"  // [dev] a Kerfus fast and through obstacles, its wheel logged on every peer
-#include "coop/dev/rack_record_probe.h"  // [dev] every drive box's record against the hand lane's bounds
-#include "coop/dev/subclass_probe.h"  // [dev] the exact-class sweep's fixes on the rig
-#include "coop/dev/battery_probe.h"  // [dev] the battery chargers and batteries on the rig
-#include "coop/dev/issue42_probe.h"  // [dev] issue 42's session logs on the rig
-#include "coop/dev/hostmove_probe.h"  // [dev] a client's menu-spawned prop moved by the host, looked for on every peer
-#include "coop/dev/rejoininv_probe.h"  // [dev] every peer's own inventory across a client's rejoin
-#include "coop/dev/atvspawn_probe.h"  // [dev] a menu-spawned ATV and its visibility on every peer
-#include "coop/dev/wall_fill_probe.h"  // [dev] an unfinished wall filled with bricks by both players, logged on both
-#include "coop/dev/wall_preview_probe.h"  // [dev] a client's wall builder preview, logged on both
-#include "coop/dev/tower_poof_probe.h"  // [dev] the stolen radio tower fired on the host, its tower read on both
-#include "coop/dev/puppet_blast_probe.h"  // [dev] a blast at a peer's puppet, each peer's own health read
 #include "coop/dev/deskaudio_probe.h"   // [dev] the signal desk's sound components: spatial or not
 #include "coop/dev/vent_probe.h"   // [dev] a crouched player's steps counted on the other peer
 #include "coop/dev/dingus_drill.h"   // [dev] the dingus drill: a dingus found on one peer is found on every peer
@@ -275,11 +185,11 @@
 #include "coop/dev/basedmove_drill.h"   // [dev] what a client riding the cargo lift does to the host's lift, measured
 #include "coop/dev/kdress_drill.h"   // [dev] an Omega's outfit and its pat: put-on, take-off, pat, birth and join judged on both peers
 #include "coop/dev/sound_drill.h"   // [dev] the sound relay's drill: a melee hit, the vent knock, and sounds the host must refuse
+#include "coop/dev/blackfog_probe.h"   // [dev] the host rolls a black fog, logged on both
 #include "coop/dev/native_spawn_probe.h"  // [dev] every allowlisted creature a Blueprint graph spawns here
 #include "coop/dev/hand_record_drill.h"  // [dev] a held item's record on the other players' mirrors of that hand, judged by the host
 #include "coop/dev/miner_drill.h"  // [dev] the mining rig drill: use, claim, record and join, judged by the host
 
-#include "coop/dev/blackfog_probe.h"   // [dev] the host rolls a black fog, logged on both
 #include "coop/dev/object_index_probe.h"   // [dev] a second class listener beside the scan hub's, judged on both peers
 #include "coop/dev/class_ready_drill.h"   // [dev] the host loads a class it asked class_ready to wait for, judged on the callback
 #include "coop/dev/slot_reuse_drill.h"   // [dev] a kept object against another one born at its address in its slot
@@ -531,27 +441,6 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::carried_selftest::Tick(&session);  // [dev] the carried contents' engine rows (a latched read when off)
     coop::dev::hook_retrieve_drill::Tick(&session);  // [dev] the hook retrieve drill (a latched bool read when off)
     coop::dev::nametag_drill::Tick(&session);  // [dev] the nametag drill (a latched read when off)
-    coop::dev::argy_drill::Tick(&session);  // [dev] the argy drill (a latched read when off)
-    coop::dev::laser_drill::Tick(&session);  // [dev] the laser drill (a latched read when off)
-    coop::dev::break_birth_drill::Tick(&session);
-    coop::dev::ghost_birth_drill::Tick(&session);  // [dev] the ghost-birth drill (a latched read when off)  // [dev] the break-birth drill (a latched read when off)
-    coop::dev::held_blast_drill::Tick(&session);  // [dev] the held-blast drill (a latched read when off)
-    coop::dev::broom_drill::Tick(&session);  // [dev] the broom drill (a latched read when off)
-    coop::dev::open_container_drill::Tick(&session);  // [dev] the open container drill (a latched read when off)
-    coop::dev::food_tick_drill::Tick(&session);  // [dev] the food tick drill (a latched read when off)
-    coop::dev::sibling_drill::Tick(&session);  // [dev] the one-class lanes' drill (a latched read when off)
-    coop::dev::ping_drill::Tick(&session);  // [dev] the ping drill (a latched read when off)
-    coop::dev::fix1220_drill::Tick(&session);   // [dev] the bug-report arms of issues 94-101 (a latched read when off)
-    coop::dev::ping_perf::Tick(&session);  // [dev] the ping perf run (a latched read when off)
-    coop::dev::holder_drill::Tick(&session);  // [dev] the holder drill (a latched read when off)
-    coop::dev::copy_drill::Tick(&session);  // [dev] the copy drill (a latched read when off)
-    coop::dev::tool_drill::Tick(&session);  // [dev] the plant tool drill (a latched read when off)
-    coop::dev::unwise_drill::Tick(&session);  // [dev] the unwise drill (a latched read when off)
-    coop::dev::evil_drill::Tick(&session);  // [dev] the evil drill (a latched read when off)
-    coop::dev::blink_drill::Tick(&session);  // [dev] the blink drill (a latched read when off)
-    coop::dev::quit_drill::Tick(&session);  // [dev] the quit drill (a latched read when off)
-    coop::dev::event_replay_drill::Tick(&session);  // [dev] the event replay drill (a latched read when off)
-    coop::dev::doll_drill::Tick(&session);  // [dev] the doll drill (a latched read when off)
     coop::dev::equip_drill::Tick(&session);  // [dev] the equipment drill (a latched read when off)
     coop::dev::drone_call_drill::Tick(&session);  // [dev] the drone console drill (a single bool read when off)
     coop::dev::dronesack_drill::Tick(&session);  // [dev] the drone sack drill (a single bool read when off)
@@ -636,75 +525,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::save_kit_selftest::Tick(&session);  // [dev] the save kit's preview read and texture import, once (latched read when off)
     coop::dev::save_backups_selftest::Tick(&session);  // [dev] the save browser's backups grouping, once (latched read when off)
     coop::dev::pi3_drill::Tick(&session);  // [dev] the puppet-identity verb drill (a latched read when off)
-    coop::dev::prop_accuracy_drill::Tick(&session);  // VOTVCOOP_PROP_ACC: slot 1 carries, shelves, throws, drags a table
-    coop::dev::prop_census_drift::Tick(&session);  // [dev] the prop drift census (a latched read when off)
-    coop::dev::hunger_sleep_probe::Tick(&session);  // [dev] a hungry player tries to sleep (a latched read when off)
-    coop::dev::beer_probe::Tick(&session);  // [dev] the beer's nausea on a client (a latched read when off)
-    coop::dev::progress_probe::Tick(&session);  // [dev] a progress bar on a client (a latched read when off)
-    coop::dev::satlog_probe::Tick();  // [dev] each peer's SAT console screen (a latched read when off)
-    coop::dev::hallfood_probe::Tick(&session);  // [dev] a food hallucination (a latched read when off)
-    coop::dev::lightsave_probe::Tick(&session);  // [dev] lights through a save (a latched read when off)
-    coop::dev::cremdoor_probe::Tick(&session);  // [dev] the cremator's door (a latched read when off)
-    coop::dev::deskneedle_probe::Tick(&session);  // [dev] the desk's needle (a latched read when off)
-    coop::dev::satpanels_drill::Tick(&session);  // [dev] two SAT consoles at once (a latched read when off)
-    coop::dev::halluc_probe::Tick(&session);  // [dev] the hallucinations (a latched read when off)
-    coop::dev::week2_drill::Tick(&session);  // [dev] the story's second week (a latched read when off)
-    coop::dev::week3_drill::Tick(&session);  // [dev] the story's third week (a latched read when off)
-    coop::dev::week4_drill::Tick(&session);  // [dev] the story's fourth week (a latched read when off)
-    coop::dev::week5_drill::Tick(&session);  // [dev] the story's fifth week (a latched read when off)
-    coop::dev::week6_drill::Tick(&session);  // [dev] the story's sixth week (a latched read when off)
-    coop::dev::gravgun_drill::Tick(&session);  // [dev] one gravity gun shot per click (a latched read when off)
-    coop::dev::radar_probe::Tick(&session);    // [dev] the radar's dots on every peer (a latched read when off)
-    coop::dev::entity_probe::Tick(&session);   // [dev] the wiki's extraterrestrials (a latched read when off)
-    coop::dev::prop_sweep_verify::Tick(&session);   // [dev] every prop class's copies checked (a latched read when off)
-    coop::dev::perf_sweep::Tick(&session);   // [dev] the frame rate and traffic as the world fills (a latched read when off)
-    coop::dev::cleansound_drill::Tick(&session);  // [dev] the cleaning sounds (a latched read when off)
-    coop::dev::sit_probe::Tick(&session);  // a client sits on a chair; the host looks
-    coop::dev::kdisc_watch::Tick(&session);  // [dev] VOTVCOOP_KDISC_WATCH
-    coop::dev::kfollow_probe::Tick(&session);  // [dev] VOTVCOOP_KFOLLOW_PROBE
-    coop::dev::blood_probe::Tick(&session);  // [dev] the blood probe (a latched read when off)
-    coop::dev::lift_probe::Tick(&session);  // [dev] the cargo lift probe (a latched read when off)
-    coop::dev::event_probe::Tick(&session);  // [dev] the event census probe (a latched read when off)
-    coop::dev::kdress_probe::Tick(&session);  // [dev] the Omega outfit probe (a latched read when off)
-    coop::dev::hit_probe::Tick(&session);  // [dev] the melee hit sound (a latched read when off)
-    coop::dev::flood_probe::Tick(&session);  // [dev] the basement flood (a latched read when off)
-    coop::dev::disceject_probe::Tick(&session);  // [dev] the disc eject (a latched read when off)
-    coop::dev::ufo_probe::Tick(&session);  // [dev] the ambient UFOs fired and placed on both peers (a latched read when off)
-    coop::dev::roomba_probe::Tick(&session);  // [dev] a robot cleaner on both peers (a latched read when off)
-    coop::dev::sky_tp_probe::Tick(&session);  // [dev] the earth teleport's sky on both peers (a latched read when off)
-    coop::dev::poster_probe::Tick(&session);  // [dev] the posters on both peers (a latched read when off)
-    coop::dev::miner_probe::Tick(&session);  // [dev] the mining rigs on both peers (a latched read when off)
-    coop::dev::foam_probe::Tick(&session);  // [dev] the extinguishers on both peers (a latched read when off)
-    coop::dev::cover_probe::Tick(&session);  // [dev] the desk's plates and a station's door on both peers (a latched read when off)
-    coop::dev::item_trip_probe::Tick(&session);  // [dev] an item's trip into the inventory and back (a latched read when off)
-    coop::dev::cookpad_probe::Tick(&session);  // [dev] a food set on a cooking pad (a latched read when off)
-    coop::dev::binput_probe::Tick(&session);  // [dev] puts into a garbage bin (a latched read when off)
-    coop::dev::dial_probe::Tick(&session);  // [dev] the desk's frequency dial (a latched read when off)
-    coop::dev::grime_census::Tick();  // [dev] the grime census (a latched read when off)
-    coop::dev::droneunhook_probe::Tick(&session);  // [dev] the drone unhook (a latched read when off)
-    coop::dev::blackfog_probe::Tick(&session);  // [dev] the black fog (a latched read when off)
-    coop::dev::deathhand_probe::Tick(&session);  // [dev] the hand across a death (a latched read when off)
-    coop::dev::genp_probe::Tick(&session);     // [dev] the portable generator (a latched read when off)
-    coop::dev::carry_probe::Tick(&session);  // [dev] the carry (a latched read when off)
-    coop::dev::door_census::Tick(&session);  // [dev] the door census (a latched read when off)
-    coop::dev::firedmg_probe::Tick(&session);  // [dev] the fire damage (a latched read when off)
-    coop::dev::reelspam_probe::Tick(&session);  // [dev] the reel eject spam (a latched read when off)
-    coop::dev::slip_probe::Tick(&session);    // [dev] the soap slip (a latched read when off)
-    coop::dev::dingus_probe::Tick(&session);  // [dev] the dingus (a latched read when off)
-    coop::dev::kgamer_probe::Tick(&session);  // [dev] the gamer Omega on every peer (a latched read when off)
-    coop::dev::kprint_probe::Tick(&session);  // [dev] a 3D print on every peer (a latched read when off)
-    coop::dev::kwheel_probe::Tick(&session);  // [dev] a Kerfus's wheel on every peer (a latched read when off)
-    coop::dev::rack_record_probe::Tick(&session);  // [dev] the drive boxes' records (a latched read when off)
-    coop::dev::subclass_probe::Tick(&session);  // [dev] the sweep's subclass fixes (a latched read when off)
-    coop::dev::issue42_probe::Tick(&session);   // [dev] issue 42's session logs (a latched read when off)
-    coop::dev::battery_probe::Tick(&session);   // [dev] the battery chargers (a latched read when off)
-    coop::dev::hostmove_probe::Tick(&session);  // [dev] the host moves a client's prop (a latched read when off)
-    coop::dev::rejoininv_probe::Tick(&session);  // [dev] the inventories across a rejoin (a latched read when off)
-    coop::dev::atvspawn_probe::Tick(&session);  // [dev] a menu-spawned ATV's visibility (a latched read when off)
-    coop::dev::wall_fill_probe::Tick(&session);  // [dev] an unfinished wall's bricks on both peers (a latched read when off)
-    coop::dev::wall_preview_probe::Tick(&session);  // [dev] a wall builder's preview on both peers (a latched read when off)
-    coop::dev::tower_poof_probe::Tick(&session);  // [dev] the radio tower on both peers (a latched read when off)
-    coop::dev::puppet_blast_probe::Tick(&session);  // [dev] a blast at a peer's puppet (a latched read when off)
+    TickForkDrills(session);  // the fork's own drills and probes (dev_lanes_fork.cpp)
     coop::dev::deskaudio_probe::Tick(&session);  // [dev] the desk's sound components (a latched read when off)
     coop::dev::dingus_drill::Tick(&session);  // [dev] the dingus drill (a latched enum read when off)
     coop::dev::sleep_speedup_drill::Tick(&session);  // [dev] whose sleep speeds the world up (a latched read when off)

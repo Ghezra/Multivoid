@@ -1,6 +1,7 @@
 // coop/dev/kerfur_colour_drill_guest.cpp -- see coop/dev/kerfur_colour_drill.h: the guest's steps. It does the act the
 // host asks for, or compares its copy with the host's values as soon as that copy is bound and holds nothing unplayed,
-// and leaves once to join again. The host bounds every wait, so none here has a bound of its own.
+// and leaves once to join again. The host bounds every wait; the item's two here have a shorter
+// bound of their own, to say what was missing.
 
 #include "kerfur_colour_drill_detail.h"  // co-located private header (src tree, not include/)
 
@@ -42,7 +43,7 @@ constexpr float kGamerMoves = 0.1f;         // and what one channel moves at lea
 constexpr float kDropReachCm = 300.f;       // how near the copy its item comes back
 constexpr ue_wrap::FLinearColor kBadColour{2.f, 0.f, 0.f, 1.f};
 
-enum class Job { None, Judge, Brain, Gamer, Pick, PickBad, PickFar, Refusal, Take, End, Gone };
+enum class Job { None, Judge, Brain, Gamer, Pick, PickBad, PickFar, Refusal, Take, Held, End, Gone };
 
 struct Expect {
     uint32_t eid = 0, hsvHi = 0, hsvLo = 0, paint = 0, looks = 0;
@@ -63,6 +64,8 @@ std::vector<void*>    g_discs;
 size_t                g_faces = 0;
 ue_wrap::FVector      g_stood{};
 uint32_t              g_takenEid = 0;  // the copy that took; 0 none
+constexpr uint64_t    kWordBoundMs = 10000;   // the host's answer to the press, and its words of the copy's end
+uint64_t              g_waitUntil = 0;
 
 // Leaves as a player's quit does, network first, so the host sees the slot empty at once. Posted as its own task: the
 // flee tears the session down, which the pump this runs in still holds.
@@ -189,20 +192,36 @@ void Refusal() {
     }
 }
 
-// The copy takes this player's disc by the radial press of a player, which runs on the copy alone.
+// The copy takes this player's disc by the radial press of a player: an ask of the host, whose Omega takes it, so the
+// copy is judged once the host's word has come (Held).
 void Take() {
     void* const copy = Copy();
     void* const me = Me();
     if (!copy || !me) return;
+    g_discs = Live(kDisc);   // before its own, which the list may not show yet
     if (!HoldDisc(me)) return Cannot(Why::NoDisc);
     if (!K::RunActionName(copy, me, L"take_object")) return Cannot(Why::NoDispatch);
+    g_job = Job::Held;
+    g_waitUntil = ::GetTickCount64() + kWordBoundMs;
+}
+
+// The copy holds the host's disc, and this player's own is out of its hand: one disc more than before it had one.
+void Held() {
+    void* const copy = Copy();
+    if (!copy) return;
     void* const held = ObjectField(copy, L"holdObject");
     void* const face = ObjectField(copy, L"face");
-    if (!held || !face || !E::TryGetActorLocation(copy, g_stood)) return Cannot(Why::NoTake);
+    const size_t discs = Live(kDisc).size();
+    if (!held || !face || discs != g_discs.size() + 1) {
+        if (::GetTickCount64() < g_waitUntil) return;
+        return Fail("%s: holds %d, face %d, discs %zu to %zu, %llu ms after the press", LegName(g_leg), held ? 1 : 0,
+                    face ? 1 : 0, g_discs.size(), discs, static_cast<unsigned long long>(kWordBoundMs));
+    }
+    if (!E::TryGetActorLocation(copy, g_stood)) return;
     g_held.Set(held);
     g_face.Set(face);
-    g_faces = Live(kFaceClass).size();
     g_discs = Live(kDisc);
+    g_faces = Live(kFaceClass).size();
     g_takenEid = g_expect.eid;
     Done();
 }
@@ -210,22 +229,24 @@ void Take() {
 bool DiscCameBack() {
     ue_wrap::FVector at{};
     for (void* disc : Live(kDisc)) {
-        if (std::find(g_discs.begin(), g_discs.end(), disc) != g_discs.end() || !E::TryGetActorLocation(disc, at))
-            continue;
+        if (std::find(g_discs.begin(), g_discs.end(), disc) != g_discs.end() || !E::TryGetActorLocation(disc, at)) continue;
         const float x = at.X - g_stood.X, y = at.Y - g_stood.Y, z = at.Z - g_stood.Z;
         if (x * x + y * y + z * z <= kDropReachCm * kDropReachCm) return true;
     }
     return false;
 }
 
-// Once the copy is gone: the item is back in the world, what the copy held is not, and its face went with it.
+// Once the copy is gone: the item is back in the world, once, and the copy's face went with it. The host's words of the
+// copy's end and of the item's birth come apart, so the item is waited for.
 void End() {
     if (ObjectAt(g_expect.eid)) return;
-    const bool back = DiscCameBack(), heldGone = !g_held.Get(), faceGone = !g_face.Get();
-    const size_t faces = Live(kFaceClass).size();
-    if (!back || !heldGone || !faceGone || faces + 1 != g_faces)
-        return Fail("%s: item back %d, the copy's own gone %d, face gone %d, faces %zu to %zu", LegName(g_leg),
-                    back ? 1 : 0, heldGone ? 1 : 0, faceGone ? 1 : 0, g_faces, faces);
+    const bool back = DiscCameBack(), faceGone = !g_face.Get();
+    const size_t faces = Live(kFaceClass).size(), discs = Live(kDisc).size();
+    if (!back || !faceGone || faces + 1 != g_faces || discs != g_discs.size()) {
+        if (::GetTickCount64() < g_waitUntil) return;
+        return Fail("%s: item back %d, face gone %d, faces %zu to %zu, discs %zu to %zu", LegName(g_leg), back ? 1 : 0,
+                    faceGone ? 1 : 0, g_faces, faces, g_discs.size(), discs);
+    }
     Done();
 }
 
@@ -256,7 +277,7 @@ void ReadWords() {
         case Word::kPickBad: Start(Job::PickBad, Leg::GuestPick, v); break;
         case Word::kPickFar: Start(Job::PickFar, Leg::GuestPick, v); break;
         case Word::kTake:    Start(Job::Take, Leg::Take, v); break;
-        case Word::kEnd:     Start(Job::End, Leg::End, v); break;
+        case Word::kEnd:     Start(Job::End, Leg::End, v); g_waitUntil = ::GetTickCount64() + kWordBoundMs; break;
         case Word::kGone:    Start(Job::Gone, Leg::Gone, v); break;
         case Word::kLeave:   Leave(); break;
         case Word::kShow:    StandForPicture(ObjectAt(v)); break;
@@ -291,6 +312,7 @@ void GuestTick() {
     case Job::PickFar: AskBadPick(kGuestColour); break;
     case Job::Refusal: Refusal(); break;
     case Job::Take:    Take(); break;
+    case Job::Held:    Held(); break;
     case Job::End:     End(); break;
     case Job::Gone:    Gone(); break;
     case Job::None:    break;
@@ -307,6 +329,7 @@ void ResetGuest() {
     g_discs.clear();
     g_faces = 0;
     g_takenEid = 0;
+    g_waitUntil = 0;
 }
 
 }  // namespace coop::dev::kerfur_colour_drill::detail

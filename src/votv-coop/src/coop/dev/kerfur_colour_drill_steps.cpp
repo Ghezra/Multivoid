@@ -96,9 +96,8 @@ void ReadWords() {
         case Word::kRefused: g_refused = static_cast<int>(v); break;
         case Word::kStop:    Stop(); break;
         case Word::kInvalid:
-            Invalid("guest: %s", v == static_cast<uint32_t>(Why::NoDisc)   ? "its disc did not come into the hand"
-                                 : v == static_cast<uint32_t>(Why::NoTake) ? "its copy took nothing"
-                                                                           : "a call did not dispatch");
+            Invalid("guest: %s", v == static_cast<uint32_t>(Why::NoDisc) ? "its disc did not come into the hand"
+                                                                         : "a call did not dispatch");
             break;
         default: break;
         }
