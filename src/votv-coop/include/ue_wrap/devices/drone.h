@@ -118,6 +118,19 @@ bool ReadSackBoxLocation(void* drone, FVector& out);
 // The drone's hasSack and sackInteract fields; false when unresolved.
 bool ReadSackState(void* drone, bool& hasSack, bool& sackInteract);
 
+// The hanging sack's sway. The drone's `sackPhys` body swings from `sackConstraint`, and its ReceiveTick hands the distance between
+// the two to the sack mesh's animation (droneSackAnim's `offset` and `angle`), which bends the drawn sack by it.
+struct SackSway {
+    FVector offset{};    // the body's place less the constraint's, world axes
+    float   angle = 0;   // their yaws' difference
+};
+// The sway of the body itself, and the one the animation draws. False when a part does not resolve. Game thread.
+bool ReadSackBodySway(void* drone, SackSway& out);
+bool ReadSackDrawnSway(void* drone, SackSway& out);
+// CLIENT mirror: the hand-over the suppressed tick no longer makes: the body's sway into the animation. A body farther from the
+// constraint than any swing is one a load or a jump of the drone left behind: it is put back under it, at rest. Game thread.
+bool DriveSackSway(void* drone);
+
 // The sack mesh's visibility as this copy of the drone has it. False when the mesh does not resolve. Game thread.
 bool IsSackVisible(void* drone, bool& visible);
 

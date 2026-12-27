@@ -424,7 +424,8 @@ client's take-off, the drone's own menu (its actionOptionIndex 7, dropSack), is 
 host (`DroneFlyIntent`'s sack verb, `coop/interactables/drone_call_intent`), whose drone drops the one sack when the
 sender is within 5 m and the drone is parked with its sack on `[V]` (`VOTVCOOP_DRONEUNHOOK_BY=client` with
 `VOTVCOOP_DRONEUNHOOK_REHOOK=floor`: the client took it off, grabbed it, let it fall, grabbed it again and hooked it,
-each step the same on both peers). The drone's sale
+each step the same on both peers). The stopped drone does not bend the drawn sack by its body's swing either, so the
+mirror does (`DriveSackSway`), else the sack is drawn as streaks. The drone's sale
 runs on the host only, which is what makes selling into it the one economy path that credits the
 group correctly.
 
