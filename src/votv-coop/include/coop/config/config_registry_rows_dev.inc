@@ -858,9 +858,6 @@ CFG_FLAG(slot_life_off, "slot_life_off", "dev", false, "VOTVCOOP_SLOT_LIFE_OFF",
     "Developer red arm of the entity probe's deadtarget mode (the HOST): never set. Registry::SlotAlive counts this "
     "machine's own player as alive whatever its health, as the host was before, so a hunter keeps a dead host and the "
     "probe's [DEADTARGET] verdict must FAIL on the host's death.")
-CFG_FLAG(detector_ask_off, "detector_ask_off", "dev", false, "VOTVCOOP_DETECTOR_ASK_OFF",
-    "Developer red arm of the entity probe's detect mode (the CLIENT): never set. A client's metal detector checks on its own "
-    "machine, which holds no buried item the host has made since, so the probe's [DETECT] verdict must FAIL.")
 CFG_FLAG(hunt_nest_off, "hunt_nest_off", "dev", false, "VOTVCOOP_HUNT_NEST_OFF",
     "Developer red arm of the entity probe's nesthunt mode (the HOST): never set. A woken wasp nest is not served the nearest "
     "player: it mints swarms only while the host stands within 50 m, so a client by it draws none.")

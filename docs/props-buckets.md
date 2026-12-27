@@ -69,24 +69,19 @@ cancelled for that round trip.
 ## The metal detector
 
 `comp_metalDetector_C::checkRadius` runs every 0.25 s while the detector is
-on. It traces 5 m along the detector's aim (its `vectorComponent`'s forward, or its own `location` and `vector` when it has
-none), finds the closest buried item within 25 m of the hit that lies ahead of the hit along that aim, and sets the strength
-(`powr`, 0 to 1) and the beep interval (`maxt`, 1 s down to 0.05 s as `powr` to the fourth rises, 2 s with nothing found).
-Only with an item found does it show a pulse at the hit (`eff_metalDetectorPulse`) and beep at the pitch 1 to 1.5 (`powr`
-squared); with none the beep stays at 0.8. Its light glows red, orange, yellow, green or white by `powr` cubed, blue with
-nothing found.
-
-Buried items are in the host's world alone, so the check is the host's (`coop/props/detector_sync`). A client's own check is
-cancelled and sent as an ask (`DetectorPulse` with `kDetectorAsk`: the aim point and direction, `kDetectorWorn` for the
-detector the player wears). The host runs the game's own `checkRadius` on its copy of that detector, the hand's mirror or
-the puppet's worn one, with its `vectorComponent` cleared and its `location` and `vector` set to the client's aim
-(`ue_wrap/devices/metal_detector`'s `RunCheckAt`): the host sees the pulse, beep and light the game makes. It answers the
-asker, which writes the result into its own detector as the check would (`ApplyCheck`: `powr`, `maxt`, the hit, the beep's
-pitch, the glow, the pulse), so its own tick beeps on `maxt`; and it passes the result on to the others. The host's own
-detector's check, watched at its POST, is sent as before. The host bounds a client's asks by its budget (a detector checks
-four times a second; a burst of six, refilled five a second) and its aim point within 10 m of its body. The other players
-show the pulse and beep at the holder's body, on the game's own interval and pitch. A check is a transient act, so a joiner
-is replayed nothing. The drills are `detector_drill` (`pulse`, `forged`) and `coop/dev/entity_probe` `detect`.
+on. It traces 5 m along the detector's own forward vector, finds the closest buried item within 25 m of the hit that
+lies ahead of the hit along that vector, and sets the strength (`powr`, 0 to 1) and the beep interval (`maxt`, 1 s down
+to 0.05 s as `powr` to the fourth rises, 2 s with nothing found). Only with an item found does it show a pulse at the
+hit (`eff_metalDetectorPulse`) and beep at the pitch 1 to 1.5 (`powr` squared); with none the beep stays at 0.8. After
+each of its own checks, the holder sends what the game wrote (`DetectorPulse`, `coop/props/detector_sync`, read by
+`ue_wrap/devices/metal_detector`): with an item found, the hit, its normal and the strength; with none, an empty check.
+The host judges a client's check by its budget (a detector checks four times a second; a burst of six, refilled five a
+second) and, for a found one, its hit within 10 m of the client's body; it plays what passes and passes it on, with
+the slot of the sender it saw whatever the message says. The other players show the pulse and beep at the holder's
+body, on the game's own interval and pitch, while the holder's checks keep coming. A check is a transient act, so a
+joiner is replayed nothing: the checks of a detector already on reach it once it is world ready. Each found check
+restarts that holder's one beep on the others' machines, as the game's does on the holder's, besides the tick's. The drill
+is `detector_drill` (`pulse`, `forged`), and `coop/dev/entity_probe` `detect` over an item the host buried, worn and held.
 
 ## A tipped bucket's pour
 
@@ -213,8 +208,8 @@ up its item, and the buried item goes. A hole has no save. Before, the host's bu
   passes it on. The other players show the pulse and beep at the holder's body, with the game's own interval and pitch.
 
 On the rig (three players) `[V]`:
-- `detect`: slot 1's worn detector, its world holding no buried item, was answered by the host 133 times and showed an
-  item the host's spawner had buried round it. Red `detector_ask_off` (its own check, on its own world): nothing.
+- `detect`: slot 1's own world held a copy of the item the host buried, and its detector showed it, worn and then held; the
+  host played its found checks. Red `detector_pulse_off` on the client: the host shows none.
 - `digtreasure`: the host buried a rock where slot 1's shovel would dig; slot 1's own `dig` notify dug through the host,
   whose hole revealed it, and the rock stood on the host and on slot 1, whose world held no buried item.
 - `burythin`: the spawner set to bury round the player, two players together: of 87 new items, 51 thinned and 36 kept.

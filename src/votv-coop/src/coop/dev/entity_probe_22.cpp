@@ -3,6 +3,8 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
+#include "coop/dev/drill_hand.h"
+#include "coop/player/hand_item.h"
 #include "coop/props/detector_sync.h"
 #include "ue_wrap/actors/chip_pile.h"
 #include "ue_wrap/actors/item_spawn.h"
@@ -12,6 +14,7 @@
 #include "coop/player/remote_player.h"
 #include "ue_wrap/devices/metal_detector.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
+#include "ue_wrap/world/dirthole_item.h"
 
 #include <algorithm>
 #include <cmath>
@@ -234,15 +237,50 @@ void RockThrowStep(coop::net::Session& session, bool host, uint64_t t) {
     }
 }
 
-// VOTVCOOP_ENTITY_PROBE=detect: a client's metal detector is the host's, and buried items are the host's alone
-// (coop/props/detector_sync, coop/world/build_sync). HOST, once slot 1 lives and t >= 45 s: slot 1 sent to the KPP gate
-// facing east; 6 s later a buried item put 4 m east of it on the host's ground (a downward trace), its life 600 s, on this
-// host alone. Slot 1, once it lands: looking 45 degrees down, east, its worn detector on (the game's activateDetector).
-// Slot 1, 45 s after (past the 20 s its world keeps the save's buried items): the verdict -- the host's answers written into its detector, one of them found, and no buried item in
-// its own world. Red: detector_ask_off (its own check, on its own world, finds nothing). HOST, 70 s after the send: done.
+// VOTVCOOP_ENTITY_PROBE=detect: a client's metal detector, worn and then held, over an item the host buried
+// (coop/props/detector_sync, coop/world/bury). HOST, once slot 1 lives and t >= 45 s: slot 1 sent to the KPP gate facing east;
+// 6 s later a buried item put 4 m east of it in the host's ground, its life 600 s; 80 s after the send, the host's verdict:
+// slot 1's found checks reached it and showed. Slot 1, once the item's copy stands in its own world: looking 45 degrees down,
+// east, its worn detector on for 8 s (the game's activateDetector), then a detector in its hand switched on by the game's own
+// right click for 8 s, then its verdict: each showed the item, by the strength and beep interval the check writes. Red, on the
+// client: detector_pulse_off (its checks are not sent: the host's verdict must FAIL).
 bool DetectMode() {
     return ArmIs("detect");
 }
+
+namespace {
+
+// The best a detector showed while it was on: the shortest beep interval with an item found, and the light's effect then.
+struct DetectorSeen {
+    int found = 0;
+    float powr = 0.f, maxt = 2.f;
+    std::wstring glow = L"(none)";
+};
+
+void WatchDetector(void* comp, DetectorSeen& seen) {
+    static R::InstanceOffset s_maxt{L"maxt"}, s_powr{L"powr"}, s_light{L"lightComponent"}, s_template{L"Template"};
+    const int32_t mo = s_maxt.Of(comp), po = s_powr.Of(comp), lo = s_light.Of(comp);
+    if (mo < 0 || po < 0) return;
+    const float maxt = *reinterpret_cast<float*>(static_cast<char*>(comp) + mo);
+    const float powr = *reinterpret_cast<float*>(static_cast<char*>(comp) + po);
+    if (!(maxt > 0.01f && maxt < 1.99f && powr > 0.f)) return;   // zeros before any check, 2 with nothing found
+    ++seen.found;
+    if (maxt > seen.maxt) return;
+    seen.maxt = maxt;
+    seen.powr = powr;
+    void* const light = lo >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(comp) + lo) : nullptr;
+    const int32_t to = light && R::IsLive(light) ? s_template.Of(light) : -1;
+    void* const effect = to >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(light) + to) : nullptr;
+    if (effect && R::IsLive(effect)) seen.glow = R::ToString(R::NameOf(effect));
+}
+
+// The held detector's own right click, which switches it on and off.
+bool ClickHeldDetector(void* held, void* me) {
+    ue_wrap::ParamFrame f(held ? R::FindDispatchFunctionCached(R::ClassOf(held), L"playerHandUse_RMB") : nullptr);
+    return f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(held, f);
+}
+
+}  // namespace
 
 void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
     auto& reg = coop::players::Registry::Get();
@@ -263,17 +301,19 @@ void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
             const ue_wrap::FVector a{gate.X + 400.f, gate.Y, gate.Z + 500.f}, b{gate.X + 400.f, gate.Y, gate.Z - 2000.f};
             ue_wrap::trace::Hit hit{};
             const bool ground = ue_wrap::trace::LineHitForObjects(me, a, b, types, 1, nullptr, 0, &hit) && hit.blocked;
-            const ue_wrap::FVector at{a.X, a.Y, ground ? hit.point.Z - 30.f : gate.Z - 120.f};
-            const CR::Resolved rc = CR::ResolveClass(L"dirthole_item_C", CR::AnyFamily(), CR::Load::Immediate);
-            void* const item = rc.cls ? E::SpawnActor(rc.cls, at) : nullptr;
-            if (item) {
-                const int32_t to = R::FindPropertyOffset(R::ClassOf(item), L"time");
-                if (to >= 0) *reinterpret_cast<float*>(static_cast<char*>(item) + to) = 600.f;
-            }
-            UE_LOGI("[DETECT] host: a buried item at (%.0f,%.0f,%.0f) (ground found %d): %d", at.X, at.Y, at.Z, ground ? 1 : 0,
+            ue_wrap::dirthole_item::Mound m;
+            m.at = ue_wrap::FVector{a.X, a.Y, ground ? hit.point.Z - 30.f : gate.Z - 120.f};
+            m.name = L"rock";
+            m.time = 600.f;
+            void* const item = ue_wrap::dirthole_item::Spawn(m);
+            UE_LOGI("[DETECT] host: a buried item at (%.0f,%.0f,%.0f) (ground found %d): %d", m.at.X, m.at.Y, m.at.Z, ground ? 1 : 0,
                     item ? 1 : 0);
-        } else if (s_step == 2 && t >= s_at + 70000u) {
+        } else if (s_step == 2 && t >= s_at + 80000u) {
             s_step = 3;
+            const auto st = coop::detector_sync::Stats();
+            UE_LOGI("[DETECT] host verdict %s -- slot 1's checks applied %u, its found ones shown %u, beeps %u, refused %u",
+                    st.applied > 0 && st.shown > 0 && st.beeps > 0 ? "PASS" : "FAIL", st.applied, st.shown, st.beeps,
+                    st.refusedReach + st.refusedRate);
             ArmDone();
         }
         return;
@@ -281,10 +321,9 @@ void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
     if (reg.LocalPeerId() != 1) return;
     static int s_step = 0;
     static uint64_t s_at = 0;
-    static bool s_found = false;
+    static DetectorSeen s_worn, s_held;
     ue_wrap::FVector mine{};
     E::TryGetActorLocation(me, mine);
-    void* const comp = ue_wrap::metal_detector::PlayerComponent(me);
     if (s_step == 0) {
         const float dx = mine.X - gate.X, dy = mine.Y - gate.Y;
         if (dx * dx + dy * dy > 500.f * 500.f) return;
@@ -292,30 +331,45 @@ void DetectStep(coop::net::Session& session, bool host, uint64_t t) {
         s_at = t;
         UE_LOGI("[DETECT] slot 1: at the gate (%.0f,%.0f,%.0f)", mine.X, mine.Y, mine.Z);
     }
+    if (s_step >= 6) return;
     E::SetControlRotation(E::GetController(me), ue_wrap::FRotator{-45.f, 0.f, 0.f});
-    if (s_step == 1 && t >= s_at + 2000u) {
-        s_step = 2;
-        UE_LOGI("[DETECT] slot 1: its worn detector on (ok=%d)", comp && ue_wrap::metal_detector::SetActive(comp, true) ? 1 : 0);
-    }
-    if (s_step == 2 && comp) {
-        const int32_t mo = R::FindPropertyOffset(R::ClassOf(comp), L"maxt");
-        const int32_t po = R::FindPropertyOffset(R::ClassOf(comp), L"powr");
-        const float maxt = mo >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(comp) + mo) : 2.f;
-        const float powr = po >= 0 ? *reinterpret_cast<float*>(static_cast<char*>(comp) + po) : 0.f;
-        // Read once the host has answered: before any check the fields are the component's zeros.
-        if (coop::detector_sync::Stats().ownApplied > 0 && maxt < 1.99f && !s_found) {
-            s_found = true;
-            UE_LOGI("[DETECT] slot 1: its detector shows an item (strength %.2f, beep every %.2f s)", powr, maxt);
+    void* const comp = ue_wrap::metal_detector::PlayerComponent(me);
+    void* const hand = coop::hand_item::LocalHandActor();
+    void* const held = hand && R::ClassNameOf(hand) == L"prop_mdetect_C" ? hand : nullptr;
+    if (s_step == 1) {
+        size_t here = 0;
+        for (void* o : LiveOf(L"dirthole_item_C")) {
+            ue_wrap::FVector at{};
+            if (E::TryGetActorLocation(o, at) && std::fabs(at.X - gate.X - 400.f) < 50.f && std::fabs(at.Y - gate.Y) < 50.f) ++here;
         }
-    }
-    if (s_step == 2 && t >= s_at + 45000u) {
-        s_step = 3;
+        if (!here && t < s_at + 30000u) return;
+        s_step = 2;
+        s_at = t;
+        UE_LOGI("[DETECT] slot 1: the host's buried item stands in this world: %zu; its worn detector on (ok=%d)", here,
+                comp && ue_wrap::metal_detector::SetActive(comp, true) ? 1 : 0);
+    } else if (s_step == 2) {
+        if (comp) WatchDetector(comp, s_worn);
+        if (t < s_at + 8000u) return;
         if (comp) ue_wrap::metal_detector::SetActive(comp, false);
-        const auto st = coop::detector_sync::Stats();
-        const size_t here = LiveOf(L"dirthole_item_C").size();
-        const bool pass = st.ownApplied >= 4 && s_found && here == 0;
-        UE_LOGI("[DETECT] verdict %s -- asked %u, the host's answers written %u, an item shown %d, buried items in this world %zu",
-                pass ? "PASS" : "FAIL", st.asked, st.ownApplied, s_found ? 1 : 0, here);
+        s_step = 3;
+        s_at = t;
+        UE_LOGI("[DETECT] slot 1: a detector taken into the hand (ok=%d)",
+                coop::dev::drill_hand::TakeIntoHandNow(L"mdetect", L"prop_mdetect_C") ? 1 : 0);
+    } else if (s_step == 3) {
+        if (!(held && t >= s_at + 2000u) && t < s_at + 15000u) return;
+        s_step = 4;
+        s_at = t;
+        UE_LOGI("[DETECT] slot 1: the held detector switched on (held %d, ok=%d)", held ? 1 : 0, ClickHeldDetector(held, me) ? 1 : 0);
+    } else if (s_step == 4) {
+        // The held prop's own comp_metalDetector: the same field name as the player's.
+        if (void* const hc = ue_wrap::metal_detector::PlayerComponent(held)) WatchDetector(hc, s_held);
+        if (t < s_at + 8000u) return;
+        ClickHeldDetector(held, me);
+        s_step = 6;
+        UE_LOGI("[DETECT] client verdict %s -- worn: found %d time(s), best strength %.2f, beep every %.2f s, light %ls; held: "
+                "found %d time(s), best strength %.2f, beep every %.2f s, light %ls",
+                s_worn.found && s_held.found ? "PASS" : "FAIL", s_worn.found, s_worn.powr, s_worn.maxt, s_worn.glow.c_str(),
+                s_held.found, s_held.powr, s_held.maxt, s_held.glow.c_str());
     }
 }
 
