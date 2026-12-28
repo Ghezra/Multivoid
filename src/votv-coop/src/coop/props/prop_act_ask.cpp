@@ -15,6 +15,7 @@
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_lines.h"
 #include "coop/props/prop_rest_park.h"
+#include "coop/props/prop_save_data.h"  // ApplyParkedBeforeTake
 #include "coop/props/snack_act.h"
 
 #include "ue_wrap/actors/prop.h"
@@ -228,6 +229,14 @@ sg::Verdict RunUnreadable(const ue_wrap::facts::Function& row, bool& said) {
     return sg::Verdict::Run;
 }
 
+// The host's own pocket or hold: a record that waits for its grip is written first, as the body carries off what the copy
+// holds. The uses that share HostPre leave the prop where it is, so the record goes on waiting there.
+sg::Verdict HostTake(void* target) {
+    const sg::Verdict v = HostPre(target);
+    if (v == sg::Verdict::Run) coop::prop_save_data::ApplyParkedBeforeTake(target);
+    return v;
+}
+
 // A take by the player's own hands or pocket: a puppet's body, a robot served for a client, runs untouched.
 sg::Verdict PrePocket(const sg::Call& c) {
     coop::net::Session* const s = LinkedSession();
@@ -237,7 +246,7 @@ sg::Verdict PrePocket(const sg::Call& c) {
     static bool sSaid = false;
     void* target = nullptr;
     const bool readable = ReadParam(sTarget, c, target);
-    if (s->role() == coop::net::Role::Host) return HostPre(target);
+    if (s->role() == coop::net::Role::Host) return HostTake(target);
     if (target) {   // client_park_rest: a pocket, as a hold, takes only a body that simulates (Hold's note below)
         coop::prop_rest_park::YieldToLook(target);
         coop::prop_rest_park::FreeStackOn(target);
@@ -278,7 +287,7 @@ sg::Verdict PreHold(const sg::Call& c) {
     static bool sSaid = false;
     bool readable = true;
     void* const target = HoldTarget(c, readable);
-    if (s->role() == coop::net::Role::Host) return HostPre(target);
+    if (s->role() == coop::net::Role::Host) return HostTake(target);
     // client_park_rest: Hold Object takes only a body that simulates, and a `manual` target comes with no look that gave a
     // parked copy its physics; the copy is given them now (prop_rest_park takes it back if the hand never does).
     if (target) {
