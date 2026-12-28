@@ -98,7 +98,7 @@ overwrite never races an irreversible act. A wash is the one act of a player tha
 body took off (`AtvWash`, `coop/interactables/atv_wash`): the host judges a client's by the tool in its hand and its reach and
 lowers its own copy, or hands the fall to the client that syncs the ATV. The battery is the host's (below), and its
 charge rides the condition block, up to the next tenth, under fuel's rule: the driver's copy alone drains by driving, the host
-takes its lower charge from an acked block, and a block neither fits a battery nor takes one out.
+takes its lower charge from an acked block and re-sends its own copy's charge, and a block neither fits a battery nor takes one out.
 
 ### Parts
 
