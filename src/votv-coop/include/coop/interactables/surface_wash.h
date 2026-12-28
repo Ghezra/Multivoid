@@ -28,13 +28,6 @@ void OnMessage(coop::net::Session& session, const coop::net::SurfaceWashPayload&
 // HOST: the values changed since this world began, to a client whose world is ready.
 void QueueConnectBroadcastForSlot(int slot);
 
-// What this machine's own bodies changed this session. For the drills.
-struct Taken {
-    uint32_t calls = 0;
-    float change = 0.f;
-};
-Taken TakenHere();
-
 // Session end: the counters are said and cleared, the changes not yet sent dropped, the senders' budgets filled.
 void OnDisconnect();
 

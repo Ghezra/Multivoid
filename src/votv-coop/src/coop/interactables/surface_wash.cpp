@@ -66,7 +66,6 @@ std::map<std::wstring, float> g_owed;  // by fixture: the change not yet sent
 std::set<std::wstring> g_changed;      // HOST: the fixtures changed since this world began
 uint32_t g_changedGen = 0;
 coop::net::IntentBucket g_wash[coop::net::kMaxPeers], g_use[coop::net::kMaxPeers];
-Taken g_taken;
 uint32_t g_sent = 0, g_applied = 0, g_refused = 0;
 
 uint64_t NowMs() {
@@ -146,10 +145,8 @@ void OnPost(const sg::Call& call) {
     coop::net::Session* const s = g_session.load(std::memory_order_acquire);
     const float* const clean = s ? CleanOf(call.object) : nullptr;
     if (!clean) return;
-    ++g_taken.calls;
     const float change = *clean - g_before;
     if (change == 0.f) return;
-    g_taken.change += change;
     const bool host = s->role() == coop::net::Role::Host;
     if (Off() || (!host && !coop::net_pump::IsInAnnouncedWorld(call.object))) return;  // a client's own load; the host announces none
     const std::wstring key = KeyOf(call.object);
@@ -249,12 +246,9 @@ void QueueConnectBroadcastForSlot(int slot) {
     if (told) UE_LOGI("surface_wash: slot %d told %d fixture(s) changed since this world began", slot, told);
 }
 
-Taken TakenHere() { return g_taken; }
-
 void OnDisconnect() {
     if (g_sent || g_applied || g_refused) UE_LOGI("surface_wash: session end -- sent=%u applied=%u refused=%u", g_sent, g_applied, g_refused);
     g_sent = g_applied = g_refused = 0;
-    g_taken = {};
     g_owed.clear();
     g_changed.clear();
     g_running = nullptr;
