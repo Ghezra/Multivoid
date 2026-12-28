@@ -17,4 +17,5 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/ride_drill.cpp
     src/coop/dev/child_release_drill.cpp
     src/coop/dev/deck_row_drill.cpp
+    src/coop/dev/disc_take_drill.cpp
 )

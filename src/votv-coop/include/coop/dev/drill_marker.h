@@ -85,7 +85,8 @@ enum class Tag : uint16_t {
     kRide = 72,          // the ride drill: a step's word in the top byte, its value below it
     kChildRelease = 73,  // the child release drill: the microwave the host names, the client's step words
     kDeckRow = 74,     // the deck row drill: the client's ready word, the host's play by its generation, the client's answer
-    kCount = 75,
+    kDiscTake = 75,   // the disc take drill: the disc the host names, the client's grip and the rows it pocketed
+    kCount = 76,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream
