@@ -2,7 +2,7 @@
   "as_of": "ddfb57681",
   "note": "measured on the working tree; as_of is HEAD at that moment",
   "counters": {
-    "md.files": 127,
+    "md.files": 128,
     "md.lines": 17389,
     "md.over_600": 0,
     "md.cyrillic": 74,
