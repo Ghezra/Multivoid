@@ -13,7 +13,7 @@
 
 namespace coop::net {
 
-inline constexpr uint16_t kProtocolVersion = 467;
+inline constexpr uint16_t kProtocolVersion = 468;
 
 // The build line. Ghezra/Multivoid's builds are their own line, shown "bg283" where upstream's are "b283": its numbers
 // are minted apart from upstream's, so the same number names two different wires. A line build sets kLineBit, and

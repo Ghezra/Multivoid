@@ -10,3 +10,6 @@ CFG_ENUM(week6_red, "week6_red", "dev", "off", "off|flyover_host|hole_host|gravg
 CFG_FLAG(krampus_owner_off, "krampus_owner_off", "dev", false, "VOTVCOOP_KRAMPUS_OWNER_OFF",
     "Developer red of the entity probe's krampustree (a client): its copy of the Krampus gets no owner, so nobody there sees "
     "it, as before (coop/creatures/npc_mirror_families).")
+CFG_FLAG(atv_wash_off, "atv_wash_off", "dev", false, "VOTVCOOP_ATV_WASH_OFF",
+    "Developer red of the entity probe's atvwash (every peer): a wash of an ATV another machine syncs stays on the copy it was "
+    "made on, so the syncer's next block puts the dirt back, as before (coop/interactables/atv_wash).")

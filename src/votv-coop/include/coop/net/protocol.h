@@ -1813,6 +1813,10 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 684,
+    // CLIENT->HOST: what this client's sponge or pressure washer took off the dirt of an ATV it does not sync
+    // (coop/interactables/atv_wash). The host judges it and lowers its own copy; HOST->CLIENT, to the ATV's syncer alone,
+    // when a client syncs it: a client's wash the host passed, or the host's own. Not pre-world. AtvWashPayload.
+    AtvWash = 685,
 
 
     // Client to host: this client's work on an ATV's wheels or spare (atv_part's op): a wheel unbolted, a held wheel
@@ -5920,6 +5924,13 @@ struct AtvPartIntentPayload {
 };
 static_assert(sizeof(AtvPartIntentPayload) == 44, "AtvPartIntentPayload must be 44 bytes");
 static_assert(sizeof(AtvPartIntentPayload) <= 256 - 20 - 8, "AtvPartIntentPayload must fit in one reliable datagram");
+
+// A wash of an ATV's body (AtvWash): what ATV_C::cleanSponge took off, summed to at least the condition block's dirt step.
+struct AtvWashPayload {
+    WireKey key;   // 32 -- the ATV's Key
+    float   fall;  // 4  -- above 0, at most 1 (the whole of an ATV's dirt)
+};
+static_assert(sizeof(AtvWashPayload) == 36, "AtvWashPayload must be 36 bytes");
 
 // The drone's state (DroneState): transform, activity, effect bits and the dust anchor.
 struct DroneStatePayload {

@@ -558,6 +558,8 @@ bool NailHammerMode();
 void NailHammerStep(coop::net::Session& session, bool host, uint64_t t);
 bool CamNameMode();
 void CamNameStep(coop::net::Session& session, bool host, uint64_t t);
+bool AtvWashMode();
+void AtvWashStep(coop::net::Session& session, bool host, uint64_t t);
 bool CreepMode();
 void CreepStep(coop::net::Session& session, bool host, uint64_t t);
 bool NailGroundMode();

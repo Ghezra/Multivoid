@@ -499,6 +499,10 @@ void Tick(coop::net::Session* session) {
         RakeStep(host, t);
         return;
     }
+    if (AtvWashMode()) {
+        AtvWashStep(*session, host, t);
+        return;
+    }
     if (SprayMode()) {
         SprayStep(host, t);
         return;
