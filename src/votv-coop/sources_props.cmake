@@ -55,6 +55,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_charger.cpp
     src/coop/props/prop_act_car_charger.cpp
     src/coop/props/prop_act_color.cpp
+    src/coop/props/prop_act_wheel.cpp
     src/coop/requester_feedback/refusal_line.cpp
     src/coop/props/prop_act_usedon.cpp
     src/coop/props/prop_act_hostact.cpp

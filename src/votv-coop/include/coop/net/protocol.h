@@ -1817,6 +1817,10 @@ enum class ReliableKind : uint16_t {
     // (coop/interactables/atv_wash). The host judges it and lowers its own copy; HOST->CLIENT, to the ATV's syncer alone,
     // when a client syncs it: a client's wash the host passed, or the host's own. Not pre-world. AtvWashPayload.
     AtvWash = 685,
+    // How clean a sink, a toilet or a shower is (coop/interactables/surface_wash). CLIENT->HOST: what this client's own body
+    // changed, above 0 a wash, below 0 a toilet's use, which the host judges; HOST->CLIENT: the value the host holds. Never
+    // relayed; not pre-world. SurfaceWashPayload.
+    SurfaceWash = 752,
 
 
     // Client to host: this client's work on an ATV's wheels or spare (atv_part's op): a wheel unbolted, a held wheel
@@ -4950,7 +4954,10 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // Color (coop/props/prop_act_color): op 1, a picked colour (four floats). ColorLook is
                                      // the colour, three floats. Each state kind is its family's own byte.
                                      Soap = 206, BatteryCharger = 207, CarCharger = 208, CarBattery = 209, Color = 210,
-                                     ColorLook = 211 };
+                                     ColorLook = 211,
+                                     // Wheel (coop/props/prop_act_wheel): a wash of a loose ATV wheel, op 1, what it took off
+                                     // its dirt (float, above 0, at most 1); state, the dirt (float).
+                                     Wheel = 212 };
 enum class PropActReason : uint8_t { Granted = 0, Gone = 1, WrongFamily = 2, Held = 3, Reach = 4, QueueFull = 5, Dead = 6 };
 inline constexpr uint8_t kPropActReasons = 7;   // Granted..Dead: the per-reason counter width
 
@@ -5931,6 +5938,13 @@ struct AtvWashPayload {
     float   fall;  // 4  -- above 0, at most 1 (the whole of an ATV's dirt)
 };
 static_assert(sizeof(AtvWashPayload) == 36, "AtvWashPayload must be 36 bytes");
+
+// SurfaceWash: a sink's, a toilet's or a shower's cleanliness, 0 dirty to 1 clean.
+struct SurfaceWashPayload {
+    WireKey key;    // 32 -- the fixture's Key
+    float   value;  // 4  -- a client's: the change, -0.16..1 and not 0; the host's: the value, 0..1
+};
+static_assert(sizeof(SurfaceWashPayload) == 36, "SurfaceWashPayload must be 36 bytes");
 
 // The drone's state (DroneState): transform, activity, effect bits and the dust anchor.
 struct DroneStatePayload {

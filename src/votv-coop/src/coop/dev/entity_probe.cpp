@@ -503,6 +503,10 @@ void Tick(coop::net::Session* session) {
         AtvWashStep(*session, host, t);
         return;
     }
+    if (SurfWashMode()) {
+        SurfWashStep(*session, host, t);
+        return;
+    }
     if (SprayMode()) {
         SprayStep(host, t);
         return;

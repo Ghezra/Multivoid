@@ -13,3 +13,6 @@ CFG_FLAG(krampus_owner_off, "krampus_owner_off", "dev", false, "VOTVCOOP_KRAMPUS
 CFG_FLAG(atv_wash_off, "atv_wash_off", "dev", false, "VOTVCOOP_ATV_WASH_OFF",
     "Developer red of the entity probe's atvwash (every peer): a wash of an ATV another machine syncs stays on the copy it was "
     "made on, so the syncer's next block puts the dirt back, as before (coop/interactables/atv_wash).")
+CFG_FLAG(surface_wash_off, "surface_wash_off", "dev", false, "VOTVCOOP_SURFACE_WASH_OFF",
+    "Developer red of the entity probe's surfwash (every peer): a wash of a sink, a toilet, a shower or a loose ATV wheel, and "
+    "a toilet's use, stay on the copy they were made on, as before (coop/interactables/surface_wash, coop/props/prop_act_wheel).")

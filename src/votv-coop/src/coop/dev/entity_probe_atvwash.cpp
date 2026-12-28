@@ -42,15 +42,34 @@ namespace AC = ue_wrap::atv_condition;
 // eight times; T+20-32: its left button held at the ATV. HOST T+35-47: the same with a washer of its own, the measure of what
 // the game's washer does to an ATV with no other machine in it. Slot 1, T+50-60: strokes of a sponge made twenty times as
 // strong; HOST T+63: the first verdict. Slot 2, T+64: it sits in the ATV and, its syncer, sets the dirt to 1 at T+76; slot 1,
-// T+80-90: the sponge again. HOST T+94: the second. Every peer, each 2 s (`[AWASH]`): the dirt, the syncer, what its own took.
+// T+80-90: the sponge again. HOST T+94: the second. Slot 2, T+95: dirt 1 again;
+// HOST T+99: its own wash of it, the third at T+104. Every peer, each 2 s (`[AWASH]`): the dirt, the syncer, what its own took.
 bool AtvWashMode() { return ArmIs("atvwash"); }
-
-namespace {
 
 float AwFloat(void* o, const wchar_t* name) {
     const int32_t off = o ? R::FindPropertyOffset(R::ClassOf(o), name) : -1;
     return off >= 0 ? *reinterpret_cast<const float*>(static_cast<const char*>(o) + off) : -1.f;
 }
+
+// What a drop thrown from `eye` at a target meets first: the target, or `*what` names it.
+bool AwSees(void* me, const ue_wrap::FVector& eye, const ue_wrap::FVector& atvAt, void* atv, std::wstring* what) {
+    constexpr uint8_t kSolid[5] = {0, 1, 2, 3, 4};  // static, dynamic, pawn, physics body, vehicle
+    ue_wrap::trace::Hit hit;
+    if (!ue_wrap::trace::SphereHitForObjects(me, eye, {atvAt.X, atvAt.Y, atvAt.Z + 30.f}, 12.f, kSolid, 5, nullptr, 0, &hit)) {
+        *what = L"(no trace)";
+        return false;
+    }
+    *what = hit.actor ? R::ClassNameOf(hit.actor) : L"(nothing)";
+    return hit.actor == atv;
+}
+
+bool AwHand(void* me, const wchar_t* fn) {
+    void* const hand = coop::hand_item::LocalHandActor();
+    ue_wrap::ParamFrame f(hand ? R::FindDispatchFunctionCached(R::ClassOf(hand), fn) : nullptr);
+    return f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(hand, f);
+}
+
+namespace {
 
 float AwDirt(void* atv) {
     AC::Snapshot s;
@@ -113,24 +132,6 @@ bool AwOpen(void* me, const ue_wrap::FVector& from, const ue_wrap::FVector& to) 
            !hit.blocked;
 }
 
-// What a drop thrown from `eye` at the ATV meets first: the ATV, or `*what` names it.
-bool AwSees(void* me, const ue_wrap::FVector& eye, const ue_wrap::FVector& atvAt, void* atv, std::wstring* what) {
-    constexpr uint8_t kSolid[5] = {0, 1, 2, 3, 4};  // static, dynamic, pawn, physics body, vehicle
-    ue_wrap::trace::Hit hit;
-    if (!ue_wrap::trace::SphereHitForObjects(me, eye, {atvAt.X, atvAt.Y, atvAt.Z + 30.f}, 12.f, kSolid, 5, nullptr, 0, &hit)) {
-        *what = L"(no trace)";
-        return false;
-    }
-    *what = hit.actor ? R::ClassNameOf(hit.actor) : L"(nothing)";
-    return hit.actor == atv;
-}
-
-bool AwHand(void* me, const wchar_t* fn) {
-    void* const hand = coop::hand_item::LocalHandActor();
-    ue_wrap::ParamFrame f(hand ? R::FindDispatchFunctionCached(R::ClassOf(hand), fn) : nullptr);
-    return f.valid() && f.Set<void*>(L"player", me) && ue_wrap::Call(hand, f);
-}
-
 }  // namespace
 
 void AtvWashStep(coop::net::Session& session, bool host, uint64_t t) {
@@ -139,6 +140,7 @@ void AtvWashStep(coop::net::Session& session, bool host, uint64_t t) {
     static coop::atv_wash::Taken s_was;
     static uint64_t s_next = 0, s_nextFill = 0, s_ready = 0, s_t0 = 0;
     static bool s_bad = false, s_wetBad = false, s_away = false, s_sat = false;
+    static const char* s_first = "";
     static coop::dev::atv_seat::SitTry s_sit;
     auto& reg = coop::players::Registry::Get();
     void* const me = reg.Local();
@@ -271,7 +273,18 @@ void AtvWashStep(coop::net::Session& session, bool host, uint64_t t) {
             const bool ok = driven && dirt >= 0.f && dirt < 0.95f;
             UE_LOGI("[AWASH] host: slot 1's sponge on slot 2's ATV: syncer %u, dirt 1.000 -> %.3f, %s", static_cast<unsigned>(v.syncerSlot),
                     dirt, ok ? "PASS" : driven ? "FAIL" : "INVALID");
-            UE_LOGI("[AWASH] verdict %s", !driven ? "INVALID" : ok && !s_bad && !s_wetBad ? "PASS" : "FAIL");
+            s_first = !driven ? "INVALID" : ok && !s_bad && !s_wetBad ? "PASS" : "FAIL";
+        } else if (s_did == 6 && T >= 99000u) {
+            s_did = 7;
+            ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(a.actor), L"cleanSponge"));
+            s_base = dirt;
+            const bool ran = f.valid() && f.Set<float>(L"clean", 100.f) && ue_wrap::Call(a.actor, f);  // 0.3 of its dirt, no player
+            UE_LOGI("[AWASH] host: its own wash of slot 2's ATV (ran %d): dirt %.3f -> %.3f here", ran ? 1 : 0, s_base, AwDirt(a.actor));
+        } else if (s_did == 7 && T >= 104000u) {
+            s_did = 8;
+            const bool set = s_base > 0.5f, ok = dirt >= 0.f && dirt < s_base - 0.2f;  // slot 1's sponge may have taken some first
+            UE_LOGI("[AWASH] host: 5 s after its own wash of slot 2's ATV the dirt is %.3f, %s", dirt, !set ? "INVALID" : ok ? "PASS" : "FAIL");
+            UE_LOGI("[AWASH] verdict %s", ok && set ? s_first : set ? "FAIL" : "INVALID");
             ArmDone();
         }
     } else if (slot == 1) {
@@ -350,6 +363,10 @@ void AtvWashStep(coop::net::Session& session, bool host, uint64_t t) {
             UE_LOGI("[AWASH] slot 2: beside the ATV (ok=%d)", beside(250.f) ? 1 : 0);
         }
         if (s_did == 1 && !s_sat && T >= 64000u) s_sat = coop::dev::atv_seat::TrySit(me, a.actor, s_sit);
+        if (s_did == 2 && T >= 95000u) {
+            s_did = 3;
+            AwSetDirt(a.actor, 1.f);
+        }
         if (s_did == 1 && T >= 76000u) {
             s_did = 2;
             UE_LOGI("[AWASH] slot 2: in the seat (%d), its syncer (%d), the ATV dirtied (ok=%d)",

@@ -107,12 +107,13 @@ void OnPost(const sg::Call& call) {
     if (now >= g_before) return;
     g_taken.fall += g_before - now;
     if (Off()) return;
-    if (!coop::net_pump::IsInAnnouncedWorld(call.object)) return;
+    const bool host = s->role() == coop::net::Role::Host;
+    if (!host && !coop::net_pump::IsInAnnouncedWorld(call.object)) return;  // a client's own load; the host announces none
     if (coop::atv_sync::OwnsTick(call.object)) return;  // this machine syncs it: its block carries the fall
     const std::wstring key = ue_wrap::atv::GetKeyString(call.object);
     if (!coop::atv_sync::AnnounceableAtvKey(key)) return;
     int to = 0;
-    if (s->role() == coop::net::Role::Host) {
+    if (host) {
         coop::atv_sync::TableView view{};
         if (!coop::atv_sync::ReadTable(key, view) || view.syncerSlot == 0) return;
         to = view.syncerSlot;

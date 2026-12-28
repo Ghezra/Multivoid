@@ -7,6 +7,18 @@ The base's bay window keeps its grime as a 1645x512 picture. Every draw on it is
 (`coop/object_content/kinds/window_grime`): [devices.md](devices.md) says how. The other windows' single dirt value is
 there too.
 
+## Sinks, toilets and showers
+
+Each keeps one saved value, `clean`, 0 dirty to 1 clean. A sponge's stroke or a pressure washer's drop raises it
+(`cleanSponge`), and a use of a toilet lowers it by a roll of 0.1 to 0.15. The value is the host's
+(`coop/interactables/surface_wash`). A client's body still runs at once on its own copy, and what it changed is asked of the
+host (`SurfaceWash`), small changes summed to a hundredth: the host judges the sender's world, the tool in its hand and its
+reach, changes its own copy and tells every client the value. The host's own washes and uses are told the same way. A refused
+sender is told the value the host holds. A joiner loads the values in the host's save, and is told again those that changed
+since the world began, for they may have moved while it loaded. The fixture is named by its save key. The entity probe's
+`surfwash` arm drives it, with the red `surface_wash_off`. A loose ATV wheel's dirt is a prop's: the Wheel family,
+[props-verbs.md](props-verbs.md).
+
 ## Whiteboards
 
 A whiteboard's picture is the same on every peer and the host judges it: upstream's object-content lane carries it, one
