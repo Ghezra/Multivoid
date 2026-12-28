@@ -362,7 +362,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::subsystems::power::OnDisconnect();
     coop::atv_part_intent::OnDisconnect();  // the session's part counters, the senders' budgets
     coop::atv_wash::OnDisconnect();  // the falls not yet sent, the senders' budgets
-    coop::surface_wash::OnDisconnect();  // the changes not yet sent, the fixtures changed
+    coop::surface_wash::OnDisconnect();  // the changes not yet sent
     coop::atv_sync::OnDisconnect(edge);  // on LastPeerLeft the host keeps its index and seat rows
     coop::atv_riders::OnDisconnect(edge);  // after the lane's end, so the seat table's exits reached the riders' subscribers
     coop::atv_passenger_judge::OnDisconnect();  // the riders seen dead or fallen

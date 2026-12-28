@@ -63,7 +63,7 @@ bool g_watchAsked = false;
 void* g_running = nullptr;  // the fixture whose watched body runs, and its value before it; no watched body runs inside one
 float g_before = 0.f;
 std::map<std::wstring, float> g_owed;  // by fixture: the change not yet sent
-std::set<std::wstring> g_changed;      // HOST: the fixtures changed since this world began
+std::set<std::wstring> g_changed;      // HOST: the fixtures changed since this world began; it outlives the last guest
 uint32_t g_changedGen = 0;
 coop::net::IntentBucket g_wash[coop::net::kMaxPeers], g_use[coop::net::kMaxPeers];
 uint32_t g_sent = 0, g_applied = 0, g_refused = 0;
@@ -250,7 +250,6 @@ void OnDisconnect() {
     if (g_sent || g_applied || g_refused) UE_LOGI("surface_wash: session end -- sent=%u applied=%u refused=%u", g_sent, g_applied, g_refused);
     g_sent = g_applied = g_refused = 0;
     g_owed.clear();
-    g_changed.clear();
     g_running = nullptr;
     for (auto& b : g_wash) b.Reset();
     for (auto& b : g_use) b.Reset();
