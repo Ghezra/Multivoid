@@ -96,8 +96,9 @@ turn a divergence into an item loss the host persists. The mirror's own accrual 
 overwrite never races an irreversible act. A wash is the one act of a player that lowers the body's dirt
 (`ATV_C::cleanSponge`: a sponge's stroke, a pressure washer's drop), so a machine that does not sync the ATV sends what its
 body took off (`AtvWash`, `coop/interactables/atv_wash`): the host judges a client's by the tool in its hand and its reach and
-lowers its own copy, or hands the fall to the client that syncs the ATV. The battery is the host's (below); each copy drains
-its own between the host's states.
+lowers its own copy, or hands the fall to the client that syncs the ATV. The battery is the host's (below), and its
+charge rides the condition block, up to the next tenth, under fuel's rule: the driver's copy alone drains by driving, the host
+takes its lower charge from an acked block, and a block neither fits a battery nor takes one out.
 
 ### Parts
 
