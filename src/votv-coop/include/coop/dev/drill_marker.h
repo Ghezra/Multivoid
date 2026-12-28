@@ -83,7 +83,8 @@ enum class Tag : uint16_t {
     kRadarMods = 70,    // the radar module drill: the host's plug and pull words, the clients' judgements of their copies
     kOil = 71,           // the oil stains' drill: a step's word in the top byte, a stain's place hash or a count below it
     kRide = 72,          // the ride drill: a step's word in the top byte, its value below it
-    kCount = 73,
+    kChildRelease = 73,  // the child release drill: the microwave the host names, the client's step words
+    kCount = 74,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream
