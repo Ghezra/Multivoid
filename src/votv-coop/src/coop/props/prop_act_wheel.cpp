@@ -17,6 +17,7 @@
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/props/prop_act_families.h"
+#include "coop/props/prop_act_host.h"
 #include "coop/props/prop_act_judge.h"
 #include "coop/props/prop_act_request.h"
 #include "coop/props/prop_act_state.h"
@@ -125,10 +126,10 @@ std::optional<Tally> Judge(N::Session& session, uint8_t slot, const N::PropActRe
     float fall = 0.f;
     if (!FallOf(req, fall)) return Tally::FitFamilyArg;
     if (!DirtOf(wheel)) return Tally::FitFamilyRule;
-    HI::ApplyOwedNow(session, slot);   // the hand the wash was made with
-    if (HI::HeldClassIsA(slot, kSpongeCls)) {
+    const std::wstring& hand = coop::prop_act_host::HandAtArrival().cls;   // the hand the wash was made with
+    if (HI::ClassNameIsA(hand, kSpongeCls)) {
         if (!EL::IntentTarget::ForClientIntent(session, slot, kSpongeReachUU).Authorize(wheel)) return Tally::FitFamilyRule;
-    } else if (!HI::HeldClassIsA(slot, kSprayCls)) {
+    } else if (!HI::ClassNameIsA(hand, kSprayCls)) {
         return Tally::FitFamilyHand;
     }
     return coop::prop_act_judge::TakeBudget(kFamilyId, slot) ? std::nullopt : std::optional<Tally>(Tally::FitFamilyBudget);
@@ -205,6 +206,7 @@ const PF::Family kFamily = {
     .ignoresReservation = true,
     .ignoresHold = true,
     .onReply = &OnReply,
+    .notesHand = true,
     .stateKind = kFamilyId,
     .stateClasses = kClasses,
     .read = &Read,
