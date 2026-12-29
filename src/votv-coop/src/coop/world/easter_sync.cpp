@@ -15,6 +15,7 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/requester_feedback/refusal_line.h"
 #include "l10n/l10n.h"
 #include "ue_wrap/core/call.h"
@@ -46,7 +47,7 @@ constexpr N::IntentBudget kBudget{2.0f, 2.0f};   // gives at a hand's pace, a sh
 N::Session* g_session = nullptr;
 bool g_watched = false;
 bool g_bypass = false;
-N::IntentBucket g_bucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_bucket;
 N::RefusalTally g_refusals{"easter_sync"};  // no tick of its own: flushed at each give
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
@@ -119,7 +120,7 @@ void OnGive(const N::EasterEggGivePayload& p, int senderSlot) {
 }
 
 void OnDisconnect() {
-    for (N::IntentBucket& b : g_bucket) b.Reset();
+    for (int i = 0; i < g_bucket.size(); ++i) g_bucket[i].Reset();
     g_refusals.Clear();
     g_session = nullptr;
 }

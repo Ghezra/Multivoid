@@ -25,6 +25,7 @@
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/requester_feedback/refusal_line.h"
 #include "l10n/l10n.h"
 #include "ue_wrap/core/call.h"
@@ -308,7 +309,7 @@ bool g_waitsDue = false;   // a rod or a catch came since they were last tried
 // HOST: a sender's asks, kAsksPerSecond a second with a burst of as many (a wheel's run of length changes is paced
 // by its sender at 100 ms, the casts and hooks by hand). Refusals summed per window.
 constexpr N::IntentBudget kBudget{static_cast<float>(kAsksPerSecond), static_cast<float>(kAsksPerSecond)};
-N::IntentBucket g_bucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_bucket;
 N::RefusalTally g_refusals{"fishing_sync"};
 uint32_t g_told = 0, g_asked = 0, g_shown = 0, g_refused = 0, g_ticksRefused = 0, g_expired = 0;
 
@@ -751,7 +752,7 @@ void OnDisconnect() {
     g_ownVel = {};
     g_waits.clear();
     g_waitsDue = false;
-    for (N::IntentBucket& b : g_bucket) b.Reset();
+    for (int i = 0; i < g_bucket.size(); ++i) g_bucket[i].Reset();
     g_refusals.Clear();
     g_told = g_asked = g_shown = g_refused = g_ticksRefused = g_expired = 0;
 }

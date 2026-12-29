@@ -22,6 +22,7 @@
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/props/prop_drive_host.h"
 #include "coop/props/prop_syncer.h"
 #include "coop/requester_feedback/refusal_line.h"
@@ -82,7 +83,7 @@ constexpr int kCap = 64;
 N::Session* g_session = nullptr;
 bool g_watched = false;
 void* g_applying = nullptr;  // CLIENT: the drone whose `upd` runs for the host's state
-N::IntentBucket g_moveBucket[N::kMaxPeers], g_switchBucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_moveBucket, g_switchBucket;
 N::RefusalTally g_refusals{"rdrone_sync"};
 struct Pilot { int slot = -1; uint64_t lastMs = 0; };
 std::unordered_map<uint32_t, Pilot> g_pilot;   // HOST: who flies each drone, by eid
@@ -458,8 +459,8 @@ void OnClientWorldReady() {
 void OnDisconnect() {
     OnClientWorldReady();
     g_known.clear();
-    for (N::IntentBucket& b : g_moveBucket) b.Reset();
-    for (N::IntentBucket& b : g_switchBucket) b.Reset();
+    for (int i = 0; i < g_moveBucket.size(); ++i) g_moveBucket[i].Reset();
+    for (int i = 0; i < g_switchBucket.size(); ++i) g_switchBucket[i].Reset();
     g_refusals.Clear();
     g_pilot.clear();
 }

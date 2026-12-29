@@ -17,6 +17,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/player/sleep_sync.h"
 #include "coop/world/anomaly_ask.h"
 
@@ -76,7 +77,7 @@ struct Rest {
     uint64_t endMs = 0;
     bool woke = false;       // this rest's wake ask was taken
 };
-Rest g_rest[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<Rest> g_rest;
 
 int32_t Today() {
     int32_t h = 0, m = 0, day = -1;
@@ -568,7 +569,7 @@ void OnDisconnect() {
     g_held.clear();
     g_thief.clear();
     g_giftDay = -1;
-    for (Rest& r : g_rest) r = Rest{};
+    for (int i = 0; i < g_rest.size(); ++i) g_rest[i] = Rest{};
     g_refusals.Clear();
 }
 

@@ -16,6 +16,7 @@
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/roster_ledger.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -48,7 +49,7 @@ uint32_t g_sent = 0, g_shown = 0, g_raysRefused = 0, g_cranks = 0;
 // hand on the host holds that item, and it keeps a hand's pace (a held crank steps a few times a second). A flame's end
 // is never refused, so no copy keeps a flame its holder put out. Refusals are summed per window.
 constexpr N::IntentBudget kFlameBudget{4.0f, 2.0f}, kCrankBudget{10.0f, 8.0f};
-N::IntentBucket g_flameBucket[N::kMaxPeers], g_crankBucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_flameBucket, g_crankBucket;
 N::RefusalTally g_refusals{"flame_sync"};
 uint32_t g_judgeRefused = 0;
 
@@ -223,8 +224,8 @@ void OnDisconnect() {
                 g_raysRefused, g_cranks);
     if (g_judgeRefused) UE_LOGI("flame_sync: session end -- client starts and cranks refused %u", g_judgeRefused);
     g_sent = g_shown = g_raysRefused = g_cranks = g_judgeRefused = 0;
-    for (N::IntentBucket& b : g_flameBucket) b.Reset();
-    for (N::IntentBucket& b : g_crankBucket) b.Reset();
+    for (int i = 0; i < g_flameBucket.size(); ++i) g_flameBucket[i].Reset();
+    for (int i = 0; i < g_crankBucket.size(); ++i) g_crankBucket[i].Reset();
     g_refusals.Clear();
     for (bool& b : g_on) b = false;
 }

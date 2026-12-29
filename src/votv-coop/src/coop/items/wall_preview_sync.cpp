@@ -16,6 +16,7 @@
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/roster_ledger.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
@@ -37,7 +38,7 @@ namespace OI = ue_wrap::object_index;
 namespace N  = coop::net;
 // HOST: a builder's preview rows at its own send pace, with slack.
 constexpr N::IntentBudget kBudget{20.0f, 20.0f};
-N::IntentBucket g_bucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_bucket;
 N::RefusalTally g_refusals{"wall_preview"};
 
 constexpr uint64_t kSendEveryMs = 100;  // a holder's preview, at most this often
@@ -229,7 +230,7 @@ void OnPeerLeft(uint8_t slot) {
 }
 
 void OnDisconnect() {
-    for (N::IntentBucket& b : g_bucket) b.Reset();
+    for (int i = 0; i < g_bucket.size(); ++i) g_bucket[i].Reset();
     g_refusals.Clear();
     for (Shown& s : g_shown) s = Shown{};
     g_sentAny = false;

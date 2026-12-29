@@ -10,6 +10,7 @@
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
 #include "coop/player/hand_item.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/session/net_pump.h"  // IsInAnnouncedWorld
 #include "ue_wrap/core/component_calls.h"
 #include "ue_wrap/core/hot_path_guard.h"
@@ -65,7 +66,7 @@ float g_before = 0.f;
 std::map<std::wstring, float> g_owed;  // by fixture: the change not yet sent
 std::set<std::wstring> g_changed;      // HOST: the fixtures changed since this world began; it outlives the last guest
 uint32_t g_changedGen = 0;
-coop::net::IntentBucket g_wash[coop::net::kMaxPeers], g_use[coop::net::kMaxPeers];
+coop::roster_ledger::PerSlotState<coop::net::IntentBucket> g_wash, g_use;
 uint32_t g_sent = 0, g_applied = 0, g_refused = 0;
 
 uint64_t NowMs() {
@@ -251,8 +252,8 @@ void OnDisconnect() {
     g_sent = g_applied = g_refused = 0;
     g_owed.clear();
     g_running = nullptr;
-    for (auto& b : g_wash) b.Reset();
-    for (auto& b : g_use) b.Reset();
+    for (int i = 0; i < g_wash.size(); ++i) g_wash[i].Reset();
+    for (int i = 0; i < g_use.size(); ++i) g_use[i].Reset();
 }
 
 }  // namespace coop::surface_wash

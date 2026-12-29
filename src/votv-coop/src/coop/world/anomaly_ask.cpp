@@ -3,6 +3,7 @@
 #include "coop/world/anomaly_ask.h"
 
 #include "coop/creatures/nisse_sync.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/world/halloween_sync.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -26,7 +27,7 @@ namespace N = coop::net;
 constexpr uint64_t kGapMs = 1000;   // one ask a second per sender
 
 std::atomic<N::Session*> g_session{nullptr};
-uint64_t g_lastAt[N::kMaxPeers] = {};
+coop::roster_ledger::PerSlotState<uint64_t> g_lastAt;
 
 }  // namespace
 
@@ -70,7 +71,7 @@ void OnAsk(N::Session&, uint8_t slot, const N::AnomalyAskPayload& p) {
 }
 
 void OnDisconnect() {
-    for (uint64_t& t : g_lastAt) t = 0;
+    for (int i = 0; i < g_lastAt.size(); ++i) g_lastAt[i] = 0;
     g_session.store(nullptr, std::memory_order_release);
 }
 

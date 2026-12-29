@@ -14,6 +14,7 @@
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/requester_feedback/refusal_line.h"
 #include "l10n/l10n.h"
 #include "ue_wrap/core/call.h"
@@ -44,7 +45,7 @@ uint32_t g_sent = 0, g_shown = 0, g_refused = 0;
 // HOST: a client's shot or open is judged before the host fires its copy and relays it: the sender lives, its hand on
 // the host holds an arir gun, and it keeps a trigger's pace. Refusals are summed per window.
 constexpr N::IntentBudget kBudget{4.0f, 2.0f};
-N::IntentBucket g_bucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_bucket;
 N::RefusalTally g_refusals{"arir_gun_sync"};
 uint32_t g_judgeRefused = 0;
 
@@ -165,7 +166,7 @@ void OnDisconnect() {
         UE_LOGI("arir_gun_sync: session end -- sent %u, shown %u, copies' beams refused %u, client asks refused %u", g_sent,
                 g_shown, g_refused, g_judgeRefused);
     g_sent = g_shown = g_refused = g_judgeRefused = 0;
-    for (N::IntentBucket& b : g_bucket) b.Reset();
+    for (int i = 0; i < g_bucket.size(); ++i) g_bucket[i].Reset();
     g_refusals.Clear();
 }
 

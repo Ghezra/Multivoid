@@ -10,6 +10,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/voice/voice_playback.h"
 
 #include "ue_wrap/core/call.h"
@@ -44,7 +45,7 @@ constexpr size_t kMaxClipFrames = 3000;   // a minute of voice at 20 ms a frame
 // end is never refused, so no copy keeps a stream its speaker stopped. Refusals are summed per window.
 constexpr float kReachCm = 800.f;
 constexpr N::IntentBudget kCueBudget{6.0f, 3.0f}, kFrameBudget{100.0f, 60.0f};
-N::IntentBucket g_cueBucket[N::kMaxPeers], g_frameBucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_cueBucket, g_frameBucket;
 N::RefusalTally g_refusals{"repeater_voice"};
 uint32_t g_judgeRefused = 0;
 constexpr uint64_t kFrameMs = 20;
@@ -398,8 +399,8 @@ void OnDisconnect() {
     for (int i = 0; i < kRepeaterChannels; ++i) EndVoice(g_pb, i);
     if (g_judgeRefused) UE_LOGI("repeater_voice: session end -- client cues and frames refused %u", g_judgeRefused);
     g_recorded = g_playedClip = g_playedStream = g_judgeRefused = 0;
-    for (N::IntentBucket& b : g_cueBucket) b.Reset();
-    for (N::IntentBucket& b : g_frameBucket) b.Reset();
+    for (int i = 0; i < g_cueBucket.size(); ++i) g_cueBucket[i].Reset();
+    for (int i = 0; i < g_frameBucket.size(); ++i) g_frameBucket[i].Reset();
     g_refusals.Clear();
 }
 

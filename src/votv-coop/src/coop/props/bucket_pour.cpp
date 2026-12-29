@@ -17,6 +17,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/props/bucket_sync.h"
 #include "coop/props/prop_damage_gate.h"
 #include "coop/props/prop_drive_host.h"
@@ -79,7 +80,7 @@ std::vector<Born> g_born;
 
 // HOST: per sender, a token bucket of blobs.
 constexpr N::IntentBudget kBlobBudget{static_cast<float>(kBurst), static_cast<float>(kBlobsPerSec)};
-N::IntentBucket g_bucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_bucket;
 N::RefusalTally g_refusals{"bucket_pour"};
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
@@ -248,7 +249,7 @@ void OnDisconnect() {
                 g_counts.spawned, g_counts.refused);
     g_counts = Counts{};
     g_born.clear();
-    for (N::IntentBucket& b : g_bucket) b.Reset();
+    for (int i = 0; i < g_bucket.size(); ++i) g_bucket[i].Reset();
     g_refusals.Clear();
 }
 

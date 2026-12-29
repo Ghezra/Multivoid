@@ -11,6 +11,7 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/requester_feedback/refusal_line.h"
 #include "l10n/l10n.h"
 #include "ue_wrap/core/log.h"
@@ -41,7 +42,7 @@ constexpr float kReach = 600.f;
 // HOST: a sender's clumps at the gun's pace (one a 150 ms use), a short run allowed. No tick of its own: the tally is
 // flushed at each shot.
 constexpr coop::net::IntentBudget kBudget{4.0f, 7.0f};
-coop::net::IntentBucket g_bucket[coop::net::kMaxPeers];
+coop::roster_ledger::PerSlotState<coop::net::IntentBucket> g_bucket;
 coop::net::RefusalTally g_refusals{"garbage_gun_sync"};
 
 coop::net::Session* g_session = nullptr;

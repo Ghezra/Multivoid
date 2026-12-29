@@ -13,6 +13,7 @@
 #include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/props/prop_key_index.h"
 #include "coop/props/prop_sound.h"
 #include "coop/props/prop_syncer.h"
@@ -42,7 +43,7 @@ namespace {
 namespace N  = coop::net;
 // HOST: a driver's stick asks at a throw's pace. No tick of its own: flushed at each ask.
 constexpr N::IntentBudget kBudget{4.0f, 2.0f};
-N::IntentBucket g_bucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_bucket;
 N::RefusalTally g_refusals{"velocity_stick"};
 namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
@@ -242,7 +243,7 @@ void OnStick(const N::VelocityStickPayload& p, uint8_t senderSlot, bool ask) {
 }
 
 void OnDisconnect() {
-    for (N::IntentBucket& b : g_bucket) b.Reset();
+    for (int i = 0; i < g_bucket.size(); ++i) g_bucket[i].Reset();
     g_refusals.Clear();
     g_stuck.Clear();
     g_hitRan.Clear();

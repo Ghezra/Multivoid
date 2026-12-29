@@ -1,6 +1,7 @@
 // coop/props/prop_rest_sync.cpp -- a client's resting copy of a keyed prop put where the host's rests. See the header.
 
 #include "coop/props/prop_drive_rules.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/props/prop_rest_sync.h"
 
 #include "coop/config/config.h"
@@ -92,7 +93,7 @@ struct Outbox {
     N::PropRestPosePayload batch{};
     Clock::time_point batchSince{};
 };
-Outbox g_out[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<Outbox> g_out;
 Clock::time_point g_lastHostTick{};
 
 // Props that moved under no row (the coast cap refused one, a slide by a puppet that no client claimed): watched until
@@ -479,7 +480,7 @@ void OnDisconnect() {
                 static_cast<unsigned long long>(g_rowsSent), static_cast<unsigned long long>(g_passesSent),
                 static_cast<unsigned long long>(g_applied), g_maxCm, static_cast<unsigned long long>(g_agreed),
                 static_cast<unsigned long long>(g_skipped), static_cast<unsigned long long>(g_endMoves));
-    for (Outbox& o : g_out) o = Outbox{};
+    for (int i = 0; i < g_out.size(); ++i) g_out[i] = Outbox{};
     g_pending.clear();
     g_watch.clear();
     g_endMoves = 0;

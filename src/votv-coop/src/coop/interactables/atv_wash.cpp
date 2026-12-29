@@ -12,6 +12,7 @@
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
 #include "coop/player/hand_item.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/session/net_pump.h"  // IsInAnnouncedWorld
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
@@ -52,7 +53,7 @@ bool g_watchAsked = false;
 void* g_washing = nullptr;   // the ATV whose cleanSponge body runs, and its dirt before it; the body runs no watched body
 float g_before = 0.f;
 std::map<std::wstring, float> g_owed;  // by ATV: the falls not yet sent
-coop::net::IntentBucket g_buckets[coop::net::kMaxPeers];
+coop::roster_ledger::PerSlotState<coop::net::IntentBucket> g_buckets;
 Taken g_taken;
 uint32_t g_sent = 0, g_applied = 0, g_handed = 0, g_refused = 0;
 
@@ -197,7 +198,7 @@ void OnDisconnect() {
     g_taken = {};
     g_owed.clear();
     g_washing = nullptr;
-    for (auto& b : g_buckets) b.Reset();
+    for (int i = 0; i < g_buckets.size(); ++i) g_buckets[i].Reset();
 }
 
 }  // namespace coop::atv_wash

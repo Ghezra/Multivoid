@@ -14,6 +14,7 @@
 #include "coop/net/wire_key_util.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/props/prop_synth_key.h"
 #include "coop/requester_feedback/refusal_line.h"
 #include "l10n/l10n.h"
@@ -99,7 +100,7 @@ std::unordered_map<std::wstring, Doll> g_dolls;   // by save key: HOST every dol
 std::unordered_map<std::wstring, int> g_heldBy;   // HOST: a doll a client drags now, by key
 // HOST: a dragger's poses at its send pace (10 a second) with slack; a doll another client drags is refused.
 constexpr N::IntentBudget kBudget{20.0f, 15.0f};
-N::IntentBucket g_bucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_bucket;
 N::RefusalTally g_refusals{"doll_sync"};
 std::vector<std::pair<void*, R::SlotId>> g_born;    // dolls the object index announced, keyed at the next tick
 ue_wrap::CachedObjRef g_hostHeld;                  // HOST: the doll the host's own player drags
@@ -455,7 +456,7 @@ void SendJoin(int slot) {
 }
 
 void OnDisconnect() {
-    for (N::IntentBucket& b : g_bucket) b.Reset();
+    for (int i = 0; i < g_bucket.size(); ++i) g_bucket[i].Reset();
     g_refusals.Clear();
     g_dolls.clear();
     g_heldBy.clear();

@@ -6,6 +6,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/requester_feedback/requester_feedback.h"
 #include "coop/text/utf8_codec.h"
 
@@ -17,7 +18,7 @@
 namespace coop::refusal_line {
 namespace {
 constexpr uint64_t kTellEveryMs = 5000;
-uint64_t g_toldAt[coop::net::kMaxPeers] = {};
+coop::roster_ledger::PerSlotState<uint64_t> g_toldAt;
 }  // namespace
 
 void Tell(coop::net::Session& session, uint8_t slot, const char* line) {

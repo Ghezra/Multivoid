@@ -23,6 +23,7 @@
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/session/teleport_client.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/call.h"
@@ -267,7 +268,7 @@ void OnPartPost(const sg::Call& c) { NotePassed(c.object); }
 sg::Verdict OnTpPre(const sg::Call&) { return IsClient() ? sg::Verdict::Cancel : sg::Verdict::Run; }
 // A beam's trip ends nowhere the game says: its tp runs every frame a body stands in it, so a slot's orders are one a
 // second, read from the clock at the call, the only thing that tells one trip from the next.
-uint64_t g_tpAt[N::kMaxPeers] = {};
+coop::roster_ledger::PerSlotState<uint64_t> g_tpAt;
 sg::Verdict OnTeleportPre(const sg::Call& c) {
     // A teleport beam, or a class that descends from one (the teleport orb).
     if (!IsHost() || !IsA(c.callerObject, L"prop_wireComponent_tpBeam_C")) return sg::Verdict::Run;
@@ -677,7 +678,7 @@ void OnDisconnect() {
     g_heldSwitch.clear();
     g_askedSwitch.clear();
     ForgetWires();
-    for (uint64_t& t : g_tpAt) t = 0;
+    for (int i = 0; i < g_tpAt.size(); ++i) g_tpAt[i] = 0;
     g_holding = false;
 }
 

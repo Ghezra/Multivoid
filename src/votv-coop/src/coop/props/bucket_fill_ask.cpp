@@ -17,6 +17,7 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/dev/perf_probe.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/props/prop_element_tracker.h"
 #include "coop/props/prop_record_awaits.h"
 #include "ue_wrap/actors/bucket.h"
@@ -63,7 +64,7 @@ constexpr float kFillEps = 0.5f;
 constexpr float kFillReachCm = 300.f;
 // HOST: a sender's fill asks as its bucket's water rises. No tick of its own: flushed at each ask.
 constexpr N::IntentBudget kBudget{8.0f, 8.0f};
-N::IntentBucket g_bucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_bucket;
 N::RefusalTally g_refusals{"bucket_fill"};
 // The host's copy of a carried bucket is the copy in the sender's hand mirror, which stands where the puppet's hand is, not
 // where the sender's own view holds it: the water it must stand in is widened by this much, and the surface raised by it.

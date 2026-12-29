@@ -16,6 +16,7 @@
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/world/ambient_births.h"
 #include "coop/world/anomaly_ask.h"
 #include "coop/world/world_actor_sync.h"
@@ -47,7 +48,7 @@ namespace {
 namespace N  = coop::net;
 // HOST: a sender's digs at a shovel's pace.
 constexpr N::IntentBudget kBudget{2.0f, 1.0f};
-N::IntentBucket g_bucket[N::kMaxPeers];
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_bucket;
 N::RefusalTally g_refusals{"hexpillar_sync"};
 namespace R  = ue_wrap::reflection;
 namespace sg = ue_wrap::script_gate;
@@ -76,7 +77,7 @@ std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
 uint64_t g_nextPass = 0;
 ue_wrap::ObjectMap<float> g_sentRise;   // HOST: every pillar born (the birth hub), and the `a` last sent
-std::vector<ue_wrap::CachedObjRef> g_join[N::kMaxPeers];   // HOST: a joiner's pillars, sent in batches
+coop::roster_ledger::PerSlotState<std::vector<ue_wrap::CachedObjRef>> g_join;   // HOST: a joiner's pillars, sent in batches
 void* g_pillars[kCap];
 ue_wrap::FVector g_at{};                       // CLIENT: the place 151 named
 bool g_haveAt = false;
@@ -354,11 +355,11 @@ void OnDigAsk(uint8_t slot, float x, float y, float z) {
 }
 
 void OnDisconnect() {
-    for (N::IntentBucket& b : g_bucket) b.Reset();
+    for (int i = 0; i < g_bucket.size(); ++i) g_bucket[i].Reset();
     g_refusals.Clear();
     g_nextPass = 0;
     g_sentRise.Clear();
-    for (auto& q : g_join) q.clear();
+    for (int i = 0; i < g_join.size(); ++i) g_join[i].clear();
     g_pending.clear();
     g_haveAt = false;
     g_ended = 0;
