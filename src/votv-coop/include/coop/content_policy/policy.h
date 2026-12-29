@@ -30,6 +30,9 @@ enum class Downloads : uint8_t { None, Listed, All };
 // (bump a generation, repaint) registers with OnChange.
 Downloads DownloadsOf(Kind kind);
 bool MayShow(Kind kind);
+// Whether this process shows a file another player gave: MayShow on a client; a host, which no window asks, shows one
+// unless its own content.custom is off. Any thread.
+bool ShowsOthers(Kind kind);
 
 // Called on the game thread after an effective change of DownloadsOf or MayShow for `kind`, in registration order. The
 // list only grows (a registration is never removed), and a function registers once, at boot, game thread.

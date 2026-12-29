@@ -19,6 +19,11 @@ struct Built {
     std::vector<uint8_t> pak;
 };
 
+// How far, in cm, the farthest bone of the table stands from its reference place; infinite when one is missing or a number
+// is not finite. And whether a skeleton so far off can be built on: within 1 cm.
+double SkeletonOffBy(const ue_wrap::skeletal_mesh_package::SkeletonData& skeleton);
+bool SkeletonHolds(double offBy);
+
 // `skin` is one Check accepted. `skeleton` is held to the table by the places of the bones, not as a whole body: each
 // bone of the table within 1 cm of its reference place, and every bone's rotation, place and scale finite. nullptr when
 // built; otherwise why not, for a log line, with `out` empty.

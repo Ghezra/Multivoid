@@ -116,6 +116,7 @@ MS_FAILCLOSED_KEPT(content_keep, kContent, L10N_MARK("Content cache"),
                         "Over the limit the oldest go first. Nothing: deletes them all, and every join downloads again. "
                         "The model catalog keeps its own files, whatever is chosen here."),
               OptionsContentKeep)
+MS_SERVER_CHECK(content_guest_skins, kContent)
 MS_ACTION(content_clear, kContent, L10N_MARK("Clear the content cache"),
           L10N_MARK("Deletes what servers sent and the model catalog's files. A server can tell whether this PC already has "
                     "a file it names, also one from another server; clearing takes that away."),

@@ -195,10 +195,10 @@ constexpr bool IsClientRelayableReliableKind(ReliableKind k) {
     // itself to every client but the asker.
     // PictureId is not relayable: the host's picture table is the host's alone, and a client's copy is refused at the host's
     // receive edge. FileWant likewise: it is addressed to the host, which answers the sender's slot alone.
-    // FileDeny likewise: the host's answer to one slot's Want, refused at a client's receive edge as an authored kind.
+    // FileDeny likewise: the answer to a Want, the host's to one slot or a client's to the host.
     // ContentListEnd likewise: the host's word to one joiner that its list of files is whole.
     // PrinterModelRow likewise: the host's own table of the files it made, refused at the host's receive edge.
-    // SkinRow likewise: the skin file the host gives out, refused at the host's receive edge.
+    // SkinRow likewise: a client's names its own file to the host, which takes the file and names it to the others itself.
     // WindowDraw likewise: the host's numbered draw of its window, refused at a client's receive edge as an authored kind.
     // WindowWant likewise: it is addressed to the host, which answers the sender's slot alone.
     // PortablePcLidState is not relayable: the host applies a client's lid line and sends it on itself, the author included.

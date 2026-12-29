@@ -80,10 +80,10 @@ void Decide(int slot) {
                     kAskedNamesMax);
         }
     }
-    // The server's skin is asked for only while its row stands and the player lets skins show; while it is downloaded or
+    // A server's skin is asked for only while its row stands and the player lets skins show; while it is downloaded or
     // built there is no verdict and the backup stands.
     if (server && !Red::Is(Red::Arm::NoConverge) && coop::file_skins::RowStands(id) &&
-        coop::content_policy::MayShow(coop::content_policy::Kind::Skins)) {
+        coop::content_policy::ShowsOthers(coop::content_policy::Kind::Skins)) {
         const auto can = coop::client_model::CanWear(coop::skins::HostSkinName(id));
         if (can != coop::client_model::Wearable::Making)
             verdict = can == coop::client_model::Wearable::Yes ? Verdict::Yes : Verdict::No;
@@ -124,8 +124,11 @@ void Decide(int slot) {
 
 void OnRecord(int slot, const coop::net::SkinRecord&) { Decide(slot); }
 
-// The server's skin is the host's, slot 0's, alone.
-void OnServerSkin(coop::file_skins::ServerChange) { Decide(0); }
+// Any slot may wear a skin file the server gives out: the host its own, a guest one the host holds.
+void OnServerSkin(coop::file_skins::ServerChange) {
+    for (int slot = 0; slot < coop::roster_ledger::kMaxSlots; ++slot)
+        if (coop::roster_ledger::Get(slot).record.tag == coop::net::kSkinTagServer) Decide(slot);
+}
 
 // The ledger cleared this slot's state before it told this: the new occupant starts from its own record.
 void OnReplaced(int slot, const coop::roster_ledger::Row&, const coop::roster_ledger::Row& incoming) {

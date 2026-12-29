@@ -570,6 +570,12 @@ CFG_SCOPE(voice_radio_reach_all, Server)
 CFG_PLACE(voice_radio_reach_all, Settings)
 CFG_ROWFLAGS(voice_radio_reach_all, kRowServer | kRowReplicated | kRowLive | kRowNotify)
 CFG_LABEL(voice_radio_reach_all, L10N_MARK("Radio reaches everyone"))
+CFG_FLAG(content_guest_skins, "content.guest_skins", "ui", true, nullptr,
+    L10N_MARK("A player's own skin file is sent to you and to the players who allow player skins. Off: they see the backup skin."))
+CFG_SCOPE(content_guest_skins, Server)
+CFG_PLACE(content_guest_skins, Settings)
+CFG_ROWFLAGS(content_guest_skins, kRowServer | kRowReplicated | kRowLive | kRowNotify)
+CFG_LABEL(content_guest_skins, L10N_MARK("Show players in their own skins"))
 CFG_FLAG(chat_joins, "chat.joins", "ui", true, nullptr,
     L10N_MARK("When other players connect, join and leave. Off: nobody in your game sees them, you included."))
 CFG_SCOPE(chat_joins, Server)

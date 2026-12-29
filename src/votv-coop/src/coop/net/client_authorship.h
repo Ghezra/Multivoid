@@ -46,6 +46,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::HandRecord:
     case ReliableKind::RoombaIntent:
     case ReliableKind::FileWant:      // a client asks for a file the host announced
+    case ReliableKind::FileDeny:      // a client's refusal of the host's Want for its own file
+    case ReliableKind::SkinRow:       // the skin file a client wears and gives the host
     case ReliableKind::RdroneAsk:
     case ReliableKind::BucketPourAsk:
     case ReliableKind::BucketFillAsk:
@@ -380,10 +382,8 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::TvCameraState:
     case ReliableKind::BuildPieceAnswer:
     case ReliableKind::PictureId:     // the host's picture table: no client authors a row
-    case ReliableKind::FileDeny:      // the host's refusal of a Want: no client authors one
     case ReliableKind::ContentListEnd: // the host has announced every file it offers: no client authors it
     case ReliableKind::PrinterModelRow: // the file the host made of its printer model: no client authors a row
-    case ReliableKind::SkinRow:       // the skin file the host gives out: no client authors a row
     case ReliableKind::WindowDraw:    // the host's numbered draw of its window: no client authors one
     case ReliableKind::Ping:          // the host's mark for everybody: a client's copy is a forged ping
     case ReliableKind::DreamerState:  // the host's waiting dreamer

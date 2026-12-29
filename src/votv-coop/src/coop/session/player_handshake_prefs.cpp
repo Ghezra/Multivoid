@@ -121,15 +121,22 @@ void ResendToOthers(net::Session& session, uint8_t slot, net::ReliableKind kind,
     }
 }
 
+// A guest's own skin file, whether the host holds it or not. The host naming it, or no more, is no change of skin.
+bool IsGuestFile(uint8_t slot, const net::SkinRecord& record) {
+    return slot != 0 && (record.tag == net::kSkinTagOwn || record.tag == net::kSkinTagServer);
+}
+
 // A peer's changed record taken: stored, and its line said when the worn name moved with it.
 void TakeSkinRecord(uint8_t slot, const net::SkinRecord& record) {
-    const bool wornChanged = Worn(coop::roster_ledger::Get(slot).record) != Worn(record);
+    const net::SkinRecord was = coop::roster_ledger::Get(slot).record;
+    const bool wornChanged = Worn(was) != Worn(record) && !(IsGuestFile(slot, was) && IsGuestFile(slot, record));
     StoreSkinForSlot(slot, record);
     if (wornChanged) PushSkinChangedLine(slot, Worn(record));
 }
 
 // Host: one client's change applied -- taken, and re-sent to the others as it came.
-void ApplySkinChange(net::Session& session, uint8_t slot, const net::SkinRecord& record) {
+void ApplySkinChange(net::Session& session, uint8_t slot, const net::SkinRecord& asked) {
+    const net::SkinRecord record = AsGiven(slot, asked);  // by what the host holds now
     TakeSkinRecord(slot, record);
     ResendToOthers(session, slot, net::ReliableKind::SkinChange, BuildSkinChangePayload(slot, record));
     ++g_prefApplies[slot][0];
@@ -338,6 +345,19 @@ void AnnounceLocalSkin(net::Session& session, const net::SkinRecord& record) {
             static_cast<unsigned>(record.backup), static_cast<unsigned>(selfSlot));
 }
 
+void GuestFileMoved(net::Session& session, int slot) {
+    UE_ASSERT_GAME_THREAD("GuestFileMoved");
+    if (session.role() != net::Role::Host || slot < 1 || slot >= net::kMaxPeers) return;
+    const coop::roster_ledger::Row& row = coop::roster_ledger::Get(slot);
+    const uint8_t s = static_cast<uint8_t>(slot);
+    if (!row.occupied() || !IsGuestFile(s, row.record)) return;
+    net::SkinRecord own{row.record.backup, net::kSkinTagOwn, {}};
+    const net::SkinRecord record = AsGiven(slot, std::move(own));
+    if (record == row.record) return;
+    TakeSkinRecord(s, record);
+    ResendToOthers(session, s, net::ReliableKind::SkinChange, BuildSkinChangePayload(s, record));
+}
+
 bool HandleSkinChange(net::Session& session,
                       const net::Session::ReliableMessage& msg) {
     UE_ASSERT_GAME_THREAD("ledger row skin (HandleSkinChange)");
@@ -355,7 +375,8 @@ bool HandleSkinChange(net::Session& session,
                         verdict == pw::SkinVerdict::FalseLayout ? "record malformed" : "record names no skin");
         return true;
     }
-    record = pw::AsTaken(std::move(record), describedSlot);  // before it is stored or passed on
+    // Before it is stored or passed on.
+    record = AsGiven(describedSlot, pw::AsTaken(std::move(record), session.role() == net::Role::Client));
 
     if (session.role() == net::Role::Host) {
         // Forgery guard: a client may only change ITS OWN skin.

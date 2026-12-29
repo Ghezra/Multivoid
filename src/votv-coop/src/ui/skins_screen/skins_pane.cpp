@@ -112,9 +112,10 @@ std::string WhoSees(const V::Tile& tile, const Context& context) {
     char line[512] = "";
     if (!tile.file.empty()) {
         if (tile.adult) return l10n::T("Others see your backup skin: adult skins are not shared yet.");
-        const char* const form = context.guest
-                                     ? l10n::T("Only you see it. Others see your backup skin: %s.")
-                                     : l10n::T("Guests who allow player skins see it. Others see your backup skin: %s.");
+        const char* const form =
+            !context.guest       ? l10n::T("Guests who allow player skins see it. Others see your backup skin: %s.")
+            : context.guestShown ? l10n::T("Players who allow player skins see it. Others see your backup skin: %s.")
+                                 : l10n::T("Only you see it. Others see your backup skin: %s.");
         if (l10n::Fmt(line, sizeof(line), form, context.backup.c_str()) < 0) return {};
     } else if (coop::skins::OthersMayLack(tile.name)) {
         if (l10n::Fmt(line, sizeof(line), l10n::T("Players without this pack see your backup skin: %s."),

@@ -190,10 +190,10 @@ bool HandlePropDeviceEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::FileWant: {
-        // CLIENT->HOST (coop/content_fetch). Exact length; any kind and any 32 bytes: a kind nobody registered is dropped and an
-        // id the host does not give out is denied, both tallied by the module. A wrong way or length is dropped and tallied.
+        // CLIENT->HOST, and HOST->ONE CLIENT for that client's own file (coop/content_fetch). Exact length; any kind and any 32
+        // bytes: a kind nobody registered is dropped and an id not given out here is denied, both tallied by the module.
         net::FileWantPayload p{};
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(p)) {
+        if ((session.role() == net::Role::Client) != (msg.senderPeerSlot == 0) || msg.payloadLen != sizeof(p)) {
             ::coop::content_fetch::NoteWireRefusal(msg.senderPeerSlot, "a file Want the wrong way or of the wrong length");
             break;
         }
@@ -204,10 +204,10 @@ bool HandlePropDeviceEvent(net::Session& session,
         break;
     }
     case net::ReliableKind::FileDeny: {
-        // HOST->ONE CLIENT (coop/content_fetch). Exact length; `why` is one of the three reasons. A file the client has no ask
-        // for is tallied by the module that ends the ask; a wrong way, length or reason here.
+        // The other answer to a FileWant, either way (coop/content_fetch). Exact length; `why` is one of the three reasons. A
+        // file with no ask out is tallied by the module that ends the ask; a wrong way, length or reason here.
         net::FileDenyPayload p{};
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(p)) {
+        if ((session.role() == net::Role::Client) != (msg.senderPeerSlot == 0) || msg.payloadLen != sizeof(p)) {
             ::coop::content_fetch::NoteWireRefusal(msg.senderPeerSlot, "a file denial the wrong way or of the wrong length");
             break;
         }
@@ -218,7 +218,7 @@ bool HandlePropDeviceEvent(net::Session& session,
         }
         ::coop::content_fetch::Id id{};
         std::memcpy(id.data(), p.id, id.size());
-        ::coop::content_fetch::OnDeny(p.kind, id, static_cast<::coop::content_fetch::DenyWhy>(p.why));
+        ::coop::content_fetch::OnDeny(msg.senderPeerSlot, p.kind, id, static_cast<::coop::content_fetch::DenyWhy>(p.why));
         break;
     }
     case net::ReliableKind::ContentListEnd: {
@@ -234,7 +234,8 @@ bool HandlePropDeviceEvent(net::Session& session,
     case net::ReliableKind::PictureId:
     case net::ReliableKind::PrinterModelRow:
     case net::ReliableKind::SkinRow:
-        // HOST->CLIENTS, a custom content kind's row (coop/content_policy/content_lanes): the kind's module judges the way,
+        // A custom content kind's row (coop/content_policy/content_lanes), HOST->CLIENTS; a SkinRow also a client's to the host,
+        // of its own file. The kind's module judges the way,
         // the sender, the length and the content, and drops and tallies what fails.
         ::coop::content_policy::content_lanes::Row(msg.kind, msg.senderPeerSlot, session.role() == net::Role::Client,
                                                    msg.payload, msg.payloadLen);

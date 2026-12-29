@@ -4,6 +4,7 @@
 
 #include "coop/atomic_file/atomic_file.h"
 #include "coop/dev/own_skin_red.h"  // [dev] the drill's red arm of the pak, and the skin it holds as being made
+#include "coop/dev/server_skin_red.h"  // [dev] a reading of the skeleton spoiled once
 #include "coop/player/local_body.h"
 #include "coop/player/skin_preview.h"
 #include "coop/player/skin_registry.h"
@@ -54,7 +55,8 @@ namespace FS = coop::file_skins;
 using clock = std::chrono::steady_clock;
 
 constexpr size_t kKept = 4;                // skins kept from collection
-constexpr auto kServerPace = std::chrono::seconds(1);  // between the starts of two builds of a server's skin
+constexpr auto kServerPace = std::chrono::seconds(1);  // between the starts of two builds of the server's skins
+constexpr int kReadingsMax = 5;            // of the skeleton in a world, one a tick
 constexpr double kStepWarnMs = 10.0;       // a game-thread step longer than this is a warning
 constexpr const wchar_t* kMountPoint = L"../../../";
 
@@ -91,12 +93,12 @@ std::array<std::string, kKept> g_recent;   // the skins kept from collection, ne
 std::map<std::string, Failure> g_failed;
 std::deque<std::string> g_queue;
 std::optional<Job> g_job;
-std::shared_ptr<const Skin> g_want;        // the server's skin asked for and not started
-std::string g_wantName;                    // and its name
-std::optional<std::pair<std::string, Failure>> g_serverFailed;  // the server's skin that failed, by name
+std::deque<std::pair<std::string, std::shared_ptr<const Skin>>> g_wants;  // the server's skins asked for and not started
+std::map<std::string, Failure> g_serverFailed;  // the server's skins that failed
 clock::time_point g_serverStarted{};
 std::shared_ptr<const SK::SkeletonData> g_skeleton;
 bool g_noSkeleton = false;                 // the skeleton was not read in this world
+int g_badReadings = 0;                     // in this world
 bool g_worldChanged = false;
 
 double Ms(clock::time_point from) { return std::chrono::duration<double, std::milli>(clock::now() - from).count(); }
@@ -109,8 +111,9 @@ void TakeWorldChange() {
     if (!g_worldChanged) return;
     g_worldChanged = false;
     g_noSkeleton = false;
-    for (auto it = g_failed.begin(); it != g_failed.end();) it = it->second.world ? g_failed.erase(it) : ++it;
-    if (g_serverFailed && g_serverFailed->second.world) g_serverFailed.reset();
+    g_badReadings = 0;
+    for (auto* const failed : {&g_failed, &g_serverFailed})
+        for (auto it = failed->begin(); it != failed->end();) it = it->second.world ? failed->erase(it) : ++it;
 }
 
 std::wstring Hex(const std::array<uint8_t, 32>& id) {
@@ -227,7 +230,7 @@ void Fail(const std::string& why, bool world) {
     UE_LOGW("skin_maker: %s could not be made: %s", g_job->name.c_str(), why.c_str());
     const bool server = g_job->given != nullptr;
     if (!server) g_failed[g_job->name] = Failure{world};
-    else if (!g_job->orphaned) g_serverFailed = std::make_pair(g_job->name, Failure{world});
+    else if (!g_job->orphaned) g_serverFailed[g_job->name] = Failure{world};
     g_job.reset();
     if (server) FS::ServerSkinChanged(FS::ServerChange::Failed);
 }
@@ -298,6 +301,24 @@ void Post() {
     });
 }
 
+std::wstring PathOf(void* object) {
+    void* const package = R::OuterOf(object);
+    return (package ? R::ToString(R::NameOf(package)) + L"." : std::wstring()) + R::ToString(R::NameOf(object));
+}
+
+// The reference pose of `mesh` read off an actor stood at `at` and destroyed again; why not, or nullptr.
+const char* ReadPose(void* mesh, const ue_wrap::FVector& at, SK::SkeletonData& out) {
+    static void* const cls = R::FindClass(L"SkeletalMeshActor");
+    void* const actor = cls ? E::SpawnActor(cls, at) : nullptr;
+    if (!actor) return "no component with Dr. Kel's mesh could be stood";
+    E::SetActorEnableCollision(actor, false);
+    const int32_t off = R::FindPropertyOffset(R::ClassOf(actor), L"SkeletalMeshComponent");
+    void* const comp = off >= 0 ? *reinterpret_cast<void**>(static_cast<uint8_t*>(actor) + off) : nullptr;
+    const bool read = comp && E::SetSkeletalMesh(comp, mesh) && ue_wrap::live_skeleton::ReadSkeleton(comp, out);
+    E::DestroyActor(actor);
+    return read ? nullptr : "the skeleton was not read";
+}
+
 // The skeleton read once, off an actor with no anim class given Dr. Kel's own mesh: the engine fills the reference pose
 // while the mesh is set, so the actor is spawned, read and destroyed in this one call, and nothing of it is drawn.
 // Waits while no such mesh is at hand: in a world the player's body gives it, in the menu the preview's mannequin.
@@ -318,20 +339,24 @@ void StepSkeleton() {
     }
     const auto t0 = clock::now();
     g_noSkeleton = true;  // until it is read, so a read that faults does not stand another actor at each tick
-    static void* const cls = R::FindClass(L"SkeletalMeshActor");
-    void* const actor = cls ? E::SpawnActor(cls, E::GetCameraLocation()) : nullptr;
-    void* comp = nullptr;
     SK::SkeletonData skeleton;
-    bool read = false;
-    if (actor) {
-        E::SetActorEnableCollision(actor, false);
-        const int32_t off = R::FindPropertyOffset(R::ClassOf(actor), L"SkeletalMeshComponent");
-        if (off >= 0) comp = *reinterpret_cast<void**>(static_cast<uint8_t*>(actor) + off);
-        read = comp && E::SetSkeletalMesh(comp, mesh) && ue_wrap::live_skeleton::ReadSkeleton(comp, skeleton);
-        E::DestroyActor(actor);
+    if (const char* const why = ReadPose(mesh, E::GetCameraLocation(), skeleton)) {
+        Fail(why, true);
+        return;
     }
-    if (!read) {
-        Fail(comp ? "the skeleton was not read" : "no component with Dr. Kel's mesh could be stood", true);
+    namespace Red = coop::dev::server_skin_red;
+    if (Red::Is(Red::Arm::SpoilReading) && !skeleton.empty()) {
+        Red::Set(Red::Arm::SpoilReading, false);
+        skeleton.front().place[2] += 5.0f;
+    }
+    // A reading no skin can be built on is not kept, or no skin file would show until the game is closed. Seen once, on a
+    // guest as it joined, with the bones not where the game's body has them; the reason is not known.
+    if (const double off = SkeletonOffBy(skeleton); !SkeletonHolds(off)) {
+        ++g_badReadings;
+        UE_LOGW("skin_maker: reading %d of the skeleton has a bone %.2f cm off its place (%zu bones, %ls)", g_badReadings, off,
+                skeleton.size(), PathOf(mesh).c_str());
+        if (g_badReadings >= kReadingsMax) Fail("the game's body has changed", true);
+        else g_noSkeleton = false;  // read again at the next tick
         return;
     }
     UE_LOGI("skin_maker: the skeleton of %zu bones read in %.2f ms", skeleton.size(), Ms(t0));
@@ -340,16 +365,16 @@ void StepSkeleton() {
     Post();
 }
 
-// The next queued skin that the library still holds as ready; with none, the server's, at its pace.
+// The next queued skin that the library still holds as ready; with none, the next of the server's, at their pace.
 void Start() {
     if (g_queue.empty()) {
-        if (g_made.count(g_wantName)) {  // the same bytes were built for this player's own
-            g_want.reset();
-        } else if (clock::now() - g_serverStarted >= kServerPace) {
+        auto& [name, skin] = g_wants.front();
+        if (!g_made.count(name)) {  // else the same bytes were built for this player's own
+            if (clock::now() - g_serverStarted < kServerPace) return;
             g_serverStarted = clock::now();
-            g_job = Job{g_wantName, {}, nullptr, std::move(g_want)};
-            g_want.reset();
+            g_job = Job{std::move(name), {}, nullptr, std::move(skin)};
         }
+        g_wants.pop_front();
         return;
     }
     std::string name = std::move(g_queue.front());
@@ -404,25 +429,31 @@ FS::Answer AskServer(const std::shared_ptr<const Skin>& skin) {
     const std::string name = coop::skins::FileSkinName(skin->id);
     FS::Answer made;
     if (Alive(name, made)) return made;
-    if (g_serverFailed && g_serverFailed->first == name) return {FS::Wearable::No};
-    if (!g_job || g_job->name != name) {
-        g_want = skin;
-        g_wantName = name;
-    }
+    if (g_serverFailed.count(name)) return {FS::Wearable::No};
+    const bool asked = (g_job && g_job->name == name) ||
+                       std::any_of(g_wants.begin(), g_wants.end(), [&name](const auto& want) { return want.first == name; });
+    if (!asked) g_wants.emplace_back(name, skin);
     return {FS::Wearable::Making};
 }
 
-void ForgetServer() {
+void ForgetServer(const std::string& name) {
     UE_ASSERT_GAME_THREAD("skin_maker::ForgetServer");
-    g_want.reset();
-    g_serverFailed.reset();
+    std::erase_if(g_wants, [&name](const auto& want) { return want.first == name; });
+    g_serverFailed.erase(name);
+    if (g_job && g_job->given && g_job->name == name) g_job->orphaned = true;
+}
+
+void ForgetServerAll() {
+    UE_ASSERT_GAME_THREAD("skin_maker::ForgetServerAll");
+    g_wants.clear();
+    g_serverFailed.clear();
     if (g_job && g_job->given) g_job->orphaned = true;
 }
 
 void Tick() {
     UE_ASSERT_GAME_THREAD("skin_maker::Tick");
     if (!g_job) {
-        if (!g_queue.empty() || g_want) Start();
+        if (!g_queue.empty() || !g_wants.empty()) Start();
         return;
     }
     TakeWorldChange();
@@ -440,13 +471,14 @@ void Tick() {
 
 bool Busy() {
     UE_ASSERT_GAME_THREAD("skin_maker::Busy");
-    return g_job.has_value() || !g_queue.empty() || g_want != nullptr;
+    return g_job.has_value() || !g_queue.empty() || !g_wants.empty();
 }
 
 void ForgetFailures() {
     UE_ASSERT_GAME_THREAD("skin_maker::ForgetFailures");
     g_failed.clear();
     g_noSkeleton = false;
+    g_badReadings = 0;
 }
 
 }  // namespace coop::skin_file::maker

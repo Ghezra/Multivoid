@@ -29,7 +29,7 @@ TypeSpec FileSpec(Sink* sink) {
     s.maxBytes = kFileMaxBytes;
     s.maxRawBytes = kFileMaxBytes;
     s.allowDeflate = false;
-    s.directions = kHostToClient;
+    s.directions = kHostToClient | kClientToHost;
     s.emptyAllowed = false;
     s.preWorld = false;
     s.priority = 1;

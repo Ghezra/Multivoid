@@ -1,9 +1,9 @@
 // coop/content_fetch/content_fetch.h -- a file of custom content, asked of the host by its SHA-256, checked and handed to
-// the kind that wanted it. One ask gets exactly one answer, a stream or a denial, and while it has none no second ask goes
+// the kind that wanted it. The host asks a guest for the guest's own file the same way, with a table of states per guest;
+// no guest asks another. One ask gets exactly one answer, a stream or a denial, and while it has none no second ask goes
 // out for that id in that world, whatever the player switches. A file this PC kept (coop/content_store) is read instead of
 // asked for, and judged by the same check. A kind registers what only it knows (KindRow) and says which ids it wants; the
-// states, the four slots over all kinds, the retries, the refused ids and the charge are this module's.
-// What of the named files may be downloaded is the book's too: a yes to a window covers the files that window listed.
+// states, the four slots over all kinds, the retries, the refused ids, the charge and what a yes covers are its own.
 //
 // The precedents. MTA names a resource file with its checksum and size and the client asks only for what it lacks
 // (CPacketHandler.cpp:5280-5299, CDownloadableResource.cpp:48,63). A file that will not come makes MTA disconnect
@@ -59,10 +59,19 @@ Counts CountsOf(uint8_t kind);
 // No slot is held and nothing moves until something changes: what is wanted was read, downloaded or must wait.
 bool Quiet();
 
-// ---- the wire's arrivals ----
+// ---- the host's wishes: a file the guest of a slot gives out, for a kind that takes guests' files (KindRow::guest) ----
 
-void OnWant(int slot, uint8_t kind, const Id& id);   // host
-void OnDeny(uint8_t kind, const Id& id, DenyWhy why);   // client
+// The guest named it (again): it is read, when this PC kept it, or asked of that guest.
+void AnnouncedBy(int slot, uint8_t kind, const Id& id, uint32_t bytes);
+// Nobody here wants that guest's file any more.
+void ForgetOf(int slot, uint8_t kind, const Id& id);
+// One thing of the kind was let go: a file of any guest that found no room may try again.
+void RoomCameForGuests(uint8_t kind);
+
+// ---- the wire's arrivals: `slot` is the sender's, 0 for the host's word to a client ----
+
+void OnWant(int slot, uint8_t kind, const Id& id);
+void OnDeny(int slot, uint8_t kind, const Id& id, DenyWhy why);
 // A FileWant, FileDeny or ContentListEnd dropped at the dispatcher (the wrong way, length or reason), for the module's
 // tally. `why` is a static string.
 void NoteWireRefusal(int senderSlot, const char* why);
@@ -78,7 +87,7 @@ struct Tallies {
 };
 Tallies TalliesNow();
 
-// ---- the host ----
+// ---- the side that gives out ----
 
 // The id is on its way to a slot: its bytes are not to be let go yet. One that only waits in a queue may go, and its ask is
 // then denied as no longer kept, so a guest's queue never holds the host's cache.

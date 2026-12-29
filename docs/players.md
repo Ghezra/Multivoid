@@ -219,19 +219,21 @@ own thread when the profile or a skin list is opened; a picked file is built int
 (`coop/skin_file/skin_maker`), and the body wears the backup until it is made. [?] A worn file that a later read
 of the folder finds gone or refused leaves the body on the backup, said once per file; the pick stays, so a file put back
 is worn again. [?]
-The one file that crosses is the host's (`coop/server_skins`). While the host wears a skin file that does not say it is
-an adult one, it names that file's id and title, and a guest whose "Custom content from servers" choice allows it
-downloads it, checks it as its own files are checked and sees the host in it, under the title the host sent. The
-window at the join lists it as the host's own skin. Until the guest has it the host is seen in the backup. An adult
-file is not given out, the host is told so once, and a guest refuses one, neither keeping nor showing it. A guest's
-skin file reaches nobody: the others see that guest's backup. [?]
+The files that cross are those worn (`coop/server_skins`). While the host wears a skin file that does not say it is an
+adult one, it names that file's id and title, and a guest whose "Custom content from servers" choice allows it
+downloads it, checks it as its own files are checked and sees the host in it, under the title the host sent. Until the
+guest has it the host is seen in the backup. An adult file is not given out, its wearer is told so once, and a PC
+refuses one. [?] While the rule `content.guest_skins` is on a guest's file goes the same way through the host, which
+asks for it, checks it, holds it while a guest wears it (64 MB for all) and gives it out beside its own; the guest's
+record names the file from then on, its row sent ahead of that record and taken back behind it. Otherwise the others
+see that guest's backup. The host shows guests' files unless its own "Custom content" is off. [?]
 The Settings > Multiplayer: Profile section lists the skins with a picture of each, shot from a live mannequin
 (`coop/player/skin_preview`, `ui/skin_thumbs`), in three groups, the game's bodies, the scientists and the
 player's own (pak skins and skin files; a file still being read, or refused, stands greyed). While the skin picked is one another install may not have, a
 second row under it, "Backup skin", picks the shipped skin seen by players who lack the picked one; a shipped pick
 becomes the backup, and a hidden row keeps its value (`ui/mod_settings/mod_settings_profile`). On the Players
 page a card's picture is the skin on that player's body here and "Skin" names what they wear; while that is a
-pak, or the host's skin file, that this machine cannot wear, its label reads "Skin (not installed)". A row "Multivoid" stands there only for a player whose build is
+pak, or a skin file the server gives out, that this machine cannot wear, its label reads "Skin (not installed)". A row "Multivoid" stands there only for a player whose build is
 unsigned ([versioning.md](versioning.md)). Your own card reads both skin lines from
 `coop/player/local_body` [V]. A skin file can be made from a GoldSrc player model without the editor
 (below); the starter bundle is `assets/paks/README.md`.

@@ -56,7 +56,7 @@ std::string ModelsHelp() {
 
 // A player skin's (?) line.
 std::string SkinsHelp() {
-    return l10n::T("The host's own skin. Without it you see the host's backup skin.");
+    return l10n::T("The skins players made or brought themselves. Without them you see their backup skins.");
 }
 
 // What each kind is called in the window and what its (?) says, in Kind order. A kind added to content_kind.h does not

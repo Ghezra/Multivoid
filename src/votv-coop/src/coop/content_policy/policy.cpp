@@ -148,6 +148,8 @@ Downloads DownloadsOf(Kind kind) {
 }
 bool MayShow(Kind kind) { return (g_published[static_cast<size_t>(kind)].load(std::memory_order_relaxed) & 1) != 0; }
 
+bool ShowsOthers(Kind kind) { return g_client ? MayShow(kind) : g_mode != Mode::Off && g_mode != Mode::Closed; }
+
 void OnChange(void (*onChange)(Kind)) { g_listeners.push_back(onChange); }
 
 void Init() {

@@ -1,6 +1,6 @@
 // coop/net/bulk/file_type.h -- the File type of the bulk transfer: the numbers of its TypeSpec and the typed meta its Begin
-// carries. A stream of it is one whole file of custom content that a client asked the host for by its SHA-256
-// (coop/content_fetch owns what a stream means). The host sends it and a client never does.
+// carries. A stream of it is one whole file of custom content that its receiver asked for by its SHA-256: a client of the
+// host, or the host of the client whose own file it is (coop/content_fetch owns what a stream means).
 //
 // The meta is the Begin's 44 free-form bytes read as {u8 kind; u8 id[32]; u8 zero[11]}. It is CANONICAL or it is
 // malformed: every byte of the pad is zero.
@@ -36,7 +36,7 @@ bool DecodeFileMeta(const uint8_t in[kMetaBytes], FileMeta& out);
 // The type's own ceiling on the wire; a kind's largest file is checked beneath it.
 inline constexpr uint32_t kFileMaxBytes = 16u << 20;
 
-// The File type: host to client only, needs the world, never empty, never deflated, priority 1 (behind the Save).
+// The File type: both ways, needs the world, never empty, never deflated, priority 1 (behind the Save).
 TypeSpec FileSpec(Sink* sink);
 
 }  // namespace coop::net::bulk

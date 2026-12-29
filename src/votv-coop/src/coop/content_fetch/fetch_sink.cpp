@@ -41,33 +41,37 @@ const KindRow* KindRows::Find(uint8_t kind) const {
 
 // Net thread, under the receiver's table lock: no log, no engine object, no call back into the bulk transfer.
 B::Reason FileSink::AdmitBegin(const B::StreamRef& ref) {
+    FetchTable& table = TableOf_(ref);
     B::FileMeta m;
     if (!B::DecodeFileMeta(ref.meta, m)) {
-        table_.NoteMalformed();
+        table.NoteMalformed();
         return B::Reason::SinkRefused;
     }
     Id id{};
     std::memcpy(id.data(), m.id, id.size());
-    return table_.Admit(StreamKey(ref), m.kind, id, ref.totalBytes) ? B::kAdmitted : B::Reason::SinkRefused;
+    return table.Admit(StreamKey(ref), m.kind, id, ref.totalBytes) ? B::kAdmitted : B::Reason::SinkRefused;
 }
 
 // Worker: a refusal writes its rule into the stream's record, which Aborted reads.
 B::Result FileSink::Validate(const B::StreamRef& ref, const B::Bytes& raw) {
     const uint64_t stream = StreamKey(ref);
+    FetchTable& table = TableOf_(ref);
     FileKey file;
     bool unasked = false;
-    if (!table_.Record(stream, file, unasked)) return {};
+    if (!table.Record(stream, file, unasked)) return {};
     const KindRow* const row = kinds_.Find(file.kind);
     if (!row) return {};
-    const auto refuse = [this, stream](const char* why) {
-        table_.Verdict(stream, why);
+    const auto refuse = [&table, stream](const char* why) {
+        table.Verdict(stream, why);
         return B::Result{};
     };
     Id digest{};
     if (!coop::net::Sha256(raw.data(), raw.size(), digest.data())) return refuse(kNoHashRule);
     const bool idcheckOff = idcheckOff_.load(std::memory_order_acquire);
     if (!idcheckOff && digest != file.id) return refuse(kHashRule);
-    Checked checked = row->check(file.id, raw.data(), raw.size());
+    const auto check = FromGuest_(ref) ? row->guest.check : row->check;
+    if (!check) return refuse(kNoProductRule);
+    Checked checked = check(file.id, raw.data(), raw.size());
     if (checked.refusal || !checked.product) return refuse(checked.refusal ? checked.refusal : kNoProductRule);
     // Kept, wanted or not: it was downloaded. With a red that switches the hash or the ask off, nothing unproven is kept.
     if (!idcheckOff && !unasked) keep_(file.id, std::vector<uint8_t>(raw.begin(), raw.end()));
@@ -75,11 +79,11 @@ B::Result FileSink::Validate(const B::StreamRef& ref, const B::Bytes& raw) {
 }
 
 bool FileSink::Apply(const B::StreamRef& ref, B::Result& result) {
-    return table_.Arrived(StreamKey(ref), std::move(result.data));
+    return TableOf_(ref).Arrived(StreamKey(ref), std::move(result.data));
 }
 
 void FileSink::Aborted(const B::StreamRef& ref, B::Reason why, B::Result*) {
-    table_.Aborted(StreamKey(ref), why == B::Reason::World || why == B::Reason::Leaving, coop::net::NowMs());
+    TableOf_(ref).Aborted(StreamKey(ref), why == B::Reason::World || why == B::Reason::Leaving, coop::net::NowMs());
 }
 
 }  // namespace coop::content_fetch

@@ -15,6 +15,11 @@ enum class Arm : uint8_t {
     AskOwnFolder,  // another player's body asks the viewer's own folder for the skin
     UnnamedRow,    // a guest names no file of a row to the fetch, so the window has no skin to list
     IgnoreWalk,    // the host says its list is whole without having judged its pick
+    SkipRows,      // the host sends no row in play; a joiner gets its rows
+    SkipRecord,    // a guest's record does not name the file the host holds of it
+    SkipTakeBack,  // no row is taken back
+    SkipRule,      // content.guest_skins going off is not heard
+    SpoilReading,  // hold: the first reading of the body's skeleton has every bone 5 cm off, once
     HoldServe,     // hold: the host's file is never ready to be sent
     HoldWalk,      // hold: the host does not judge its pick
 };

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <new>
 #include <string>
 
@@ -46,10 +47,11 @@ bool Finite(const mesh_package::Bone& bone) {
            std::all_of(bone.scale.begin(), bone.scale.end(), finite);
 }
 
-// Whether the skeleton's numbers are finite and its composed reference pose has every bone of the table where the table
-// says it is.
-bool SkeletonHolds(const mesh_package::SkeletonData& skeleton) {
-    if (!std::all_of(skeleton.begin(), skeleton.end(), Finite)) return false;
+// How far the composed reference pose has a bone of the table from where the table says it is, in cm, the farthest of
+// them; infinite when a bone is missing or a number is not finite.
+double FarthestBone(const mesh_package::SkeletonData& skeleton) {
+    constexpr double kWrong = std::numeric_limits<double>::infinity();
+    if (!std::all_of(skeleton.begin(), skeleton.end(), Finite)) return kWrong;
     struct World {
         Quat turn;
         Vec place, scale;
@@ -61,7 +63,7 @@ bool SkeletonHolds(const mesh_package::SkeletonData& skeleton) {
                     {bone.place[0], bone.place[1], bone.place[2]},
                     {bone.scale[0], bone.scale[1], bone.scale[2]}};
         if (bone.parent >= 0) {
-            if (static_cast<size_t>(bone.parent) >= i) return false;
+            if (static_cast<size_t>(bone.parent) >= i) return kWrong;
             const World& p = world[bone.parent];
             const Vec out = Turned(p.turn, {p.scale.x * local.place.x, p.scale.y * local.place.y,
                                             p.scale.z * local.place.z});
@@ -71,14 +73,17 @@ bool SkeletonHolds(const mesh_package::SkeletonData& skeleton) {
         }
         world[i] = local;
     }
+    double farthest = 0;
     for (const BoneRow& row : kBones) {
         size_t i = 0;
         while (i < skeleton.size() && skeleton[i].name != row.name) ++i;
-        if (i == skeleton.size()) return false;
+        if (i == skeleton.size()) return kWrong;
         const double dx = world[i].place.x - row.x, dy = world[i].place.y - row.y, dz = world[i].place.z - row.z;
-        if (!(std::sqrt(dx * dx + dy * dy + dz * dz) <= kBoneSlackCm)) return false;
+        const double off = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (!std::isfinite(off)) return kWrong;
+        farthest = std::max(farthest, off);
     }
-    return true;
+    return farthest;
 }
 
 std::string Hex(const std::array<uint8_t, 32>& bytes) {
@@ -116,7 +121,7 @@ mesh_package::MeshData MeshOf(const Skin& skin) {
 
 // BuildPak's work; an allocation that fails throws. `out` is filled only at the end, by moves.
 const char* Assemble(const Skin& skin, const mesh_package::SkeletonData& skeleton, Built& out) {
-    if (!SkeletonHolds(skeleton)) return kBodyChanged;
+    if (!SkeletonHolds(FarthestBone(skeleton))) return kBodyChanged;
     const std::string name = Hex(skin.id);
     const mesh_package::References references{
         "/Game/meshes/kerfurAnthro/sk/kerfurOmegaV1_Skeleton", "/Game/meshes/kel/4/inst_kel4_body",
@@ -138,6 +143,10 @@ const char* Assemble(const Skin& skin, const mesh_package::SkeletonData& skeleto
 }
 
 }  // namespace
+
+double SkeletonOffBy(const mesh_package::SkeletonData& skeleton) { return FarthestBone(skeleton); }
+
+bool SkeletonHolds(double offBy) { return offBy <= kBoneSlackCm; }
 
 const char* BuildPak(const Skin& skin, const mesh_package::SkeletonData& skeleton, Built& out) {
     out = {};

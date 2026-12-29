@@ -7,6 +7,8 @@
 #include "ui/skins_screen/skins_screen.h"
 #include "ui/skins_screen/skins_parts.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/skins_convert_red.h"
 #include "coop/dev/skins_screen_red.h"
 #include "coop/mod_data/data_place.h"
@@ -106,6 +108,7 @@ pane::Context MakeContext() {
     coop::roster::GetSnapshot(snap);
     c.guest = snap.inSession && !snap.localIsHost;
     c.host = snap.inSession && snap.localIsHost;
+    c.guestShown = c.guest && coop::config::ResolveFlag(coop::config_registry::rows::content_guest_skins);
     c.backup = coop::skin_label::Of(coop::local_body::LocalBackupSkinCopy());
     c.busy = g_busy;
     return c;

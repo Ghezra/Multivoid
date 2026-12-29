@@ -2,6 +2,7 @@
 
 #include "coop/server_skins/skin_row.h"
 
+#include "coop/player/slot_count.h"  // kMaxPeers
 #include "coop/skin_file/skin_shape.h"
 #include "coop/text/utf8_codec.h"
 
@@ -12,7 +13,8 @@ namespace coop::server_skins {
 
 bool AcceptRow(bool isClient, int senderSlot, const void* payload, size_t len, Row& out) {
     coop::net::SkinRowPayload p;
-    if (!isClient || senderSlot != 0 || !payload || len != sizeof(p)) return false;
+    if (senderSlot < 0 || senderSlot >= coop::players::kMaxPeers || isClient != (senderSlot == 0)) return false;
+    if (!payload || len != sizeof(p)) return false;
     std::memcpy(&p, payload, sizeof(p));
     if ((p.flags & static_cast<uint8_t>(~coop::net::kSkinRowGone)) != 0) return false;
     const bool gone = (p.flags & coop::net::kSkinRowGone) != 0;

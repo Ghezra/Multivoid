@@ -7,6 +7,8 @@
 
 #include "fetch_table.h"
 
+#include "coop/player/slot_count.h"  // kMaxPeers
+
 #include <atomic>
 #include <vector>
 
@@ -32,6 +34,9 @@ public:
 
     FileSink(FetchTable& table, const KindRows& kinds, KeepFn keep) : table_(table), kinds_(kinds), keep_(keep) {}
 
+    // The host's tables of what it asked its guests for, one per slot, kMaxPeers of them. Boot, before any stream.
+    void SetGuestTables(FetchTable* tables) { guests_ = tables; }
+
     // The content drill's red (never set in play): the hash is not compared.
     void SetIdcheckOff(bool off) { idcheckOff_.store(off, std::memory_order_release); }
 
@@ -41,7 +46,16 @@ public:
     void Aborted(const coop::net::bulk::StreamRef& ref, coop::net::bulk::Reason why, coop::net::bulk::Result* finished) override;
 
 private:
+    // The table whose ask the stream answers: a guest's stream answers the host's ask of that guest.
+    FetchTable& TableOf_(const coop::net::bulk::StreamRef& ref) const {
+        return FromGuest_(ref) ? guests_[ref.slot] : table_;
+    }
+    bool FromGuest_(const coop::net::bulk::StreamRef& ref) const {
+        return guests_ && ref.slot > 0 && ref.slot < coop::players::kMaxPeers;
+    }
+
     FetchTable&       table_;
+    FetchTable*       guests_ = nullptr;
     const KindRows&   kinds_;
     const KeepFn      keep_;
     std::atomic<bool> idcheckOff_{false};

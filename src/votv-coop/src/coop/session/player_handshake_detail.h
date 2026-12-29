@@ -33,6 +33,9 @@ namespace coop::player_handshake {
 // coop/player/skin_shown hears. A backup number this build does not know is said once an
 // occupancy. Game thread only.
 void StoreSkinForSlot(int slot, coop::net::SkinRecord record);
+// The record as the host tells it: a guest's own skin file (tag 3) that the host holds and gives out is named by its id
+// (tag 2). Any other record, and every record on a client, comes back unchanged. Game thread only.
+coop::net::SkinRecord AsGiven(int slot, coop::net::SkinRecord record);
 
 // A received record whose content the judge found false counts as nothing said; said once an
 // occupancy of the slot. Game thread only.

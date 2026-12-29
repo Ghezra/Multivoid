@@ -2066,12 +2066,13 @@ enum class ReliableKind : uint16_t {
     // CLIENT->HOST: a file of custom content the client lacks and asks for, by its kind and its SHA-256; the host answers with
     // its bytes on the File bulk type, to that slot alone, or denies it. A second ask for a file queued for the slot, one past
     // the slot's 32 waiting and one of an unknown kind are dropped; one for a file on its way is served once that is delivered
-    // (coop/content_fetch). A client has at most 4 outstanding. Never relayed; not pre-world. FileWantPayload.
+    // (coop/content_fetch). A client has at most 4 outstanding. HOST->ONE CLIENT: the same, for that client's own file, a
+    // skin it named by a SkinRow. Never relayed; not pre-world. FileWantPayload.
     FileWant = 443,
     // HOST->ONE CLIENT: the host will not answer that client's FileWant (it does not give the file out, no longer keeps it, or
     // the sender could not send it), with the file and why (FileDenyWhy). Source's INetChannel::DenyFile (inetchannel.h:48), delivered as
-    // FileDenied (inetmsghandler.h:41) beside FileReceived. Host authored: a client's copy is refused at the host's receive
-    // edge; never relayed; not pre-world. FileDenyPayload.
+    // FileDenied (inetmsghandler.h:41) beside FileReceived. CLIENT->HOST: the same word on the host's Want.
+    // Never relayed; not pre-world. FileDenyPayload.
     FileDeny = 444,
     // CLIENT->HOST: a client's put or take of a laid piece (a rug, a sticker, a candle, a faucet), cancelled at its entry
     // and asked of the host (coop/building/building_laid_ask), or the grant's done with the record of the piece its own body
@@ -2165,7 +2166,9 @@ enum class ReliableKind : uint16_t {
     // receive edge; never relayed. Late join: none, it answers an act. ChatAnswerPayload.
     ChatAnswer = 459,
     // HOST->CLIENTS: the skin file the host wears and gives out, or its row taken back (SkinRowPayload,
-    // coop/server_skins). To all when the file is picked, to a joiner at its world-ready. The file is asked for by
+    // coop/server_skins), and the same of a guest's file the host holds, to everybody but that guest. To all when the file is
+    // picked or held, to a joiner at its world-ready. CLIENT->HOST: the file that client wears and gives the host, or its row
+    // taken back; sent once the host's list has ended, when the rule content.guest_skins lets it. The file is asked for by
     // FileWant. Never relayed; not pre-world.
     SkinRow = 460,
     // A prop that ends by its own act (coop/props/self_end). CLIENT->HOST: its copy's contact, the blast the host is to
@@ -3810,10 +3813,10 @@ struct PrinterModelRowPayload {
     uint32_t bytes;   // 4
 };
 static_assert(sizeof(PrinterModelRowPayload) == 44, "PrinterModelRowPayload must be 44 bytes");
-// SkinRow. The skin file the host wears and gives out: the file's SHA-256, its length and its title. A guest takes it from
-// the host alone, of exactly this size, with no flag but kSkinRowGone, a title of 1 to 48 bytes of UTF-8 with zeros behind
-// it and a length of 1 byte to the skin file's bound; with kSkinRowGone the row of that id is taken back, and the length
-// and the title are zero (coop/server_skins/skin_row).
+// SkinRow. A skin file worn and given out: the file's SHA-256, its length and its title. A guest takes it from the host
+// alone and the host from a guest, of exactly this size, with no flag but kSkinRowGone, a title of 1 to 48 bytes of
+// UTF-8 with zeros behind it and a length of 1 byte to the skin file's bound; with kSkinRowGone the row of that id is
+// taken back, and the length and the title are zero (coop/server_skins/skin_row).
 inline constexpr uint8_t kSkinRowGone = 1u << 0;
 inline constexpr size_t  kSkinTitleBytes = 48;
 struct SkinRowPayload {

@@ -1,5 +1,5 @@
 // coop/skin_file/skin_maker.h -- a skin file made into the mesh and the picture a body wears: this player's own, read
-// from the library, and the one the server gives out, held by the caller (coop/server_skins). Both share the queue and
+// from the library, and those the server gives out, held by the caller (coop/server_skins). Both share the queue and
 // the made skins, so the same bytes are built once.
 //
 // An Ask answers from memory: a skin already made and still alive, or a failure kept, or else it queues the skin and says
@@ -27,13 +27,14 @@ namespace coop::skin_file::maker {
 // holds its file as ready. Game thread.
 coop::file_skins::Answer Ask(const std::string& name);
 
-// The same for the server's skin, made of `skin`, which is only read. A build of one starts at most once a second and
-// after this player's own queue. Game thread.
+// The same for a skin of the server's, made of `skin`, which is only read. They are built in the order they were asked
+// for, a build starting at most once a second and after this player's own queue. Game thread.
 coop::file_skins::Answer AskServer(const std::shared_ptr<const Skin>& skin);
 
-// The server's skin is wanted no more (its row went, or skins may not be shown): what was asked of it and what failed
-// of it are let go, and a build of it under way keeps no failure. Game thread.
-void ForgetServer();
+// The server's skin `name` (the file form) is wanted no more, its row having gone, or none of them is, since skins may not
+// be shown: what was asked and what failed is let go, and a build under way keeps no failure. Game thread.
+void ForgetServer(const std::string& name);
+void ForgetServerAll();
 
 // The frame tail, in every world: the queued skins made. Nothing is done while none is queued. Game thread.
 void Tick();

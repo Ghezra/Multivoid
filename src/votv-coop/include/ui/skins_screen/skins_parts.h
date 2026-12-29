@@ -132,6 +132,7 @@ namespace pane {
 struct Context {
     bool mainMenu = false;   // nobody is worn in the main menu: a pick is worn in the game
     bool guest = false;      // in a session, not its host
+    bool guestShown = false; // and its host gives guests' skin files to the others
     bool host = false;       // in a session, its host
     std::string backup;      // the backup skin's label, UTF-8
     bool busy = false;       // an order on the files is running: Wear, Rename and Delete are off

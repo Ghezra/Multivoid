@@ -703,6 +703,9 @@ msgstr "[[A player]]"
 msgid "A player who falls through the world lands alone in the backrooms or one of two secret maps. Off: falling through takes nobody there. Who is there already may finish the visit."
 msgstr "[[A player who falls through the world lands alone in the backrooms or one of two secret maps. Off: falling through takes nobody there. Who is there already may finish the visit.]]"
 
+msgid "A player's own skin file is sent to you and to the players who allow player skins. Off: they see the backup skin."
+msgstr "[[A player's own skin file is sent to you and to the players who allow player skins. Off: they see the backup skin.]]"
+
 msgid "A proof arrived before a hello."
 msgstr "[[A proof arrived before a hello.]]"
 
@@ -2415,6 +2418,10 @@ msgstr "[[Players already in the game stay.]]"
 msgid "Players get this when you press Apply in Settings."
 msgstr "[[Players get this when you press Apply in Settings.]]"
 
+#, c-format
+msgid "Players who allow player skins see it. Others see your backup skin: %s."
+msgstr "[[Players who allow player skins see it. Others see your backup skin: %s.]]"
+
 msgid "Players who don't have your skin see this one."
 msgstr "[[Players who don't have your skin see this one.]]"
 
@@ -2768,6 +2775,9 @@ msgstr "[[Show only what I already have]]"
 
 msgid "Show ping"
 msgstr "[[Show ping]]"
+
+msgid "Show players in their own skins"
+msgstr "[[Show players in their own skins]]"
 
 msgid "Show sleep"
 msgstr "[[Show sleep]]"
@@ -3257,6 +3267,9 @@ msgstr "[[The host added a player skin. Download it: pause menu > Players > Cust
 msgid "The host allows %d players."
 msgstr "[[The host allows %d players.]]"
 
+msgid "The host and its guests can download the skin file you wear, to see you in it."
+msgstr "[[The host and its guests can download the skin file you wear, to see you in it.]]"
+
 msgid "The host can change these in Settings at any time."
 msgstr "[[The host can change these in Settings at any time.]]"
 
@@ -3431,9 +3444,6 @@ msgstr "[[The host's game cannot spawn that item.]]"
 
 msgid "The host's game has no such event."
 msgstr "[[The host's game has no such event.]]"
-
-msgid "The host's own skin. Without it you see the host's backup skin."
-msgstr "[[The host's own skin. Without it you see the host's backup skin.]]"
 
 msgid "The host's world arrived damaged and could not be used."
 msgstr "[[The host's world arrived damaged and could not be used.]]"
@@ -3642,6 +3652,9 @@ msgstr "[[The skin cannot be saved in the folder.]]"
 
 msgid "The skin file you chose is gone or damaged: you wear your backup skin."
 msgstr "[[The skin file you chose is gone or damaged: you wear your backup skin.]]"
+
+msgid "The skins players made or brought themselves. Without them you see their backup skins."
+msgstr "[[The skins players made or brought themselves. Without them you see their backup skins.]]"
 
 msgid "The sky goes pitch black, then comes back with a black hole in it."
 msgstr "[[The sky goes pitch black, then comes back with a black hole in it.]]"

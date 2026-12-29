@@ -69,6 +69,10 @@ bool IsValidGuid(const std::string& guid);
 // Game thread only.
 void AnnounceLocalSkin(coop::net::Session& session, const coop::net::SkinRecord& record);
 
+// Host: the own skin file it holds of the guest of `slot` came or went (coop/server_skins). The guest's record names it, or
+// says again that the skin is its own, and goes to the others as a change of it. Game thread only.
+void GuestFileMoved(coop::net::Session& session, int slot);
+
 // Handle a delivered SkinChange ([u8 slot][skin record]). Host: the sender must match the
 // slot; an unchanged record costs a compare, and a changed one is stored (coop/player/skin_shown puts
 // what it shows on the puppet) and re-sent to the other clients at the kind's pace, the newest kept

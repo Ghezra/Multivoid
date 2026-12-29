@@ -897,6 +897,10 @@ msgstr "Игрок"
 msgid "A player who falls through the world lands alone in the backrooms or one of two secret maps. Off: falling through takes nobody there. Who is there already may finish the visit."
 msgstr "Игрок, провалившийся сквозь мир, оказывается один в закулисье или на одной из двух секретных карт. Выкл.: провалившихся туда не переносит. Кто уже там, может закончить визит."
 
+#: include/coop/config/config_registry_rows.inc
+msgid "A player's own skin file is sent to you and to the players who allow player skins. Off: they see the backup skin."
+msgstr "Файл собственного скина игрока отправляется вам и игрокам, разрешившим скины игроков. Выкл.: они видят запасной скин."
+
 #: src/coop/net/end_reason.cpp
 msgid "A proof arrived before a hello."
 msgstr "Подтверждение пришло раньше приветствия."
@@ -3154,6 +3158,11 @@ msgstr "Тех, кто уже в игре, это не отключит."
 msgid "Players get this when you press Apply in Settings."
 msgstr "Игроки увидят это, когда вы нажмёте «Применить» в настройках."
 
+#: src/ui/skins_screen/skins_pane.cpp
+#, c-format
+msgid "Players who allow player skins see it. Others see your backup skin: %s."
+msgstr "Его видят игроки, разрешившие скины игроков. Остальные видят ваш запасной скин: %s."
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Players who don't have your skin see this one."
 msgstr "Его видят игроки, у которых нет вашего скина."
@@ -3622,6 +3631,10 @@ msgstr "Показывать только то, что у меня уже ест
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Show ping"
 msgstr "Показывать пинг"
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Show players in their own skins"
+msgstr "Показывать игроков в их собственных скинах"
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Show sleep"
@@ -4268,6 +4281,10 @@ msgstr "Хост добавил скин игрока. Скачать: меню 
 msgid "The host allows %d players."
 msgstr "Лимит игроков у хоста: %d."
 
+#: src/coop/server_skins/server_skins_host.cpp
+msgid "The host and its guests can download the skin file you wear, to see you in it."
+msgstr "Хост и его гости могут скачать файл вашего скина, чтобы видеть вас в нём."
+
 #: src/ui/world_rules_window.cpp
 msgid "The host can change these in Settings at any time."
 msgstr "Хост может менять их в Настройках в любой момент."
@@ -4499,10 +4516,6 @@ msgstr "Игра хоста не может заспавнить этот пре
 #: src/coop/cheats/cheat_request.cpp
 msgid "The host's game has no such event."
 msgstr "В игре хоста нет такого события."
-
-#: src/ui/content_offer_dialog.cpp
-msgid "The host's own skin. Without it you see the host's backup skin."
-msgstr "Скин хоста. Пока он не скачан, вы видите хоста в запасном скине."
 
 #: src/coop/net/end_reason.cpp
 msgid "The host's world arrived damaged and could not be used."
@@ -4781,6 +4794,10 @@ msgstr "Не удаётся сохранить скин в папку."
 #: src/coop/player/local_body.cpp
 msgid "The skin file you chose is gone or damaged: you wear your backup skin."
 msgstr "Файл вашего скина пропал или повреждён. Сейчас надет ваш запасной скин."
+
+#: src/ui/content_offer_dialog.cpp
+msgid "The skins players made or brought themselves. Without them you see their backup skins."
+msgstr "Скины, которые игроки сделали или принесли сами. Без них вы видите запасные скины этих игроков."
 
 #: src/coop/dev/event_trigger.cpp
 msgid "The sky goes pitch black, then comes back with a black hole in it."

@@ -25,6 +25,7 @@
 #include "coop/net/join_wire.h"
 #include "coop/net/session.h"
 #include "coop/net/skin_record.h"
+#include "coop/player/file_skin_source.h"
 #include "coop/player/local_body.h"
 #include "coop/player/skin_shown.h"
 #include "coop/player/nameplate.h"
@@ -105,7 +106,16 @@ void StoreSkinForSlot(int slot, coop::net::SkinRecord record) {
         UE_LOGI("player_handshake: slot %d names shipped skin %u, which this build does not know -- shown as '%s'",
                 slot, static_cast<unsigned>(record.backup), coop::skins::kNativeSkinName);
     }
-    coop::roster_ledger::SetRecord(slot, record);  // itself change-gated
+    coop::roster_ledger::SetRecord(slot, AsGiven(slot, std::move(record)));  // itself change-gated
+}
+
+coop::net::SkinRecord AsGiven(int slot, coop::net::SkinRecord record) {
+    if (record.tag != coop::net::kSkinTagOwn) return record;
+    std::string id = coop::file_skins::GuestId(slot);
+    if (id.empty()) return record;
+    record.tag = coop::net::kSkinTagServer;
+    record.value = std::move(id);
+    return record;
 }
 
 void NoteFalseSkin(int slot) {
@@ -416,7 +426,7 @@ bool HandleJoinMessage(net::Session& session,
         if (verdict == coop::player_prefs_wire::SkinVerdict::FalseContent)
             NoteFalseSkin(senderSlot);
         else if (skin != coop::net::SkinRecord{})
-            StoreSkinForSlot(senderSlot, coop::player_prefs_wire::AsTaken(std::move(skin), senderSlot));
+            StoreSkinForSlot(senderSlot, coop::player_prefs_wire::AsTaken(std::move(skin), session.role() == net::Role::Client));
     }
     // The prefs flags follow the record; absent, the defaults (visible) stand.
     if (skinFieldLen > 0 && nickFieldLen + skinFieldLen < nickRemaining) {

@@ -75,8 +75,8 @@ SkinVerdict JudgeSkinRecord(const uint8_t* p, size_t n, coop::net::SkinRecord* o
     return SkinVerdict::Good;
 }
 
-coop::net::SkinRecord AsTaken(coop::net::SkinRecord record, int describedSlot) {
-    if (record.tag != coop::net::kSkinTagServer || describedSlot == 0) return record;
+coop::net::SkinRecord AsTaken(coop::net::SkinRecord record, bool fromHost) {
+    if (record.tag != coop::net::kSkinTagServer || fromHost) return record;
     record.tag = coop::net::kSkinTagOwn;
     record.value.clear();
     return record;

@@ -869,6 +869,10 @@ msgstr "一名玩家"
 msgid "A player who falls through the world lands alone in the backrooms or one of two secret maps. Off: falling through takes nobody there. Who is there already may finish the visit."
 msgstr "掉出世界的玩家会独自进入后室或两张秘密地图之一。关闭：掉下去不会把任何人带到那里。已经在里面的人可以照常走完这一趟。"
 
+#: include/coop/config/config_registry_rows.inc
+msgid "A player's own skin file is sent to you and to the players who allow player skins. Off: they see the backup skin."
+msgstr "玩家自己的皮肤文件会发送给你和允许显示玩家皮肤的玩家。关闭：他们看到的是备用皮肤。"
+
 #: src/coop/net/end_reason.cpp
 msgid "A proof arrived before a hello."
 msgstr "收到了证明，但之前没有收到问候。"
@@ -3124,6 +3128,11 @@ msgstr "已在游戏中的玩家不受影响。"
 msgid "Players get this when you press Apply in Settings."
 msgstr "在“设置”中点“应用”后，玩家才会收到这些更改。"
 
+#: src/ui/skins_screen/skins_pane.cpp
+#, c-format
+msgid "Players who allow player skins see it. Others see your backup skin: %s."
+msgstr "允许显示玩家皮肤的玩家能看到它。其他人看到的是你的备用皮肤：%s。"
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Players who don't have your skin see this one."
 msgstr "未安装你当前皮肤的玩家会看到这个皮肤。"
@@ -3592,6 +3601,10 @@ msgstr "只显示我已有的"
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Show ping"
 msgstr "显示延迟"
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Show players in their own skins"
+msgstr "以玩家自己的皮肤显示玩家"
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Show sleep"
@@ -4238,6 +4251,10 @@ msgstr "房主添加了一个玩家皮肤。下载：暂停菜单 > 玩家 > 自
 msgid "The host allows %d players."
 msgstr "房主最多允许 %d 名玩家。"
 
+#: src/coop/server_skins/server_skins_host.cpp
+msgid "The host and its guests can download the skin file you wear, to see you in it."
+msgstr "房主及其访客可以下载你正在使用的皮肤文件，从而看到你使用该皮肤的样子。"
+
 #: src/ui/world_rules_window.cpp
 msgid "The host can change these in Settings at any time."
 msgstr "房主可以随时在设置中更改这些。"
@@ -4467,10 +4484,6 @@ msgstr "房主的游戏无法生成那个物品。"
 #: src/coop/cheats/cheat_request.cpp
 msgid "The host's game has no such event."
 msgstr "房主的游戏里没有这个事件。"
-
-#: src/ui/content_offer_dialog.cpp
-msgid "The host's own skin. Without it you see the host's backup skin."
-msgstr "房主自己的皮肤。没有它，你看到的是房主的备用皮肤。"
 
 #: src/coop/net/end_reason.cpp
 msgid "The host's world arrived damaged and could not be used."
@@ -4747,6 +4760,10 @@ msgstr "无法把皮肤保存到文件夹。"
 #: src/coop/player/local_body.cpp
 msgid "The skin file you chose is gone or damaged: you wear your backup skin."
 msgstr "你选择的皮肤文件已丢失或损坏，当前使用备用皮肤。"
+
+#: src/ui/content_offer_dialog.cpp
+msgid "The skins players made or brought themselves. Without them you see their backup skins."
+msgstr "玩家自己制作或带来的皮肤。没有它们时，你看到的是这些玩家的备用皮肤。"
 
 #: src/coop/dev/event_trigger.cpp
 msgid "The sky goes pitch black, then comes back with a black hole in it."

@@ -4,6 +4,7 @@
 
 #include "coop/server_skins/server_skins.h"
 
+#include "coop/player/slot_count.h"  // kMaxPeers
 #include "coop/server_skins/skin_row.h"
 #include "ue_wrap/core/log.h"
 
@@ -34,8 +35,12 @@ int RowCases(const char*& first, int& total) {
     take("a file", true, GoodRow());
     take("the longest title", true, GoodRow(100, std::string(48, 't')));
     take("taken back", true, GonePayload({}));
-    take("on a host", false, GoodRow(), false);
-    take("from a guest", false, GoodRow(), true, 1);
+    take("a guest's own, on the host", true, GoodRow(), false, 1);
+    take("a guest's own taken back", true, GonePayload({}), false, 1);
+    take("the host's own, on the host", false, GoodRow(), false);
+    take("another guest's, on a guest", false, GoodRow(), true, 1);
+    take("from no slot", false, GoodRow(), false, -1);
+    take("from a slot past the last", false, GoodRow(), false, coop::players::kMaxPeers);
     take("a byte short", false, GoodRow(), true, 0, sizeof(coop::net::SkinRowPayload) - 1);
     auto p = GoodRow();
     p.flags = 2;

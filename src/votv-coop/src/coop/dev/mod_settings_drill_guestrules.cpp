@@ -262,7 +262,7 @@ const std::vector<const CR::Row*>& Rules() {
         CR::rows::chat_skin_changes.row,   CR::rows::chat_shared_work.row,      CR::rows::chat_host_rest.row,
         CR::rows::chat_player_cheats.row,  CR::rows::world_backrooms.row,       CR::rows::world_holidays.row,
         CR::rows::net_hunger_shared.row,   CR::rows::world_sleep_speedup.row,   CR::rows::world_ragdoll_plush.row,
-        CR::rows::net_cheats.row,          CR::rows::net_allow_player_cheats.row,
+        CR::rows::content_guest_skins.row, CR::rows::net_cheats.row,          CR::rows::net_allow_player_cheats.row,
     };
     return rules;
 }

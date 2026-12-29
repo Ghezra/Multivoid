@@ -64,6 +64,11 @@ std::string SharedId(const std::string& name) {
     return s ? s->sharedId(name) : std::string();
 }
 
+std::string GuestId(int slot) {
+    const ServerSource* const s = Server();
+    return s ? s->guestId(slot) : std::string();
+}
+
 bool OnlyMine(const std::string& name) {
     const ServerSource* const s = Server();
     return !s || s->onlyMine(name);

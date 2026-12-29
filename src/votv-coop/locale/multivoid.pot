@@ -878,6 +878,10 @@ msgstr ""
 msgid "A player who falls through the world lands alone in the backrooms or one of two secret maps. Off: falling through takes nobody there. Who is there already may finish the visit."
 msgstr ""
 
+#: include/coop/config/config_registry_rows.inc
+msgid "A player's own skin file is sent to you and to the players who allow player skins. Off: they see the backup skin."
+msgstr ""
+
 #: src/coop/net/end_reason.cpp
 msgid "A proof arrived before a hello."
 msgstr ""
@@ -3113,6 +3117,11 @@ msgstr ""
 msgid "Players get this when you press Apply in Settings."
 msgstr ""
 
+#: src/ui/skins_screen/skins_pane.cpp
+#, c-format
+msgid "Players who allow player skins see it. Others see your backup skin: %s."
+msgstr ""
+
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Players who don't have your skin see this one."
 msgstr ""
@@ -3579,6 +3588,10 @@ msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
 msgid "Show ping"
+msgstr ""
+
+#: include/coop/config/config_registry_rows.inc
+msgid "Show players in their own skins"
 msgstr ""
 
 #: include/ui/mod_settings/mod_settings_rows.inc
@@ -4226,6 +4239,10 @@ msgstr ""
 msgid "The host allows %d players."
 msgstr ""
 
+#: src/coop/server_skins/server_skins_host.cpp
+msgid "The host and its guests can download the skin file you wear, to see you in it."
+msgstr ""
+
 #: src/ui/world_rules_window.cpp
 msgid "The host can change these in Settings at any time."
 msgstr ""
@@ -4455,10 +4472,6 @@ msgstr ""
 
 #: src/coop/cheats/cheat_request.cpp
 msgid "The host's game has no such event."
-msgstr ""
-
-#: src/ui/content_offer_dialog.cpp
-msgid "The host's own skin. Without it you see the host's backup skin."
 msgstr ""
 
 #: src/coop/net/end_reason.cpp
@@ -4734,6 +4747,10 @@ msgstr ""
 
 #: src/coop/player/local_body.cpp
 msgid "The skin file you chose is gone or damaged: you wear your backup skin."
+msgstr ""
+
+#: src/ui/content_offer_dialog.cpp
+msgid "The skins players made or brought themselves. Without them you see their backup skins."
 msgstr ""
 
 #: src/coop/dev/event_trigger.cpp

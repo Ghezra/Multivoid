@@ -134,9 +134,9 @@ void TestSink(Checker& check) {
     }
     check(everyByte && sink.AdmitBegin(ref) == B::kAdmitted, "a meta with any pad byte set is refused and leaves the ask");
     const B::TypeSpec spec = B::FileSpec(&sink);
-    check(spec.type == B::kTypeFile && spec.directions == B::kHostToClient && !spec.allowDeflate && !spec.emptyAllowed &&
+    check(spec.type == B::kTypeFile && spec.directions == (B::kHostToClient | B::kClientToHost) && !spec.allowDeflate && !spec.emptyAllowed &&
               !spec.preWorld && spec.priority == 1 && spec.maxBytes == (16u << 20),
-          "the File type is the host's, whole and bounded");
+          "the File type goes both ways, whole and bounded");
 }
 
 // ---- the host ----

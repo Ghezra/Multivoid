@@ -377,7 +377,7 @@ bool ApplyRosterRow(net::Session& session, const uint8_t* payload, size_t payloa
             NoteFalseSkin(describedSlot);
         else if (skin != coop::net::SkinRecord{})
             StoreSkinForSlot(describedSlot,
-                             coop::player_prefs_wire::AsTaken(std::move(skin), describedSlot));  // itself change-gated
+                             coop::player_prefs_wire::AsTaken(std::move(skin), true));  // itself change-gated
         StorePrefsFlagsForSlot(describedSlot, nickStart[at.prefsAt]);
         ParseNickColorField(nickStart + at.prefsAt + 1, tailLen - at.prefsAt - 1, describedSlot);
     }

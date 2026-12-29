@@ -58,9 +58,9 @@ enum class SkinVerdict : uint8_t { Good, FalseLayout, FalseContent };
 // on behind a FalseContent record; `out` is then "nothing said".
 SkinVerdict JudgeSkinRecord(const uint8_t* p, size_t n, coop::net::SkinRecord* out, size_t* used);
 
-// A received record as it is taken: a server skin is the host's alone, to say of itself, so a record of tag 2 that
-// describes any slot but 0 counts as a skin of the player's own (tag 3). Pure.
-coop::net::SkinRecord AsTaken(coop::net::SkinRecord record, int describedSlot);
+// A received record as it is taken: which files the server gives out is the host's alone to say, so a client's record of
+// tag 2 counts as a skin of the player's own (tag 3). Pure.
+coop::net::SkinRecord AsTaken(coop::net::SkinRecord record, bool fromHost);
 
 // How many received records this process's judge has refused, for a drill; the selftest sets it back after its own
 // refused cases. Any thread.

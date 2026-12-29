@@ -7,8 +7,8 @@
 //   nothing said yet   00 00 00
 //   a shipped skin     n  00 00            n is its number
 //   a pak skin         n  01 len value     len 1..48, n the number of the backup
-//   the server's skin  n  02 20 value      the 32 bytes of the file's SHA-256, never a name
-//   an own skin file   n  03 00            a file of the player's own: nothing of it crosses
+//   a server's skin    n  02 20 value      the 32 bytes of the file's SHA-256, never a name
+//   an own skin file   n  03 00            a file of the player's own, that the server does not give out
 
 #pragma once
 

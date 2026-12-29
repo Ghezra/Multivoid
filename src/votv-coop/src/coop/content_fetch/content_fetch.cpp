@@ -24,6 +24,7 @@
 #include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
 #include "coop/net/sha256.h"
+#include "coop/player/slot_mask.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/engine/world_identity.h"
 
@@ -46,6 +47,8 @@ namespace Store = coop::content_store;
 std::atomic<coop::net::Session*> g_session{nullptr};
 KindRows   g_kinds;
 FetchTable g_table;
+FetchTable g_ofGuest[coop::players::kMaxPeers];   // host: what it asked each guest for, by slot; its own row is never used
+coop::players::SlotMask g_guestsAsked;            // game thread: the slots whose table holds or held something
 FetchServe g_serve;
 OfferBook  g_book;   // game thread: what the host named, and what of it may be downloaded
 FileSink   g_sink{g_table, g_kinds, &Store::Keep};
@@ -108,13 +111,14 @@ static_assert(static_cast<uint8_t>(DenyWhy::NeverAnnounced) == static_cast<uint8
               "the wire's reasons are the module's");
 
 // False when the message could not leave: the ask is then tried again.
-bool SendWant(uint8_t kind, const Id& id) {
+bool SendWant(int slot, uint8_t kind, const Id& id) {
     coop::net::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s) return false;
     coop::net::FileWantPayload p{};
     static_assert(sizeof(p.id) == kIdBytes);
     p.kind = kind;
     std::memcpy(p.id, id.data(), id.size());
+    if (slot != 0) return s->SendReliableToSlot(slot, coop::net::ReliableKind::FileWant, &p, sizeof(p));   // the host's ask
     if (!s->SendReliable(coop::net::ReliableKind::FileWant, &p, sizeof(p))) return false;
     g_book.Asked(kind, id);
     return true;
@@ -165,7 +169,18 @@ void Answered(CP::Kind kind, bool yes, uint32_t upTo) {
     g_table.Wake();
 }
 
-// The host will not answer this slot's ask: it is told, so the ask ends (Source's INetChannel::DenyFile, inetchannel.h:48).
+// A client gives its own files out through the same queues: the host is its one asker, served as the first slot.
+constexpr int kHostAsker = 1;
+int AskerOf(int senderSlot) {
+    const coop::net::Session* const s = g_session.load(std::memory_order_acquire);
+    return s && s->role() == coop::net::Role::Client ? kHostAsker : senderSlot;
+}
+int WireSlotOf(int asker) {
+    const coop::net::Session* const s = g_session.load(std::memory_order_acquire);
+    return s && s->role() == coop::net::Role::Client ? 0 : asker;
+}
+
+// This slot's ask will not be answered: it is told, so the ask ends (Source's INetChannel::DenyFile, inetchannel.h:48).
 void SendDeny(int slot, uint8_t kind, const Id& id, DenyWhy why) {
     coop::net::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s || !s->connected()) return;
@@ -174,7 +189,7 @@ void SendDeny(int slot, uint8_t kind, const Id& id, DenyWhy why) {
     p.kind = kind;
     std::memcpy(p.id, id.data(), id.size());
     p.why = static_cast<uint8_t>(why);
-    s->SendReliableToSlot(static_cast<uint8_t>(slot), coop::net::ReliableKind::FileDeny, &p, sizeof(p));
+    s->SendReliableToSlot(WireSlotOf(slot), coop::net::ReliableKind::FileDeny, &p, sizeof(p));
 }
 
 Landed LandProduct(uint8_t kind, const Id& id, void* product) {
@@ -202,20 +217,25 @@ std::optional<uint64_t> KeepBound() {
 
 void OnKeepChanged() { Store::SetBound(KeepBound()); }
 
-// The store's read of a kept file, judged there by the kind's own check. The table takes only registered kinds.
-void ReadKept(uint64_t ticket, uint8_t kind, const Id& id, uint32_t bytes) {
-    Store::Read(ticket, id, bytes, [check = g_kinds.Find(kind)->check](const Id& file, const uint8_t* data, size_t len) {
+// A read's ticket names the table that asked: the guest's slot above the table's own number, 0 for a client's.
+constexpr int kTicketSlotShift = 56;
+
+// The store's read of a kept file, judged there by the kind's own check. A table takes only kinds registered for it.
+void ReadKept(int slot, uint64_t ticket, uint8_t kind, const Id& id, uint32_t bytes) {
+    const KindRow* const row = g_kinds.Find(kind);
+    Store::Read(ticket | (static_cast<uint64_t>(slot) << kTicketSlotShift), id, bytes,
+                [check = slot != 0 ? row->guest.check : row->check](const Id& file, const uint8_t* data, size_t len) {
         Checked checked = check(file, data, len);
         return Store::Product{std::move(checked.product), checked.refusal};
     });
 }
 
-StoreGate StoreNow() {
+StoreGate StoreNow(int slot) {
     StoreGate store;
     store.ready = Store::Ready();
     store.revision = Store::Revision();
     store.has = &Store::Has;
-    store.read = &ReadKept;
+    store.read = [slot](uint64_t ticket, uint8_t kind, const Id& id, uint32_t bytes) { ReadKept(slot, ticket, kind, id, bytes); };
     return store;
 }
 
@@ -224,7 +244,9 @@ void TakeReads() {
     while (Store::TakeDone(done)) {
         g_join.lastDoneMs = coop::net::NowMs();
         if (done.answer == Store::Answer::Product) ++g_join.read;
-        g_table.ReadDone(done.ticket, static_cast<FetchTable::ReadEnd>(done.answer), std::move(done.product.product),
+        const size_t slot = static_cast<size_t>(done.ticket >> kTicketSlotShift);
+        FetchTable& table = slot != 0 ? g_ofGuest[slot] : g_table;
+        table.ReadDone(done.ticket & ((1ull << kTicketSlotShift) - 1), static_cast<FetchTable::ReadEnd>(done.answer), std::move(done.product.product),
                          done.product.refusal, g_join.lastDoneMs);
     }
 }
@@ -241,7 +263,7 @@ void TellJoin() {
             static_cast<unsigned long long>(took), static_cast<unsigned>(downloaded));
 }
 
-// ---- the host's side ----
+// ---- the side that gives out ----
 
 Budget::ItemKey ItemOf(uint8_t kind, const Id& id) {
     Budget::ItemKey item{static_cast<uint16_t>(Budget::kFileFamily + kind), 0};
@@ -259,10 +281,10 @@ bool StartStream(int slot, uint32_t epoch, uint8_t kind, const Id& id, const B::
     opts.onEnd = [slot, epoch, kind, id](B::Handle, const B::SendStatus& status) {
         g_serve.StreamEnded(slot, epoch, kind, id, status.state == B::SendState::Done, coop::net::NowMs());
     };
-    return B::Send(slot, B::kTypeFile, wire, bytes, opts).Valid();
+    return B::Send(WireSlotOf(slot), B::kTypeFile, wire, bytes, opts).Valid();
 }
 
-FetchServe::Calls HostCalls() {
+FetchServe::Calls ServeCalls() {
     FetchServe::Calls calls;
     calls.known = [](uint8_t kind) { return g_kinds.Find(kind) != nullptr; };
     calls.sizeOf = [](uint8_t kind, const Id& id) -> uint32_t {
@@ -291,6 +313,51 @@ FetchServe::Calls HostCalls() {
 
 // ---- each tick ----
 
+// The kinds whose guests' files the host takes: it asks for every one its kind was told of.
+Gates GuestGates() {
+    Gates gates;
+    for (uint8_t k = 0; k < kMaxKinds; ++k) {
+        const KindRow* const row = g_kinds.Find(k);
+        if (row && row->guest.land) gates.show |= static_cast<uint8_t>(1u << k);
+    }
+    gates.all = gates.show;
+    return gates;
+}
+
+void TellGuestEnds(int slot, std::vector<Event>& events) {
+    events.clear();
+    FetchTable& table = g_ofGuest[slot];
+    table.Collect(events);
+    for (const Event& e : events) {
+        if (e.what == Told::Unasked) Note(slot, e.rule);
+        const KindRow* const row = g_kinds.Find(e.kind);
+        if (row && row->guest.told) row->guest.told(slot, e.what, e.id, e.rule);
+    }
+    uint8_t stopped = 0;
+    while (table.TakeStopped(stopped))
+        UE_LOGW("content_fetch: %u files of kind %u of slot %d were refused -- the kind asks it for nothing more",
+                static_cast<unsigned>(FetchTable::kRefusedPerKind), static_cast<unsigned>(stopped), slot);
+    if (table.TakeBoundReached())
+        UE_LOGW("content_fetch: the files of slot %d reached %llu MB -- the rest is not taken", slot,
+                static_cast<unsigned long long>(FetchTable::kChargeBound >> 20));
+}
+
+// The host's asks of its guests: a table does nothing before its guest named a file.
+void TickGuests(uint64_t nowMs) {
+    if (g_guestsAsked.None()) return;
+    static std::vector<Event> events;   // game thread
+    const Gates gates = GuestGates();
+    g_guestsAsked.ForEach([&](int slot) {
+        TellGuestEnds(slot, events);
+        g_ofGuest[slot].Pump(nowMs, gates, StoreNow(slot), nullptr,
+                             [slot](uint8_t kind, const Id& id) { return SendWant(slot, kind, id); });
+        g_ofGuest[slot].Land(gates, [slot](uint8_t kind, const Id& id, void* product) {
+            const KindRow* const row = g_kinds.Find(kind);
+            return row && row->guest.land ? row->guest.land(slot, id, product) : Landed::Refuse;
+        });
+    });
+}
+
 void TellEnds() {
     static std::vector<Event> events;   // game thread; kept so the steady state allocates nothing
     events.clear();
@@ -311,6 +378,7 @@ void TellEnds() {
 
 void OnWorldChange() noexcept {
     g_table.WorldChange();
+    g_guestsAsked.ForEach([](int slot) { g_ofGuest[slot].WorldChange(); });   // a guest names its file again behind its join
     g_serve.WorldChange();
     g_book.WorldChange();
     CP::offer::OnWorldChange();   // the host's word that its list is whole was about the rows now gone
@@ -327,6 +395,8 @@ void Register(const KindRow& row) {
         return;
     }
     g_table.SetKind(row.number, row.largest);
+    if (!row.guest.check || !row.guest.land) return;
+    for (FetchTable& table : g_ofGuest) table.SetKind(row.number, row.largest);
 }
 
 void Init() {
@@ -350,8 +420,9 @@ void Install(coop::net::Session* session) {
     static bool installed = false;   // game thread: the subsystems' install pass comes every tick
     if (installed) return;
     installed = true;
+    g_sink.SetGuestTables(g_ofGuest);
     if (!B::RegisterType(B::FileSpec(&g_sink))) UE_LOGE("content_fetch: the File type did not register -- no file can cross");
-    g_serve.SetCalls(HostCalls());
+    g_serve.SetCalls(ServeCalls());
     // The picture drill's reds (never set in play), read here on the game thread before the net thread and the worker ask.
     g_table.SetWantcheckOff(coop::config::ResolveFlag(coop::config_registry::rows::picture_red_wantcheck_off));
     g_sink.SetIdcheckOff(coop::config::ResolveFlag(coop::config_registry::rows::picture_red_idcheck_off));
@@ -366,8 +437,14 @@ void Tick() {
     const uint64_t now = coop::net::NowMs();
     TakeReads();
     TellEnds();
-    if (s->role() == coop::net::Role::Host) g_serve.Tick(now);
-    else if (s->connected()) g_table.Pump(now, GatesNow(), StoreNow(), &MayDownload, &SendWant);
+    if (s->role() == coop::net::Role::Host) {
+        g_serve.Tick(now);
+        TickGuests(now);
+    } else if (s->connected()) {
+        g_table.Pump(now, GatesNow(), StoreNow(0), &MayDownload,
+                     [](uint8_t kind, const Id& id) { return SendWant(0, kind, id); });
+        g_serve.Tick(now);   // what the host asked of this player's own
+    }
     g_table.Land(GatesNow(), &LandProduct);
     if (s->role() != coop::net::Role::Host) CP::offer::Tick();   // the window, the line and the button follow the book
     TellJoin();
@@ -375,10 +452,19 @@ void Tick() {
     g_tally.Flush(coop::net::RefusalTally::Clock::now());
 }
 
-void OnPeerLeft(int slot) { g_serve.PeerLeft(slot); }
+void OnPeerLeft(int slot) {
+    const coop::net::Session* const s = g_session.load(std::memory_order_acquire);
+    if (s && s->role() == coop::net::Role::Client) return;   // another guest: nothing was asked of it or by it
+    g_serve.PeerLeft(slot);
+    if (slot <= 0 || slot >= coop::players::kMaxPeers) return;
+    g_ofGuest[slot].Disconnect();
+    g_guestsAsked.Clear(slot);
+}
 
 void OnDisconnect() {
     g_table.Disconnect();
+    for (FetchTable& table : g_ofGuest) table.Disconnect();
+    g_guestsAsked.ClearAll();
     g_serve.Disconnect();
     g_book.Clear();
     g_join = {};
@@ -411,19 +497,40 @@ bool Refused(uint8_t kind, const Id& id) { return g_table.Refused(kind, id); }
 Counts CountsOf(uint8_t kind) { return g_table.CountsOf(kind); }
 bool Quiet() { return g_table.Quiet(); }
 
+void AnnouncedBy(int slot, uint8_t kind, const Id& id, uint32_t bytes) {
+    if (slot <= 0 || slot >= coop::players::kMaxPeers) return;
+    g_guestsAsked.Set(slot);
+    const FetchTable::Needed needed = g_ofGuest[slot].Announced(kind, id, bytes);
+    if (needed == FetchTable::Needed::Full) Note(slot, "a guest's file past the table's size");
+    if (needed == FetchTable::Needed::Oversize) Note(slot, "a guest's file announced empty or past its kind's largest");
+}
+
+void ForgetOf(int slot, uint8_t kind, const Id& id) {
+    if (slot > 0 && slot < coop::players::kMaxPeers) g_ofGuest[slot].Forget(kind, id);
+}
+
+void RoomCameForGuests(uint8_t kind) {
+    g_guestsAsked.ForEach([kind](int slot) { g_ofGuest[slot].RoomCame(kind); });
+}
+
 void OnWant(int slot, uint8_t kind, const Id& id) {
-    switch (g_serve.OnWant(slot, kind, id)) {
+    switch (g_serve.OnWant(AskerOf(slot), kind, id)) {
     case FetchServe::Answer::Duplicate:   Note(slot, "a second ask for a file already queued, or asked again, for this peer"); break;
     case FetchServe::Answer::QueueFull:   Note(slot, "an ask past the peer's queue"); break;
     case FetchServe::Answer::UnknownKind: Note(slot, "an ask for a file of a kind nobody registered"); break;
-    case FetchServe::Answer::Denied:      Note(slot, "an ask for a file the host does not give out"); break;
+    case FetchServe::Answer::Denied:      Note(slot, "an ask for a file not given out here"); break;
     case FetchServe::Answer::Queued:
     case FetchServe::Answer::NotAPeer:    break;
     }
 }
 
-void OnDeny(uint8_t kind, const Id& id, DenyWhy why) {
-    if (!g_table.Denied(kind, id, why, coop::net::NowMs())) Note(0, "a denial that finds no ask out");
+void OnDeny(int slot, uint8_t kind, const Id& id, DenyWhy why) {
+    if (slot < 0 || slot >= coop::players::kMaxPeers) return;
+    const coop::net::Session* const s = g_session.load(std::memory_order_acquire);
+    const bool ofGuest = s && s->role() == coop::net::Role::Host;
+    if (ofGuest && slot == 0) return;
+    FetchTable& table = ofGuest ? g_ofGuest[slot] : g_table;
+    if (!table.Denied(kind, id, why, coop::net::NowMs())) Note(slot, "a denial that finds no ask out");
 }
 
 void NoteWireRefusal(int senderSlot, const char* why) { Note(senderSlot, why); }

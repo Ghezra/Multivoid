@@ -52,6 +52,15 @@ enum class Told : uint8_t { Retried, Denied, Refused, Unasked };
 // cannot be had any more.
 enum class Ready : uint8_t { Yes, Reading, Gone };
 
+// What a kind takes of its guests' own files on the host: the same answers as a client's, with the slot that gives the file
+// out. All null: the kind takes none.
+struct GuestFiles {
+    // A worker, or the store's thread for a kept file. Pure; the bytes hash to the id already.
+    Checked (*check)(const Id& id, const uint8_t* bytes, size_t len) = nullptr;
+    Landed (*land)(int slot, const Id& id, void* product) = nullptr;                  // game thread
+    void (*told)(int slot, Told what, const Id& id, const char* rule) = nullptr;      // game thread
+};
+
 // What a kind registers.
 struct KindRow {
     uint8_t  number = 0;    // the content policy kind's number, also on the wire
@@ -62,16 +71,18 @@ struct KindRow {
     Landed (*land)(const Id& id, void* product) = nullptr;
     // Game thread: the kind's tally and its drill. `rule` is a static string.
     void (*told)(Told what, const Id& id, const char* rule) = nullptr;
-    // Game thread, on the host: the size of the file the kind gives out for the id, 0 when it does not give it out. Cheap:
+    // Game thread, on the side that gives the file out, the host or a guest its own: its size, 0 when it does not. Cheap:
     // asked at each ask, at each try to start a stream and when the repeat memory is pruned.
     uint32_t (*sizeOf)(const Id& id) = nullptr;
-    // Game thread, on the host: the file's bytes, asked for once, when its stream may go. Null: gone since.
+    // Game thread, there too: the file's bytes, asked for once, when its stream may go. Null: gone since.
     coop::net::bulk::BytesPtr (*bytesOf)(const Id& id) = nullptr;
     // Game thread, on a client: the kind has the file. Null: only the store of kept files knows.
     bool (*holds)(const Id& id) = nullptr;
-    // Game thread, on the host: asked when the file's turn comes, before the upload share and bytesOf, and again while it
+    // Game thread, there too: asked when the file's turn comes, before the upload share and bytesOf, and again while it
     // says Reading; the kind starts whatever read it needs by itself. Null: always Yes.
     Ready (*readyOf)(const Id& id) = nullptr;
+    // What the host takes of a guest's.
+    GuestFiles guest;
 };
 
 // Why the host will not answer an ask.

@@ -77,9 +77,9 @@ int AsTakenCases(const char*& first, int& total) {
         if (got == want) ++pass;
         else if (!first) first = what;
     };
-    take("a server skin of the host's stays", AsTaken(server, 0), server);
-    take("a server skin said of a guest is its own", AsTaken(server, 1), own);
-    take("a shipped skin of a guest stays", AsTaken({2, 0, {}}, 3), {2, 0, {}});
+    take("a server skin the host says stays", AsTaken(server, true), server);
+    take("a server skin a client says is its own", AsTaken(server, false), own);
+    take("a shipped skin of a guest stays", AsTaken({2, 0, {}}, false), {2, 0, {}});
     return pass;
 }
 
