@@ -1,10 +1,11 @@
-// ue_wrap/world/awards.h -- the game's achievements (the player's profile, mainGamemode.save_main) and advancements (the
-// save, mainGamemode.saveSlot), and the points each awards.
+// ue_wrap/world/awards.h -- the game's achievements (the player's own profile, mainGamemode.save_main) and advancements
+// (the save, mainGamemode.saveSlot), and the points each awards.
 //
-// 0.9.0n: save_main.progressAchievement(name) and saveSlot.pradvanc(name) find the entry's index `ind` in
-// achievementsNames / advancementsNames, raise its progress, and on completing it pay its struct_achievement's
-// `award` through mainGamemode.addPoints -> lib_C::addPoints. Engine-wrapper layer (principle 7): reflected reads, no
-// coop or network state. Game thread.
+// 0.9.0n: save_main.progressAchievement(name) and saveSlot.prAdvanc(name) find the entry's index `ind` in
+// achievementsNames / advancementsNames, raise its progress, and on completing it pay its struct_achievement's `award`
+// through mainGamemode.addPoints -> lib_C::addPoints. An entry stands in those lists only from its first progress on, copied
+// then from the game's table (list_achievements / list_advancements), so the table is what names every entry.
+// Engine-wrapper layer (principle 7): reflected reads, no coop or network state. Game thread.
 
 #pragma once
 
@@ -20,21 +21,23 @@ enum class Kind : uint8_t { Achievement = 1, Advancement = 2 };
 // advancement). False when the list or the index does not read.
 bool NameAt(Kind kind, void* owner, int32_t ind, std::wstring& name);
 
-// THIS machine's award for the entry named `name` (its own save_main or saveSlot), and whether that entry is already
-// completed there. An entry it never progressed is read from the game's own table (list_advancements), not completed.
-// False when neither has the entry or the award does not read.
-bool AwardOf(Kind kind, const std::wstring& name, int32_t& award, bool& completed);
-
-// Every entry of THIS machine's list, in order. False when the list does not read.
+// One row of the game's table, and where THIS machine's own save stands with it.
 struct Entry {
     std::wstring name;
-    int32_t award = 0, progress = 0, target = 0;
-    bool completed = false;
+    int32_t award = 0, target = 0;
+    bool listed = false;      // this machine has made progress on it
+    bool completed = false;   // and completed it
 };
+
+// Every row of the kind's table. False when the table does not read.
 bool Entries(Kind kind, std::vector<Entry>& out);
 
+// The row named `name` (compared as the game compares names, without case). False when the table has none or does not read.
+bool Find(Kind kind, const std::wstring& name, Entry& out);
+
 namespace dev {
-// [dev] The drill's fixture: THIS machine's entry named `name` made open again (not completed, no progress), in memory.
+// [dev] The drill's fixture: THIS machine's listed entry named `name` made open again (not completed, no progress), in
+// memory. True for an entry not listed yet, which is open.
 bool Reopen(Kind kind, const std::wstring& name);
 }  // namespace dev
 

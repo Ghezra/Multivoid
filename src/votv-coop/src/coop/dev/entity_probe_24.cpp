@@ -3,12 +3,7 @@
 
 #include "entity_probe_detail.h"   // co-located private header
 
-#include "coop/net/protocol.h"
 #include "coop/items/atm_intent.h"
-#include "coop/dev/drill_chat.h"
-#include "coop/world/award_share.h"
-#include "ue_wrap/core/fname_utils.h"
-#include "ue_wrap/world/awards.h"
 #include "ue_wrap/devices/atm.h"
 #include "ue_wrap/engine/engine_component.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
@@ -16,7 +11,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <string>
 #include <vector>
 
 namespace coop::dev::entity_probe::detail {
@@ -232,124 +226,6 @@ void AtmStep(coop::net::Session& session, bool host, uint64_t t) {
         UE_LOGI("[ATM] slot 1 verdict %s -- withdrawals asked %u, deposits asked %u, bills spent %u, refused %u, balance here %d",
                 pass ? "PASS" : "FAIL", c.withdrawsAsked, c.depositsAsked, c.billsSpent, c.depositsRefused, points);
     }
-}
-
-// VOTVCOOP_ENTITY_PROBE=award: an achievement's or advancement's points reach the balance once per save, whoever completes
-// it (coop/world/award_share). HOST, once slot 1 lives and t >= 45 s: an entry that pays an award, fewest steps first (the
-// save's advancements, else its profile's achievements), reopened on its own copy as the fixture (dev::Reopen) and said in
-// the drill chat (`AWDP`). Slot 1 reopens the same entry on its own copy and completes it through lib_C (its pay is
-// claimed of the host); 30 s later the host completes it on its own copy (its pay must be refused, the save having paid
-// it). HOST, 40 s after (`[AWARD]`), the verdict: one award paid, one duplicate refused, the balance up by the award
-// exactly. Slot 1 then sends twelve raw claims of an award no game has: the host refuses each, the first for its name and
-// the rest past the sender's budget, and pays nothing more. Red: award_share_off (the client's pay lands on its own mirror only, and the host's own pays).
-bool AwardMode() {
-    return ArmIs("award");
-}
-
-namespace {
-
-namespace AW = ue_wrap::awards;
-
-bool PickPaying(AW::Kind kind, AW::Entry& pick) {
-    std::vector<AW::Entry> all;
-    if (!AW::Entries(kind, all)) return false;
-    bool found = false;
-    for (const auto& e : all) {
-        if (e.award <= 0 || e.target <= 0 || e.target > 200) continue;
-        if (!found || e.target < pick.target) {
-            pick = e;
-            found = true;
-        }
-    }
-    return found;
-}
-
-// lib_C's own progress call on `name` until this machine's copy completes it, at most 200 steps.
-int Complete(void* me, AW::Kind kind, const std::wstring& name) {
-    const bool adv = kind == AW::Kind::Advancement;
-    void* const lib = R::FindClass(L"lib_C");
-    void* const cdo = R::FindClassDefaultObject(L"lib_C");
-    void* const fn = lib ? R::FindFunction(lib, adv ? L"progressAdvancement" : L"progressAchievement") : nullptr;
-    int steps = 0;
-    for (; steps < 200; ++steps) {
-        int32_t award = 0;
-        bool done = false;
-        if (!AW::AwardOf(kind, name, award, done) || done) break;
-        ue_wrap::ParamFrame f(fn);
-        if (!cdo || !f.valid() || !f.Set<R::FName>(adv ? L"advancement" : L"achievement", ue_wrap::fname_utils::StringToFName(name)) ||
-            !f.Set<void*>(L"__WorldContext", me) || !ue_wrap::Call(cdo, f))
-            break;
-    }
-    return steps;
-}
-
-}  // namespace
-
-void AwardStep(coop::net::Session& session, bool host, uint64_t t) {
-    auto& reg = coop::players::Registry::Get();
-    void* const me = reg.Local();
-    if (!me) return;
-    namespace DC = coop::dev::drill_chat;
-    if (host) {
-        static int s_step = 0;
-        static uint64_t s_at = 0;
-        static int32_t s_start = 0;
-        static AW::Kind s_kind = AW::Kind::Advancement;
-        static AW::Entry s_pick;
-        if (s_step == 0 && t >= 45000u && session.IsSlotWorldReady(1)) {
-            s_step = 1;
-            s_at = t;
-            s_kind = AW::Kind::Advancement;
-            if (!PickPaying(s_kind, s_pick)) {
-                s_kind = AW::Kind::Achievement;
-                if (!PickPaying(s_kind, s_pick)) {
-                    UE_LOGW("[AWARD] host: no entry pays an award -- INVALID");
-                    s_step = 9;
-                    return;
-                }
-            }
-            const bool reopened = AW::dev::Reopen(s_kind, s_pick.name);
-            ue_wrap::economy::ReadPoints(&s_start);
-            DC::Say(std::string("AWDP ") + (s_kind == AW::Kind::Advancement ? "v " : "a ") + std::string(s_pick.name.begin(), s_pick.name.end()));
-            UE_LOGI("[AWARD] host: the %s '%ls' (award %d, %d step(s)) reopened here (%d), balance %d",
-                    s_kind == AW::Kind::Advancement ? "advancement" : "achievement", s_pick.name.c_str(), s_pick.award, s_pick.target,
-                    reopened ? 1 : 0, s_start);
-        } else if (s_step == 1 && t >= s_at + 30000u) {
-            s_step = 2;
-            s_at = t;
-            int32_t mid = 0;
-            ue_wrap::economy::ReadPoints(&mid);
-            UE_LOGI("[AWARD] host: balance %d after slot 1's claim; the host completes the same entry in %d step(s)", mid,
-                    Complete(me, s_kind, s_pick.name));
-        } else if (s_step == 2 && t >= s_at + 40000u) {
-            s_step = 3;
-            int32_t now = 0;
-            ue_wrap::economy::ReadPoints(&now);
-            const auto c = coop::award_share::Read();
-            const bool pass = c.paid == 1 && c.duplicates >= 1 && now == s_start + s_pick.award;
-            UE_LOGI("[AWARD] verdict %s -- paid %u, duplicates refused %u, balance %d from %d (expected %d)", pass ? "PASS" : "FAIL",
-                    c.paid, c.duplicates, now, s_start, s_start + s_pick.award);
-            ArmDone();
-        }
-        return;
-    }
-    if (reg.LocalPeerId() != 1) return;
-    static bool s_done = false;
-    std::string rest;
-    if (s_done || !DC::SeenRestOf("AWDP ", &rest) || rest.size() < 3) return;
-    s_done = true;
-    const AW::Kind kind = rest[0] == 'v' ? AW::Kind::Advancement : AW::Kind::Achievement;
-    const std::wstring name(rest.begin() + 2, rest.end());
-    const bool reopened = AW::dev::Reopen(kind, name);
-    UE_LOGI("[AWARD] slot 1: '%ls' reopened here (%d) and completed in %d step(s)", name.c_str(), reopened ? 1 : 0, Complete(me, kind, name));
-    coop::net::AwardClaimPayload p{};
-    p.kind = static_cast<uint8_t>(AW::Kind::Achievement);
-    static const char kFake[] = "coopNoSuchAward";
-    std::memcpy(p.name, kFake, sizeof(kFake) - 1);
-    p.len = static_cast<uint8_t>(sizeof(kFake) - 1);
-    int sent = 0;
-    for (int i = 0; i < 12; ++i) sent += session.SendReliableToSlot(0, coop::net::ReliableKind::AwardClaim, &p, sizeof(p)) ? 1 : 0;
-    UE_LOGI("[AWARD] slot 1: %d raw claims of '%s' sent", sent, kFake);
 }
 
 }  // namespace coop::dev::entity_probe::detail

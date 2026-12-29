@@ -4,7 +4,7 @@
 //
 // Direction differs by case, so read the case: OrderRequest, CoinGunSell and CoinCollect check the
 // client sender slot here and leave the role gate to the module they call, which drops off the host;
-// UpgradeIntent and PointSackRedeem check role()==Host AND a client sender slot; CoinGunResult and
+// UpgradeIntent, PointSackRedeem and AwardClaim check role()==Host AND a client sender slot; CoinGunResult and
 // OrderRefused are HOST->CLIENT answers and OrderQueue is the host's delivery queue mirrored to
 // clients, all three refused from a client at the host's receive edge (client_authorship.h). Family
 // contract per coop/dispatch/event_dispatch.h: returns true iff msg.kind is in this family.
@@ -18,6 +18,7 @@
 #include "coop/items/order_queue_sync.h"  // HOST->CLIENT the delivery order queue
 #include "coop/items/order_sync.h"
 #include "coop/items/point_sack_intent.h"  // CLIENT->HOST an opened point sack
+#include "coop/world/award_share.h"  // CLIENT->HOST an achievement's or advancement's points
 
 #include "ue_wrap/core/log.h"
 

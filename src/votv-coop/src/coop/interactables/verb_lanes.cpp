@@ -21,8 +21,8 @@
 #include "coop/interactables/oven_repair_judge.h"
 #include "coop/interactables/toggle_verbs.h"
 #include "coop/items/atm_intent.h"
-#include "coop/world/award_share.h"
 #include "coop/items/point_sack_intent.h"
+#include "coop/world/award_share.h"
 #include "coop/props/prop_nametag.h"
 #include "coop/net/session.h"
 
@@ -43,7 +43,7 @@ void Install(coop::net::Session& session) {
     coop::desk_verb_intent::Install(&session);   // a client's press on the desk's save family is run by the host
     coop::point_sack_intent::Install(&session);  // a client's opened point sack is paid by the host
     coop::atm_intent::Install(&session);  // a client's ATM deposit or withdrawal runs on the host
-    coop::award_share::Install(&session);  // an achievement's or advancement's points, once per save
+    coop::award_share::Install(&session);        // an achievement's or advancement's points, once per save
     coop::prop_nametag::Install(&session);       // a prop's nametag is the host's: a client's tag is asked of it
     coop::cord_sync::Install(&session);          // a cord's link is the host's: a client claims its own player's plug, the host answers
     coop::coffee_intent::Install(&session);      // a client's press of the coffee vending machine or the coffee maker is run by the host
@@ -62,8 +62,8 @@ void Tick(coop::net::Session& session) {
     coop::oven_repair_judge::Tick(session);  // HOST: judge one queued oven step or repair a tick a client
     coop::grime_judge::Tick(session);        // settle its destroy hold; HOST: judge a client's queued grime falls up to its budget
     coop::atm_intent::Tick();    // settle the ATM watches
-    coop::award_share::Tick();   // settle the award watch, load the save's record
     coop::prop_nametag::Tick();         // the unbound tags retried, the sweeps
+    coop::award_share::Tick(session);   // HOST: pay the queued award claims
     coop::keypad_verbs::Tick(session);  // HOST: run queued keypad intents
     { ue_wrap::ScopedWalkTimer _w{"sync:desk_verb"}; coop::desk_verb_intent::Tick(session); }  // settle its seams; HOST: run one queued desk press a tick a client
     { ue_wrap::ScopedWalkTimer _w{"sync:cord"}; coop::cord_sync::Tick(); }  // HOST: the seed a joiner is owed; CLIENT: retry the parked links

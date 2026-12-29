@@ -1736,8 +1736,9 @@ enum class ReliableKind : uint16_t {
     // HOST->the asker: a deposit's answer (granted: the held bill is spent; refused: it stays in hand). Never relayed.
     // AtmAnswerPayload.
     AtmAnswer = 727,
-    // CLIENT->HOST an achievement or advancement this client completed (coop/world/award_share): its kind and name. The
-    // host pays its own table's award for that name once per save. Never relayed. AwardClaimPayload.
+    // CLIENT->HOST: an achievement or advancement this client completed (coop/world/award_share), its kind and name. The host
+    // pays its own table's award for that name once per save. Queued per sender at a bounded rate. Never relayed; not
+    // pre-world. Late join: none, the record of what was paid is the host's. AwardClaimPayload.
     AwardClaim = 728,
     // HOST->ALL: the lake glow's isActive (lakeglow_C, the gamemode's event_lakeglow), keyed by its level-export name,
     // after the host's SetActive. The gamemode's roll of it is the host's: a client's is refused. Never relayed; not
@@ -4677,13 +4678,13 @@ struct AtmAnswerPayload {
 };
 static_assert(sizeof(AtmAnswerPayload) == 8, "AtmAnswerPayload must be 8 bytes");
 
-// An achievement or advancement a client completed (AwardClaim): the kind and the entry's name, printable ASCII. The award
-// is the host's own table's.
+// An achievement or advancement a client completed (AwardClaim): the kind and the entry's name, printable ASCII. The award is
+// the host's own table's.
 struct AwardClaimPayload {
-    uint8_t kind;        // 1  -- 1 achievement, 2 advancement
-    uint8_t len;         // 1  -- the name's length, 1..60
-    uint8_t pad[2];      // 2  -- zeroed
-    char    name[60];    // 60 -- the entry's name, not NUL-terminated
+    uint8_t kind;      // 1  -- 1 achievement, 2 advancement
+    uint8_t len;       // 1  -- the name's length, 1..60
+    uint8_t pad[2];    // 2  -- zeroed
+    char    name[60];  // 60 -- the entry's name, not NUL-terminated
 };
 static_assert(sizeof(AwardClaimPayload) == 64, "AwardClaimPayload must be 64 bytes");
 
