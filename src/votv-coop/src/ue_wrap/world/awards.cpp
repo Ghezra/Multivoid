@@ -2,8 +2,10 @@
 
 #include "ue_wrap/world/awards.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/engine/data_table.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <cstring>
@@ -37,6 +39,24 @@ void* Owner(Kind kind) {
     if (off < 0) return nullptr;
     void* const owner = *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(gm) + off);
     return owner && R::IsLive(owner) ? owner : nullptr;
+}
+
+// The award of the game's own table row `name`. pradvanc copies a row into the save's list only at its first progress, so
+// an entry this machine never progressed is in the table alone.
+bool TableAward(Kind kind, const std::wstring& name, int32_t& award) {
+    static CachedObjRef s_tables[2];
+    CachedObjRef& ref = s_tables[kind == Kind::Achievement ? 0 : 1];
+    if (!ref.Alive()) ref.Set(R::FindObject(kind == Kind::Achievement ? L"list_achievements" : L"list_advancements", L"DataTable"));
+    void* const table = ref.Get();
+    const int32_t off = table ? R::FindPropertyOffsetByPrefix(data_table::RowStruct(table), L"award_") : -1;
+    std::vector<data_table::RowRef> rows;
+    if (off < 0 || !data_table::Rows(table, rows, "awards")) return false;
+    for (const data_table::RowRef& r : rows) {
+        if (_wcsicmp(R::ToString(r.key).c_str(), name.c_str()) != 0) continue;
+        std::memcpy(&award, r.row + off, sizeof(award));
+        return true;
+    }
+    return false;
 }
 
 }  // namespace
@@ -117,14 +137,14 @@ bool AwardOf(Kind kind, const std::wstring& name, int32_t& award, bool& complete
     award = 0;
     completed = false;
     std::vector<Entry> all;
-    if (!Entries(kind, all)) return false;
+    Entries(kind, all);
     for (const Entry& e : all) {
         if (_wcsicmp(e.name.c_str(), name.c_str()) != 0) continue;
         award = e.award;
         completed = e.completed;
         return true;
     }
-    return false;
+    return TableAward(kind, name, award);
 }
 
 }  // namespace ue_wrap::awards

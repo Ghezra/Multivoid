@@ -3,10 +3,12 @@
 #include "ue_wrap/actors/player_grab.h"
 
 #include "ue_wrap/core/call.h"
+#include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflected_offset.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/engine/engine_attach.h"
+#include "ue_wrap/engine/engine_physics.h"
 
 #include <cstdint>
 
@@ -49,9 +51,14 @@ bool PickUpIntoHand(void* player, void* actor) {
     const bool justDropped = (base[justOff] & justMask) != 0;
     // The game's pickupObject returns before its grip unless the player looks at something; the asker did when it pressed.
     base[lookOff] |= lookMask;
+    const bool simulated = ue_wrap::engine::IsComponentSimulatingPhysics(root);
     // grabbing_actor is written before the grip and proves nothing; the held component does.
-    const bool held = Call(player, pick) && *reinterpret_cast<void**>(base + compOff) == root;
+    const bool ran = Call(player, pick);
+    void* const gripped = *reinterpret_cast<void**>(base + compOff);
+    const bool held = ran && gripped == root;
     if (!held) {
+        UE_LOGI("player_grab: no grip of %ls (ran=%d simulating=%d looking=%d gripped=%p root=%p)",
+                R::ClassNameOf(actor).c_str(), ran ? 1 : 0, simulated ? 1 : 0, looked ? 1 : 0, gripped, root);
         ParamFrame drop(R::FindDispatchFunctionCached(cls, L"dropGrabObject"));
         if (drop.valid()) Call(player, drop);
     }

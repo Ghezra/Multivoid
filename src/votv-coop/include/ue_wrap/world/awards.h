@@ -21,7 +21,8 @@ enum class Kind : uint8_t { Achievement = 1, Advancement = 2 };
 bool NameAt(Kind kind, void* owner, int32_t ind, std::wstring& name);
 
 // THIS machine's award for the entry named `name` (its own save_main or saveSlot), and whether that entry is already
-// completed there. False when the entry is not one of the list's or the award does not read.
+// completed there. An entry it never progressed is read from the game's own table (list_advancements), not completed.
+// False when neither has the entry or the award does not read.
 bool AwardOf(Kind kind, const std::wstring& name, int32_t& award, bool& completed);
 
 // Every entry of THIS machine's list, in order. False when the list does not read.

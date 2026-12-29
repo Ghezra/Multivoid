@@ -71,7 +71,7 @@ void OmegaHoldStep(coop::net::Session& session, bool host, uint64_t t) {
         }
     }
     static uint64_t s_report = 0;
-    if (t < 50000u || t > 98000u || t < s_report) return;
+    if (t < 50000u || t > 122000u || t < s_report) return;
     s_report = t + 2000u;
     void* const o = omega();
     void* held = nullptr;
@@ -90,7 +90,7 @@ void OmegaHoldStep(coop::net::Session& session, bool host, uint64_t t) {
             host ? "host" : "client", static_cast<unsigned long long>(t / 1000u),
             held ? R::ClassNameOf(held).c_str() : L"nothing", attached ? 1 : 0, kill ? 1 : 0,
             hand && R::IsLive(hand) ? R::ClassNameOf(hand).c_str() : L"nothing");
-    if (host && t >= 96000u) ArmDone();
+    if (host && t >= 120000u) ArmDone();   // slot 1 counts its own arm time, up to 25 s behind
 }
 
 // VOTVCOOP_ENTITY_PROBE=erie: a client's acts on the living Erie (coop/props/prop_act_erie, coop/creatures/erie_carry_sync). HOST 60 s: a living Erie
