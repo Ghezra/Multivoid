@@ -21,13 +21,15 @@
 #include "coop/world/host_event_presence.h"
 #include "coop/world/arir_rep_sync.h"
 #include "coop/world/arir_tower_ship_sync.h"
+#include "coop/world/ariral_float_sync.h"
 #include "coop/world/obelisk_sync.h"
 #include "coop/world/flyover_sync.h"
+#include "coop/world/hole_sync.h"
+#include "coop/world/lake_glow_sync.h"
 #include "coop/world/sirenpost_sync.h"
 #include "coop/world/vent_crawler_sync.h"
 #include "coop/world/arir_ship_sync.h"
 #include "coop/creatures/scout_target.h"
-#include "coop/world/hole_sync.h"
 #include "coop/creatures/firetank_sync.h"
 #include "coop/creatures/wisp_zap_sync.h"
 #include "coop/world/flesh_rain_sync.h"
@@ -41,7 +43,6 @@
 #include "coop/props/prop_act_self.h"
 #include "coop/interactables/serverbox_sync.h"
 #include "coop/world/hexpillar_sync.h"
-#include "coop/world/agrav_sync.h"
 #include "coop/world/prank_sync.h"
 #include "coop/world/wanderer_sync.h"
 #include "coop/world/easter_sync.h"
@@ -312,17 +313,21 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::host_event_presence::OnCue(payload)) return;  // a host-only event's count
     if (coop::arir_rep_sync::OnCue(payload)) return;  // the Arirals' reputation
     if (coop::arir_tower_ship_sync::OnCue(payload)) return;  // the tower's Ariral ship
+    if (coop::ariral_float_sync::OnCue(payload)) return;  // the Ariral float's show
     if (coop::obelisk_sync::OnCue(payload)) return;  // the warning obelisk's fall
     if (coop::world_sound_sync::OnCue(payload)) return;  // a sound cue, not an emitter
     if (coop::soltomia_sync::OnCue(payload)) return;  // the garage Soltomia on every machine
     if (coop::flyover_sync::OnCue(payload)) return;  // the sixth week's flyovers on every machine
+    if (coop::hole_sync::OnCue(payload)) return;  // the Hole Repair's shots and its Igetis
     if (coop::sirenpost_sync::OnCue(payload)) return;  // the siren post in one place for every player
     if (coop::wanderer_sync::OnCue(payload)) return;  // the Anomalous wanderers' places
     if (coop::easter_sync::OnCue(payload)) return;  // the Easter event's steps
+    if (coop::lake_glow_sync::OnCue(payload)) return;  // the lake glow, on or off
     if (coop::fridge_knock_sync::OnCue(payload)) return;  // the basement fridge's knocks
     if (coop::screen_visit_sync::OnCue(payload)) return;  // the main desk's TARDIS and toilet Duende
     if (coop::halloween_sync::OnCue(payload)) return;  // the Halloween pumpkins the host counted
     if (coop::alien_dropper_sync::OnCue(payload)) return;  // the horde's saucer
+    if (coop::flesh_rain_sync::OnCue(payload)) return;  // the host's flesh rain
     if (coop::skele_chair_sync::OnCue(payload)) return;  // the skeleton in the centre chair
     if (coop::woodchipper_chip_sync::OnCue(payload)) return;  // a woodchipper's chipping
     if (coop::photo_flash_sync::OnCue(payload)) return;  // a camera's shutter and flash
@@ -330,11 +335,9 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::arir_ship_sync::OnCue(payload)) return;  // the Ariral ship's appearance
     if (coop::scout_target::OnCue(payload)) return;  // a scout's pin of this player
     if (coop::prank_sync::OnCue(payload)) return;  // the jumping alien's or the ominous bunny's show or hide
-    if (coop::hole_sync::OnCue(payload)) return;      // the Hole Repair's bottom room
     if (coop::firetank_sync::OnCue(payload)) return;  // the Firetank's flame
     if (coop::wisp_zap_sync::OnCue(payload)) return;  // the Thunder Wisp's zap
     if (coop::boar_war_sync::OnCue(payload)) return;  // the boar war's rumble
-    if (coop::flesh_rain_sync::OnCue(payload)) return;  // the host's flesh rain
     if (coop::madness_sync::OnCue(payload)) return;  // the host's madness combat
     if (coop::erie_hunt_sync::OnCue(payload)) return;  // the Erie zone's rise and the angry flesh's target
     if (coop::nisse_sync::OnCue(payload)) return;      // the Nisse's look and gift drop
@@ -342,7 +345,6 @@ void OnReliable(const coop::net::EventCuePayload& payload) {
     if (coop::world_relay_sync::OnCue(payload)) return;   // the host's world acts
     if (coop::shared_scare_sync::OnCue(payload)) return;  // the scares and flickers made one for all
     if (coop::hexpillar_sync::OnCue(payload)) return; // the basalt pillars' rise
-    if (coop::agrav_sync::OnCue(payload)) return;  // the Ariral float's show
     if (coop::prop_act_self::OnCue(payload)) return;  // the car keys' alarm
     if (coop::serverbox_sync::OnCue(payload)) return;  // the console's server alarm
     if (payload.cueId >= static_cast<uint32_t>(kCueCount)) {

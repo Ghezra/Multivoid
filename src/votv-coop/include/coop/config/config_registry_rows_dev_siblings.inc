@@ -113,6 +113,8 @@
 #include "coop/config/config_registry_rows_dev_churn.inc"
 // The battery charger drill, the guest's second life and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_charger.inc"
+// The snowman drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_snowman.inc"
 // The state families' drill red arms (the treasure chest, the bee box): their own file, one concept.
 #include "coop/config/config_registry_rows_dev_prop_act_verb.inc"
 #include "coop/config/config_registry_rows_dev_printer.inc"  // the 3D printer lane's model seam and its stand-in red arm: their own file
@@ -331,6 +333,8 @@ CFG_FLAG(place_walks, "place_walks", "dev", false, "VOTVCOOP_PLACE_WALKS",
     "starts a second game beside each one, on scratch folders. Tens of seconds at boot, in a rig's game only.")
 // The saucer drill and its reds: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_dropper.inc"
+// The lake glow's drill and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_lake_glow.inc"
 // The model catalog's stand-in address: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_catalog.inc"
 // The awards drill and its red arms: their own file, one concept.
@@ -341,3 +345,9 @@ CFG_FLAG(place_walks, "place_walks", "dev", false, "VOTVCOOP_PLACE_WALKS",
 #include "coop/config/config_registry_rows_dev_furfur.inc"
 // The chair drill and its red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_chair.inc"
+// The hole drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_hole.inc"
+// The Ariral float's drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_float.inc"
+// The flesh rain drill and its red: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_flesh_rain.inc"

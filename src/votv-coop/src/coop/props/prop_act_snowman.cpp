@@ -1,18 +1,17 @@
-// coop/props/prop_act_snowman.cpp -- the snowman family (Ghezra/Multivoid's 202 of prop_act's registry): a client's growth,
-// decoration and break of the host's snowman, run by the host, and the snowman's look (203) told to every player.
+// coop/props/prop_act_snowman.cpp -- a snowman is one for every player: its growth, its decorations and its break are the host's.
 //
-// 0.9.0n. A snowman (snowman_C) is the host's world actor, mirrored on every peer by its transform alone. Its own state is
-// `stage` (0..2, the body's mesh) and six decorations (`has_hat`, `has_nose`, `has_stickl`, `has_stickr`, `has_buttons`,
-// `has_face`), shown by its `upd`. It grows when a bigger rolling snowball hits its body (stage + 1, the snowball destroyed),
-// takes a held rock, stick, cucumber or tin hat by playerUsedOn once at stage 2 (its updDelete destroys the held item), and its
-// `broken` throws its parts as props. On a client each of those ran on its own copy alone. Now:
-//   - the host's `upd` tells the look (stage and decorations) to every peer, as the game's own redraw follows each change; a
-//     joiner gets every snowman's in its snapshot. A client's copy takes it through its own `upd`.
-//   - a client's hit of a shared snowball on its copy, its use of a held item on it, and its `broken` by its own blow are asked
-//     (Apply::HostRun): the host checks its own copy (the stage, the snowball's size, the hand lane's record of the asker's
-//     hand, a free decoration), writes the result and runs `upd`, destroys the snowball, or runs `broken` and destroys the
-//     snowman. Its parts are host births every peer gets. A granted decoration ends the asker's held item, as updDelete does.
-// A snowman of no element id is that client's own and runs the game's verbs. Game thread.
+// 0.9.0n. A snowman (snowman_C) is a world actor. Its `stage` (0..2, the body's mesh) and six decorations are shown by its `upd`.
+// It grows when a rolling snowball at least twice its scale hits its body (stage + 1, the snowball destroyed), takes a held rock,
+// stick, cucumber or tin hat by playerUsedOn at stage 2 (its updDelete destroys the held item and, with all six on, pays the
+// achievement), and its `broken` throws its parts as props. On a guest each of those ran on its own copy alone. Now:
+//   - the host's `upd` tells the look (stage and decorations) to every player; a joiner gets every snowman's in its snapshot.
+//   - a guest's hit of a shared snowball on its copy, its use of a held item on it, and its `broken` by its own blow are asked
+//     (HostRun). The host checks its own copy (the stage, the snowball's size and place, its record of the asker's hand, a free
+//     decoration), writes the result and runs `upd`, or runs `broken` and destroys the snowman; the parts are the host's births.
+//     A granted decoration ends the asker's held item and, with all six on, pays the asker its achievement.
+// A snowman of no element id is that player's own and runs the game's verbs. Game thread.
+
+#include "coop/props/prop_act_snowman.h"
 
 #include "prop_act_kit.h"  // co-located private header
 
@@ -20,6 +19,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"
@@ -29,6 +29,8 @@
 #include "coop/props/prop_act_judge.h"
 #include "coop/props/prop_act_state.h"
 #include "coop/props/remote_prop.h"  // IsOwnedHere: a prop this player holds or threw
+#include "coop/session/host_world_settle.h"
+#include "coop/world/world_actor_sync.h"
 
 #include "ue_wrap/actors/miner.h"
 #include "ue_wrap/core/cached_obj_ref.h"
@@ -37,11 +39,14 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/world/profile.h"  // ProgressAchievement
 #include "ue_wrap/facts/function_row.h"
+#include "ue_wrap/world/world_instances.h"
 
 #include <cstring>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -72,10 +77,10 @@ constexpr int kTagImpact = 0x534E4D35;   // "SNM5"
 constexpr const wchar_t* kSnowman = L"snowman_C";
 constexpr const wchar_t* kRoll = L"prop_snowballRoll_C";
 constexpr uint8_t kOpGrow = 1, kOpDecorate = 2, kOpBreak = 3;
-constexpr uint8_t kLookKind = 202;   // the look's state kind
+constexpr uint8_t kLookKind = 25;   // the look's state kind
 constexpr int32_t kTopStage = 2;
 constexpr float kRollReachUU = 600.0f;   // how far the host's copy of the snowball may stand from the snowman at a growth
-constexpr const char* kDead = "a client's growth, decoration or break of a shared snowman stays on its own copy";
+constexpr const char* kDead = "a guest's growth, decoration or break of a shared snowman stays on its own copy";
 
 // The decorations, by bit: the field each is, and the held item's row name that puts it on (a rock is the buttons and then
 // the face, a stick the right arm and then the left, as playerUsedOn takes them).
@@ -90,6 +95,11 @@ constexpr uint8_t kAllDecos = (1u << kDecoCount) - 1u;
 
 bool AskOff() {
     static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::snowman_ask_off);
+    return s;
+}
+
+bool StandingOff() {
+    static const bool s = coop::config::ResolveFlag(coop::config_registry::rows::snowman_standing_off);
     return s;
 }
 
@@ -130,10 +140,12 @@ bool IsHostSnowman(void* actor) {
     return el && !el->IsMirror() && el->GetType() == EL::ElementType::WorldActor;
 }
 
-// ---- the client's half ----
+// ---- the guest's half ----
 
 ue_wrap::CachedObjRef g_askedHeld;          // the held item a decoration's ask carried, ended at its grant
-std::unordered_set<uint32_t> g_growAsked;   // the snowmen whose growth is asked and not yet answered
+// The snowmen whose growth is asked and not yet answered, by when: an ask whose answer never came may be made again.
+std::unordered_map<uint32_t, uint64_t> g_growAsked;
+constexpr uint64_t kGrowAgainMs = 10000;
 
 bool Shared(void* snowman, EL::ElementId& eid) {
     return K::IsClient() && !AskOff() && PF::SharedTarget(snowman, EL::ElementType::WorldActor, eid);
@@ -145,9 +157,12 @@ sg::Verdict PreHit(const sg::Call& c) {
     if (!Shared(c.object, eid)) return sg::Verdict::Run;
     void* const roll = K::ObjectParam(c, L"OtherActor");
     const uint32_t rollEid = Grows(c.object, roll) ? EidOf(roll) : 0u;
-    if (rollEid && g_growAsked.insert(static_cast<uint32_t>(eid)).second &&
-        !K::Ask(c.object, EL::ElementType::WorldActor, N::PropActFamily::Snowman, kOpGrow, &rollEid, sizeof(rollEid)))
-        g_growAsked.erase(static_cast<uint32_t>(eid));
+    if (!rollEid) return sg::Verdict::Cancel;
+    const uint64_t now = N::NowMs();
+    const auto asked = g_growAsked.find(static_cast<uint32_t>(eid));
+    if (asked != g_growAsked.end() && now - asked->second < kGrowAgainMs) return sg::Verdict::Cancel;
+    if (K::Ask(c.object, EL::ElementType::WorldActor, N::PropActFamily::Snowman, kOpGrow, &rollEid, sizeof(rollEid)))
+        g_growAsked[static_cast<uint32_t>(eid)] = now;
     return sg::Verdict::Cancel;
 }
 
@@ -225,6 +240,8 @@ void OnReply(uint32_t eid, const PF::Verb& verb, bool granted) {
     if (!granted || !held || held != coop::hand_item::LocalHandActor()) return;
     E::DestroyActor(held);   // the game's updDelete ends the held item; the host spent the hold
     if (void* const local = coop::players::Registry::Get().Local()) K::Play2D(local, L"foot_snow_cue", 1.0f, 1.5f);
+    void* const copy = EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::WorldActor);
+    if (copy && DecoBits(copy) == kAllDecos) ue_wrap::profile::ProgressAchievement(L"snowman");   // the look came before this answer
 }
 
 // ---- the host's half ----
@@ -234,7 +251,9 @@ void PostUpd(const sg::Call& c) {
     if (K::IsHost() && IsHostSnowman(c.object)) coop::prop_act_state::Changed(c.object, kLookKind);
 }
 
-std::unordered_set<uint32_t> g_broken;   // HOST: the snowmen a client broke, so a second ask throws no second set of parts
+std::unordered_set<uint32_t> g_broken;   // HOST: the snowmen a guest broke, so a second ask throws no second set of parts
+
+bool g_standingEnrolled = false;         // HOST: the snowmen from before the session were enrolled
 
 std::optional<Tally> Judge(N::Session& session, uint8_t slot, const N::PropActRequestPayload& req, void* target) {
     if (!K::IsKind(target, kSnowman)) return Tally::FitFamilyArg;
@@ -302,6 +321,7 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload& req
 }
 
 void OnDisconnect() {
+    g_standingEnrolled = false;
     g_broken.clear();
     g_growAsked.clear();
     g_askedHeld.Set(nullptr);
@@ -379,4 +399,18 @@ const PF::Family kLookFamily = {
 const PF::Registrar kRegisterLook(kLookFamily);
 
 }  // namespace
+
+void Tick(N::Session& session) {
+    if (g_standingEnrolled || !session.running() || session.role() != N::Role::Host) return;
+    // One walk: a world still coming up has not borne all a save load makes. A guest's join capture waits for the same settle.
+    if (!coop::world_actor_sync::IsInstalled() || !coop::host_world_settle::Settled()) return;
+    g_standingEnrolled = true;
+    if (StandingOff()) return;
+    int enrolled = 0;
+    ue_wrap::world_instances::ForEach(kSnowman, [](void* n, void* snowman) {
+        if (EidOf(snowman) == 0 && coop::world_actor_sync::HostEnroll(snowman)) ++*static_cast<int*>(n);
+    }, &enrolled);
+    if (enrolled) UE_LOGI("prop_act_snowman: HOST %d snowmen from before the session enrolled", enrolled);
+}
+
 }  // namespace coop::prop_act_snowman

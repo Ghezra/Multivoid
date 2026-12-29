@@ -16,7 +16,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/world/church_state_sync.cpp
     src/coop/world/world_speed_sync.cpp
     src/coop/world/evil_ending_sync.cpp
-    src/coop/world/agrav_sync.cpp
     src/coop/interactables/radar_mods_sync.cpp
     src/coop/building/building_laid.cpp
     src/coop/building/building_laid_ask.cpp

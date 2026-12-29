@@ -26,7 +26,8 @@ open from the save, and the midnight that re-opens it daily is the host's alone;
 are held too (below), and the sky eye is the host's (a client's own noon roll is refused) `[V]`, and so are the
 jellyfish (a client's own 18:00 spawn is refused) `[V]` and the red sky (a client's own toggle is refused, its start and
 its end alike: `[V]` on a reflected call, the noon's own route `[RD]` by the gate's every-route design), the flesh rain
-is the host's roll and rains on every player (`coop/world/flesh_rain_sync`), and a Christmas tree's midnight gifts are
+(a client's own is refused, `EventCue` 159 plays the host's intro on each client, and one beyond 150 m of every rain gets a
+rain begun on the host about its puppet: `coop/world/flesh_rain_sync`, `coop/dev/flesh_rain_drill`) `[V]`, and a Christmas tree's midnight gifts are
 the host's, once a night: a client's are asked of the host (`AnomalyAsk` op 4, `coop/creatures/nisse_sync`)
 `[V]`. Game mode 5 resets the time of day every second on every machine; a client refuses its own copy of that loop at
 the loop's once-a-second resume, after the one pass its begin-play runs, which the clock takes back `[V]`, and the
@@ -167,7 +168,8 @@ is computed from the local camera, render state or player 0 (the killer wisp, th
 identity and position, a joiner's snapshot reads the live emitters from the object index, and a client spawns the same
 emitter (`coop/world/event_cue_sync`). A cue no row announces is taken at its emitter's birth: the host sees the
 particle component born, reads its template at the next tick and sends the component's own place (the growth area's glow
-at the plant it fertilizes) `[?]`.
+at the plant it fertilizes) `[?]`. The Ariral float (`agrav`) is the host's
+(`docs/events-more.md`).
 
 An event whose actor stands on the host alone never registers on a client, and the game's `activeEvents` count is what
 its threat music, the meta paranoia, plays on: while any event is registered, `mainGamemode.threatMusic` fades the threat
@@ -501,7 +503,7 @@ other peer plays the plant's own `harvestSound`: a bush's berries going to none,
 | the Rozital scouts' hunt and pin | the host | each hostile ball serves the nearest player; a client's pin is sent to it |
 | the garage Soltomia | the host | its show and its opened sent; a client's copy shows and throws, its gameplay refused |
 | the sixth week's flyovers | the host | mirrored; the mothership's alpha, the UFO's show and the saucer's deploy sent |
-| the Hole Repair | the host | its controller's box refused on a client; its room's place sent; its guards and Igetis mirrored |
+| the Hole Repair | the host | its controller refused on a client; its room, guards and Igetis mirrored; its guards' shots and its Igetis's walk sent (`docs/npcs-and-kerfur.md`) |
 | the warning obelisk's fall | the host | its begin play sent; a client's own copy falls and lands, its push off and its prop births ended |
 | a story box whose walk-in makes shared props | the host | the host's box sees a client's puppet; a client's own copy of a listed box refused |
 | the lantern prank's notepad | the host | a client's use asked and run on the host's copy; the Ariral it sends mirrored |
@@ -510,7 +512,7 @@ other peer plays the plant's own `harvestSound`: a bush's berries going to none,
 | the Arirals' reputation | the host | sent as it moves and to a joiner; a client's own `addAriralRep` refused |
 | the sleep events: a wake event run for a client, the waiting dreamer, a claim of its dream | the host | a client's wake and nightmare take them; the host runs the event and judges the claim |
 | a host-only event's count | the host | its first begin and last end sent; a client registers one stand-in event |
-| the Ariral's float | the host | the bodies its trigger lifts and drops sent as each switches; a client's copy switched the same way and put where the host's rests |
+| the Ariral's float | the host | each prop it lifts driven from the host's stream until it has come back to rest; its show sent, a joiner's too |
 | emails, the daily task | the host | one reflected append; a change-hash poll |
 
 ## Wire messages
@@ -528,7 +530,6 @@ other peer plays the plant's own `harvestSound`: a bush's berries going to none,
 | `AlarmState` | either role | the alarm's active flag |
 | `EmailAppend`, `EmailDelete`, `TaskNewState` | the host to all; either role; the host to all | an email; a deletion; the task |
 | `FloodState`, `FloodIntent` | the host to all; a client to the host | a pipe's `damaged` or the flood's level; a client's repair |
-| `AgravState` | the host to all | the props the Ariral's float lifted or dropped, by host element id |
 | `ShipPhotoAsk`, `AriralSwingAsk` | a client to the host | its player photographed the Ariral visit ship; it swung beside a following Ariral, by its id |
 | `EventCue` 143 | the host to the fed client | the hunting Ariral ate the food this player held: its hand empties |
 | `DreamerState`, `DreamerClaim` | the host to all; a client to the host | the first dreamer's dream and day, or none; the dream a client's nightmare took |
@@ -559,8 +560,7 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | The alien sounds are shared: the host's three noisers are mirrored to every peer by the NPC lane and walk around one player picked at random, sound (each noise sent, `EventCue` 200) and leave when that player sees one. The event is no longer replayed, and a joiner gets the standing noisers as mirrors | `[V]` `coop/world/shared_scare_sync`, entity probe `shared`: three noisers on the host, three mirrors on both clients, about 30 noises heard on each; red `shared_scares_off`: each peer its own three |
 | Another player's harvest sounds here: the plant's own `harvestSound` is called on a copy whose crop ends or whose bush empties in a `PlantState`, and on the host's copy of a bush a client emptied; no cue crosses, and a join's snapshot sounds nothing (it carries no end) | `[?]` `harness/autotest/autotest_farm_harvest.cpp` counts the calls (`GetHarvestCounts().sounds`: one for the host's take and one for the client's asked crop on the client, one for the client's bush on the host); red `plant_harvest_sound_off`; a ripe crop that ends otherwise sounds as a harvest too, since a `PlantState` end does not name its cause |
 | A joiner who arrives during a black fog gets a whole one, from its fade-in | `[?]` `coop/world/weather_fog` |
-| The flesh rain is the host's roll: a client refuses every rain its own game begins, the host sends its rain as a cue, and begins one more for each client whose world is ready, served that client's camera, so its clumps fall about that client, born on the host. A player who joins during a rain gets its intro at its world-ready edge and a rain of its own unless it stands under one already falling (`[V]`, `coop/dev/entity_probe` `partials`: client2 joined mid-rain and played it; red `entity_gaps_off`, nothing), and the host's game no longer plays the intro of a rain it serves a client, so the host hears only its own (`[V]`,
-`auditleft`: the host logged each served rain's sound unheard) | `[?]` `coop/world/flesh_rain_sync`; the entity probe's fleshrain mode, red `flesh_rain_off` |
+| Who stands under which flesh rain is settled when it begins: a client who walks out from under one leaves it behind, and a joiner gets the intro and the falling clumps but no rain of its own, since it streams no pose until its world's population holds still (`net_pump`), which clumps landing prevent; a save made during a rain can hold the rains the host began for clients, which then fall about the host when it is loaded | `[RD]` `coop/world/flesh_rain_sync`; the event is an `actor_save_C` |
 | A Christmas tree's gifts fall about the tree once a night for every player, and game mode 5's hourly garbage clump falls about the host and the host drops one more at the same offset about each other player (`coop/world/world_relay_sync`) | `[V]` the gifts (`coop/dev/entity_probe`, `xmasgifts`: slot 1's ask made the host's gifts, which reached it, and the host's own the same night was refused); `[V]` the clumps (`partials`: slot 1 40 m off and slot 2 each got one over them; red, none) |
 | The rolls once listed here as per peer are the host's: a server box's break and its minigame variant (`serverBox_C::breakServer`, `break_type`, `coop/interactables/serverbox_sync`), a fuse tower's scramble and the radio tower's shuffle (`coop/world/fuse_tower_ops`), each refused on a client. The game's own quits are refused in a session ([players.md](players.md)) | `[V]` the server drill; the three break rows (`event_replay_drill` with `event_replay_breaks`: each box's break and minigame read the same on the client; red `server_state_apply_off`); `coop/world/fuse_tower_ops` |
 | The flora spawner (`mainGamemode_C::flowerSpawner`) recomputes the landscape's flower foliage on each machine: instanced foliage of the season's flora types, not actors or props, so nothing of it is shared or touched | `[RD]` `flowerSpawner`, `Update Season` |
@@ -575,7 +575,7 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | Concept | Files |
 |---|---|
 | the clock and the sky | `coop/world/time_sync`, `coop/world/day_edge`, `coop/world/sky_sync`, `ue_wrap/world/daynightcycle`, `ue_wrap/world/profile`, `ue_wrap/world/event_list`, `ue_wrap/world/skysphere` |
-| weather | `coop/world/weather_sync`, `coop/world/weather_rain`, `coop/world/weather_fog`, `coop/world/weather_lightning`, `coop/world/storm_target`, `coop/world/weather_redsky`, `coop/world/weather_badsun`, `coop/world/weather_event_births`, `ue_wrap/world/directionalwind`, `ue_wrap/world/bad_sun`, `ue_wrap/world/lightning_strike` |
+| weather | `coop/world/weather_sync`, `coop/world/weather_rain`, `coop/world/weather_fog`, `coop/world/weather_lightning`, `coop/world/storm_target`, `coop/world/weather_redsky`, `coop/world/weather_badsun`, `coop/world/weather_event_births`, `coop/world/flesh_rain_sync`, `ue_wrap/world/flesh_rain`, `ue_wrap/world/directionalwind`, `ue_wrap/world/bad_sun`, `ue_wrap/world/lightning_strike` |
 | the world's holidays | `coop/world/holiday_sync`, `ue_wrap/world/game_mode` (the four flags), `ue_wrap/devices/atv` (an ATV's `april1st`); `coop/dev/holiday_drill` |
 | fireflies and the spawners | `coop/world/firefly_sync`, `coop/world/spawn_authority` |
 | events | `coop/world/event_fire_sync`, `coop/world/event_active_sync`, `coop/world/creature_event_relay`, `coop/world/event_cue_sync`, `coop/world/vent_crawler_sync`, `coop/dev/event_trigger` |
@@ -588,13 +588,13 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | the Rozital scouts | `coop/creatures/scout_target`, `coop/creatures/served_player`; `coop/dev/week5_drill` |
 | the garage Soltomia | `coop/world/soltomia_sync`; `coop/dev/week5_drill` |
 | the sixth week's flyovers | `coop/world/flyover_sync`, `coop/creatures/npc_world_enum`; `coop/dev/week6_drill` |
-| the Hole Repair | `coop/world/hole_sync`, `coop/world/spawn_authority`; `docs/npcs-and-kerfur.md`; `coop/dev/week6_drill` |
+| the Hole Repair | `coop/world/hole_sync`; `docs/npcs-and-kerfur.md`; `coop/dev/hole_drill` |
 | the warning obelisk, the garage box | `coop/world/obelisk_sync`, `coop/world/event_box_authority`; `coop/dev/week4_drill` |
 | the radio tower's ship, the lantern prank | `coop/world/arir_tower_ship_sync`; `coop/props/prop_act_host`, `coop/props/prop_act_request`, `coop/creatures/npc_world_enum`; `coop/dev/week3_drill` |
 | the Cookier | `coop/world/cookier_sync` |
 | sounds played at a place | `coop/world/sound_relay`, `coop/world/sound_catalog`, `coop/world/sound_judge`, `ue_wrap/world/physsound_table`, `ue_wrap/core/object_path`; `coop/dev/sound_drill` |
 | the sleep events | `coop/world/sleep_events`, `ue_wrap/actors/sleep_event_actors`; `coop/dev/sleep_events_drill` |
 | a host-only event's count | `coop/world/host_event_presence` (fed by `coop/world/event_active_sync`) |
-| the Ariral's float | `coop/world/agrav_sync`, `ue_wrap/engine/engine_physics` (the gravity switch); `coop/dev/event_probe` |
+| the Ariral's float | `coop/world/ariral_float_sync`, `coop/props/prop_drive_host`; `coop/dev/float_drill` |
 | sounds played at a place | `coop/world/sound_relay`, `coop/world/sound_catalog`, `coop/world/sound_judge`, `ue_wrap/world/physsound_table`, `ue_wrap/core/object_path`; `coop/dev/sound_drill`, `coop/dev/cleansound_drill` |
 | tests | `harness/autotest/autotest_weather.cpp`, `autotest_fog_probe.cpp`, `autotest_eventforce.cpp`, `autotest_alarmforce.cpp`, `autotest_vent_crawler.cpp`; the pyramid drill, `coop/dev/pyramid_drill`; the event drill, `coop/dev/event_drill`; the world roll drill, `coop/dev/world_roll_drill`; the lightning strike drill, `coop/dev/strike_drill` (`strike_drill`, red arms in `strike_red`; its rig proof is owed `[?]`); the host-only events' drill, `coop/dev/event_cue_drill` (one arm per event the EventCue lane shows a client, and a rejoin arm; its rig proof is owed `[?]`) |

@@ -100,6 +100,7 @@
 #include "coop/props/container_act_host.h"  // a client's take of a record out of a world container, judged and held on the host
 #include "coop/props/container_act_request.h"  // a client's take of a record out of a world container, asked of the host first
 #include "coop/props/pack_handover.h"  // a backpack a guest put on, filed from the host's news
+#include "coop/props/prop_act_snowman.h"  // the snowmen that stood before the host's session
 #include "coop/props/prop_act_erie.h"  // a client's unanswered feed of the Erie gives its item back
 #include "coop/props/prop_act_host.h"  // a client's take or use of a shared prop, judged and committed on the host
 #include "coop/props/prop_act_request.h"  // a client's take or use of a shared prop, asked first and replayed on a grant
@@ -300,6 +301,7 @@
 #include "coop/world/halloween_sync.h"  // the Halloween mode's pumpkins and their count, the host's
 #include "coop/world/screen_visit_sync.h"  // the main desk's TARDIS and toilet Duende
 #include "coop/world/alien_dropper_sync.h"  // the horde's saucer, the host's
+#include "coop/world/flesh_rain_sync.h"    // the host's flesh rain on every player
 #include "coop/world/skele_chair_sync.h"   // the skeleton in the centre chair for every player
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/photo_flash_sync.h"
@@ -534,6 +536,7 @@ void Install(coop::net::Session& session) {
     coop::halloween_sync::Install(&session);  // the Halloween mode's pumpkins and their count, the host's
     coop::screen_visit_sync::Install(&session);  // the main desk's visitors: the TARDIS's appear and the Duende's birth
     coop::alien_dropper_sync::Install(&session);  // the horde's saucer: its steps told, its help each player's
+    coop::flesh_rain_sync::Install(&session);   // the flesh rain is the host's roll, and rains on every player
     coop::skele_chair_sync::Install(&session);  // the skeleton in the centre chair for every player
     coop::woodchipper_chip_sync::Install(&session);  // a woodchipper's chipping on every peer
     coop::photo_flash_sync::Install(&session);  // a camera's shutter and flash on every peer
@@ -619,6 +622,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::signal_catch_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // and the catch marked as its
     coop::desk_snd_fx::OnPeerLeft(slot);  // host-owned teardown of the leaver's loop sounds (broadcast OFF)
     coop::comp_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // and the refiner's decode it began is the host's
+    coop::flesh_rain_sync::OnPeerLeft(slot);  // the rain begun for the leaver ends, found by its served record: before that goes
     coop::served_player::OnPeerLeft(static_cast<uint8_t>(slot));  // robots serving the leaver read the host
     coop::murderfur_hunt::OnPeerLeft(static_cast<uint8_t>(slot));  // a murder kerfur that hunted the leaver chooses again
     coop::furfur_haunt::OnPeerLeft(static_cast<uint8_t>(slot));  // a Furfur that haunted the leaver chooses again
@@ -675,7 +679,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:turbine"}; coop::turbine_sync::Tick(); }  // wind turbines: host ~1 Hz driver-float poll / client deferred-apply retry
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:woodchipper"}; coop::woodchipper_sync::Tick(); coop::soltomia_sync::Tick(); coop::kerfur_dress_sync::Tick(); }  // woodchippers: the host's intents and its changed chippers, the burn read once a second / the client's held states; the Omega outfit lane flushes its refusal log
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:generator"}; coop::generator_sync::Tick(); }  // portable generators: the host serves its senders' intents and sends the changes its watches announced / the client retries the states it holds
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:scoop"}; coop::scoop::Tick(); coop::erie_sync::Tick(); }  // a shovel's or rake's scoop: the host judges one queued ask a sender; the Erie family's standing world actors are enrolled once
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:scoop"}; coop::scoop::Tick(); coop::erie_sync::Tick(); coop::prop_act_snowman::Tick(session); }  // a shovel's or rake's scoop: the host judges one queued ask a sender; the standing world actors of the Erie family and the snowmen are enrolled once
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:glowstick"}; coop::glowstick_sync::Tick(); }  // a glowstick's stick: the sticks a player ended published, the waits for a struck prop retried
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:atv_host"}; coop::atv_host_sync::Tick(); }  // the ATVs' fuel, health and modules
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:alarm"}; coop::alarm_sync::Tick(); }  // base radar alarm, BOTH roles: host broadcasts changes, client forwards its own

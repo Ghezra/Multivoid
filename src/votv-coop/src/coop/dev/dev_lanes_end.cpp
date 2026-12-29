@@ -121,6 +121,7 @@
 #include "coop/dev/kerfur_colour_drill.h"  // [dev] a guest sees the host's coloured kerfur and Omega
 #include "coop/dev/dropper_drill.h"  // [dev] the horde's saucer helps every player
 #include "coop/dev/charger_drill.h"  // [dev] one battery charger for two players
+#include "coop/dev/snowman_drill.h"  // [dev] a snowman is one for the host and its guest
 #include "coop/dev/kerfur_convert_drill.h"  // [dev] a kerfur turned off and on, by a client and by the host
 #include "coop/dev/kerfur_serve_drill.h"  // [dev] the host runs a client's Omega commands for that client
 #include "coop/dev/kerfus_drill.h"  // [dev] a client turns the plain kerfur on and off through the host
@@ -191,6 +192,7 @@
 #include "coop/dev/possessor_drill.h"  // [dev] a client's kerfus possessor digs and possesses nothing
 #include "coop/dev/screen_visit_drill.h"  // [dev] the main desk's visitors on every machine
 #include "coop/dev/child_prop_drill.h"  // [dev] a bunkhouse door breaks on every machine
+#include "coop/dev/flesh_rain_drill.h"  // [dev] the host's flesh rain falls on every player
 #include "coop/dev/pried_drill.h"  // [dev] a plank, a radiator and a security TV pried, judged from the host
 #include "coop/dev/bulk_drill.h"  // [dev] the bulk transfer's rules, each judged at its event
 #include "coop/dev/pry_drill.h"  // [dev] a stuck pryable pried off its wall, watched on both peers
@@ -331,6 +333,7 @@ void EndSession() {
     coop::dev::camera_drill::OnDisconnect();  // [dev] a rejoin's client walks to the camera again
     coop::dev::dropper_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::charger_drill::OnDisconnect();  // [dev] back to the first step, unless the host's session lives on
+    coop::dev::snowman_drill::OnDisconnect();  // [dev] the guest's step is dropped with its session
     coop::dev::sleepingbag_drill::OnDisconnect();  // [dev] a rejoin's peers run their legs again
     coop::dev::notebook_drill::OnDisconnect();  // [dev] a rejoin's peers run their legs again
     coop::dev::camera_state_drill::OnDisconnect();  // [dev] a rejoin's client reads the camera again
@@ -447,6 +450,7 @@ void EndSession() {
     coop::dev::possessor_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::screen_visit_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::child_prop_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::flesh_rain_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::pried_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::bulk_drill::OnDisconnect();  // [dev] the host keeps its place (the client leaving is a leg); a client's drill ends with its process
     coop::dev::pi3_drill::OnDisconnect();  // [dev] a spawner mid-arm is abandoned, a still peer lets go

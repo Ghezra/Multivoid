@@ -17,6 +17,7 @@
 #include "coop/element/npc.h"
 #include "coop/player/players_registry.h"
 #include "coop/net/protocol.h"              // kCreatureShowLooks
+#include "coop/player/players_registry.h"  // kMaxPeers
 
 #include "ue_wrap/actors/antibreather.h"
 #include "ue_wrap/actors/arir_follower.h"
@@ -64,6 +65,7 @@ UE_FACT_FN(kRowSkerfuro, "npc_mirror_brain", L"npc_zombie_skerfuro_C", L"Execute
            Declared);
 UE_FACT_FN(kRowHound, "npc_mirror_brain", L"fossilhound_C", L"ExecuteUbergraph_fossilhound", Declared);
 UE_FACT_FN(kRowErie, "npc_mirror_brain", L"eriePlushLive_C", L"ExecuteUbergraph_eriePlushLive", Declared);
+UE_FACT_FN(kRowKavotia, "npc_mirror_brain", L"kavotia_C", L"ExecuteUbergraph_kavotia", Declared);
 UE_FACT_FN(kRowGeomOcta, "npc_mirror_brain", L"geomOcta_C", L"ExecuteUbergraph_geomOcta", Declared);
 UE_FACT_FN(kRowWispW, "npc_mirror_brain", L"wisp_w_C", L"ExecuteUbergraph_wisp_w", Declared);
 UE_FACT_FN(kRowWispBl, "npc_mirror_brain", L"wisp_bl_C", L"ExecuteUbergraph_wisp_bl", Declared);
@@ -85,7 +87,6 @@ UE_FACT_FN(kRowPigBeater, "npc_mirror_brain", L"npc_ariral_pigBeater_C", L"Execu
            Declared);
 UE_FACT_FN(kRowSlapper, "npc_mirror_brain", L"arirSlapper_C", L"ExecuteUbergraph_arirSlapper", Declared);
 UE_FACT_FN(kRowShooter, "npc_mirror_brain", L"npc_ariral_shooter_C", L"ExecuteUbergraph_npc_ariral_shooter", Declared);
-UE_FACT_FN(kRowKavotia, "npc_mirror_brain", L"kavotia_C", L"ExecuteUbergraph_kavotia", Declared);
 UE_FACT_FN(kRowTentacleBall, "npc_mirror_brain", L"tentacleBall_C", L"ExecuteUbergraph_tentacleBall", Declared);
 UE_FACT_FN(kRowDeer, "npc_mirror_brain", L"deer_C", L"ExecuteUbergraph_deer", Declared);
 UE_FACT_FN(kRowGunStealer, "npc_mirror_brain", L"npc_arirGunStealer_C", L"ExecuteUbergraph_npc_arirGunStealer",
@@ -377,6 +378,21 @@ void ShownCarrying(void* actor, int32_t carrying) {
         ue_wrap::engine_timeline::Reverse(timeline);
 }
 
+// The Hole's guard. Refused with the rest: BeginPlay, the sight, the walk, the doors, the talk, the charge and its end
+// (the shots), the lying down and addDamage, which a guest's hit reaches on the host.
+constexpr int32_t kKavotia[] = {
+    // ReceiveTick: the aim's place, written from where `lookingAt` stands, which the look carries.
+    4950,
+    // The charge timeline's update: the charging sound's pitch. The look starts the timeline.
+    6787,
+};
+constexpr Look kKavotiaLooks[] = {
+    {Look::Where::Anim, L"isLaying", Look::Kind::Bool, 0, 1, nullptr},
+    {Look::Where::Actor, L"lookingAt", Look::Kind::Player, -1, coop::players::kMaxPeers - 1, nullptr},
+    {Look::Where::Anim, L"isShooting", Look::Kind::Bool, 0, 1, nullptr},
+    {Look::Where::Actor, L"Timeline_0", Look::Kind::Timeline, -1, kTimelineMaxMs, nullptr},
+};
+
 // What a viewer of the living Erie sees that its graph would have written, in the order of writing: whether it is solid;
 // how far it lies splatted (the animation's `splatFall`); the food it holds up while it eats, as the list_props row whose
 // mesh the component shows; and whether it carries, which its own timeline follows. What it stole is seen on no peer: the
@@ -594,6 +610,8 @@ constexpr Family kFamilies[] = {
      false, nullptr, false, kHoundLooks, std::size(kHoundLooks), kHoundMesh, ue_wrap::fossilhound::kAnimClass, true},
     {P::name::NpcClass_ErieLive, &kRowErie, kErie, std::size(kErie), nullptr, 0, &SetUpErie, false, nullptr, false,
      kErieLooks, std::size(kErieLooks), {}, kErieAnimClass, true, true},
+    {P::name::NpcClass_Kavotia, &kRowKavotia, kKavotia, std::size(kKavotia), nullptr, 0, nullptr, true, nullptr, false,
+     kKavotiaLooks, std::size(kKavotiaLooks), {L"SpringArm"}, L"kavotia_Skeleton_AnimBlueprint_C"},
     {P::name::NpcClass_GeomOcta, &kRowGeomOcta, kGeomOcta, std::size(kGeomOcta), kGeomOctaReplayed,
      std::size(kGeomOctaReplayed), nullptr, true, nullptr, true},
     {P::name::NpcClass_WispW, &kRowWispW, kWispW, std::size(kWispW), kWispWReplayed, std::size(kWispWReplayed), nullptr,
@@ -619,8 +637,6 @@ constexpr Family kFamilies[] = {
     {P::name::NpcClass_AriralPigBeater, &kRowPigBeater, nullptr, 0, nullptr, 0, &SetUpPigBeater, true, nullptr},
     {P::name::NpcClass_ArirSlapper, &kRowSlapper, nullptr, 0, nullptr, 0, &SetUpArirFollower, true, nullptr},
     {L"npc_ariral_shooter_C", &kRowShooter, kShooter, std::size(kShooter), nullptr, 0, nullptr, true, nullptr},
-    {L"kavotia_C", &kRowKavotia, kKavotia, std::size(kKavotia), nullptr, 0, nullptr, true, nullptr, false,
-     kKavotiaLooks, std::size(kKavotiaLooks), kKavotiaMesh, kKavotiaAnim},
     {P::name::NpcClass_Eyer, &kRowEyer, kEyer, std::size(kEyer), nullptr, 0, nullptr, false, nullptr},
     {P::name::NpcClass_Krampus, &kRowKrampus, kKrampus, std::size(kKrampus), nullptr, 0, &SetUpKrampus, false, nullptr,
      false, nullptr, 0, kKrampusMesh},

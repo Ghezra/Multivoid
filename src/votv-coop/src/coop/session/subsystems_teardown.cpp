@@ -204,13 +204,13 @@
 #include "coop/world/easter_sync.h"  // the Easter event, the host's
 #include "coop/world/fridge_knock_sync.h"  // the basement fridge's knocks are the host's
 #include "coop/world/alien_dropper_sync.h"  // the horde's saucer, the host's
+#include "coop/world/flesh_rain_sync.h"    // the host's flesh rain on every player
 #include "coop/world/skele_chair_sync.h"   // the skeleton in the centre chair for every player
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/photo_flash_sync.h"
 #include "coop/props/craft_sync.h"  // a workbench's crafting is the host's
 #include "coop/props/container_view_close.h"  // a view into a container ends where the player's reach does
 #include "coop/creatures/kerfur_reports_guard.h"  // an Omega's get-reports walks the dishes once, on the host
-#include "coop/world/agrav_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
 #include "coop/world/prank_sync.h"
@@ -226,10 +226,8 @@
 #include "coop/world/obelisk_sync.h"   // the warning obelisk falls on every machine
 #include "coop/creatures/scout_target.h"   // the Rozital scouts hunt and pin any player
 #include "coop/world/flyover_sync.h"    // the sixth week's flyovers on every machine
-#include "coop/world/hole_sync.h"       // the Hole Repair opens on every machine
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
-#include "coop/world/flesh_rain_sync.h"     // the host's flesh rain on every player
 #include "coop/world/madness_sync.h"        // the host's madness combat, every player in it
 #include "coop/world/boar_war_sync.h"      // the boar war's rumble on every machine
 #include "coop/world/sirenpost_sync.h"     // the siren post in one place for every player
@@ -237,7 +235,6 @@
 #include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
 #include "coop/world/hexpillar_sync.h"    // the basalt pillars are the host's
 #include "coop/creatures/nisse_sync.h"    // the Nisse are the host's
-#include "coop/props/snowball_scale.h"     // a rolling snowball's size
 #include "coop/props/child_prop_break.h"   // the broken child props
 #include "coop/props/velocity_stick.h"     // a thrown blade's stick
 #include "coop/world/skullzone_sync.h"     // the skull ritual
@@ -483,6 +480,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::fridge_knock_sync::OnDisconnect();
     coop::halloween_sync::OnDisconnect();
     coop::alien_dropper_sync::OnDisconnect();
+    coop::flesh_rain_sync::OnDisconnect();
     coop::skele_chair_sync::OnDisconnect();
     coop::woodchipper_chip_sync::OnDisconnect();
     coop::photo_flash_sync::OnDisconnect();
@@ -520,17 +518,14 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::arir_ship_photo::OnDisconnect();
     coop::chair_aim::OnDisconnect();  // the seat this player held still
     coop::scout_target::OnDisconnect();
-    coop::hole_sync::OnDisconnect();
     coop::firetank_sync::OnDisconnect();
     coop::wisp_zap_sync::OnDisconnect();
     coop::boar_war_sync::OnDisconnect();
-    coop::flesh_rain_sync::OnDisconnect();
     coop::madness_sync::OnDisconnect();
     coop::anomaly_ask::OnDisconnect();
     coop::hexpillar_sync::OnDisconnect();
     coop::nisse_sync::OnDisconnect();
     coop::velocity_stick::OnDisconnect();
-    coop::snowball_scale::OnDisconnect();
     coop::skullzone_sync::OnDisconnect();
     coop::church_state_sync::OnDisconnect();
     coop::world_speed_sync::OnDisconnect();
@@ -539,7 +534,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::nest_feed::OnDisconnect();
     coop::wolfgang_sync::OnDisconnect();
     coop::birch_sync::OnDisconnect();
-    coop::agrav_sync::OnDisconnect();  // the props told lifted
     coop::camera_arrival::OnDisconnect();
     coop::camera_watch_sync::OnDisconnect();
     coop::camera_aim_sync::OnDisconnect();

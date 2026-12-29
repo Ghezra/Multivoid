@@ -53,6 +53,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/show_drill_guest.cpp
     src/coop/dev/show_drill_looks.cpp
     src/coop/dev/show_red.cpp
+    src/coop/dev/flesh_rain_drill.cpp
     src/coop/dev/roach_drill.cpp
     src/coop/dev/arir_rep_drill.cpp
     src/coop/dev/rows_drill.cpp
@@ -107,4 +108,6 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/gray_drill.cpp
     src/coop/dev/dropper_drill.cpp
     src/coop/dev/dropper_red.cpp
+    src/coop/dev/hole_drill.cpp
+    src/coop/dev/lake_glow_drill.cpp
 )

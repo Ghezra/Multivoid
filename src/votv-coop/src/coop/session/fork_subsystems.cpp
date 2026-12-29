@@ -12,7 +12,6 @@
 #include "coop/world/shared_scare_sync.h"    // the scares and flickers made one for all
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
-#include "coop/world/flesh_rain_sync.h"     // the host's flesh rain on every player
 #include "coop/world/madness_sync.h"        // the host's madness combat, every player in it
 #include "coop/world/boar_war_sync.h"      // the boar war's rumble on every machine
 #include "coop/creatures/hunt_target.h"
@@ -47,8 +46,6 @@
 #include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
-#include "coop/world/agrav_sync.h"
-#include "coop/props/snowball_scale.h"     // a rolling snowball's size, the host's
 #include "coop/props/child_prop_break.h"   // a child prop the host broke goes everywhere
 #include "coop/props/velocity_stick.h"     // a thrown blade's stick, the host's
 #include "coop/world/skullzone_sync.h"     // the skull ritual, the host's
@@ -67,7 +64,6 @@
 #include "coop/world/event_box_authority.h"   // a shared event box fires on the host alone
 #include "coop/world/flyover_sync.h"    // the sixth week's flyovers on every machine
 #include "coop/world/hexpillar_sync.h"    // the basalt pillars are the host's
-#include "coop/world/hole_sync.h"       // the Hole Repair opens on every machine
 #include "coop/world/host_event_presence.h"   // a host-only event counts on every client
 #include "coop/world/obelisk_sync.h"   // the warning obelisk falls on every machine
 #include "coop/world/prank_sync.h"
@@ -98,12 +94,10 @@ void Install(coop::net::Session& session) {
     coop::rdrone_sync::Install(&session);  // the remote drone is the host's; a ridden sled its rider's to sync
     coop::arir_ship_sync::Install(&session);  // the Ariral ship in the sky
     coop::scout_target::Install(&session);  // the Rozital scouts hunt and pin any player
-    coop::hole_sync::Install(&session);      // the Hole Repair opens on every machine
     coop::arir_ship_photo::Install(&session);  // a client's photo of the visit ship pays once
     coop::firetank_sync::Install(&session);  // the Firetank's flame on every machine
     coop::wisp_zap_sync::Install(&session);  // the Thunder Wisp's zap on every machine
     coop::boar_war_sync::Install(&session);  // the boar war's rumble on every machine
-    coop::flesh_rain_sync::Install(&session);     // the host's flesh rain on every player
     coop::madness_sync::Install(&session);        // the host's madness combat, every player in it
     coop::erie_hunt_sync::Install(&session);      // the Erie zone's rise and the angry flesh's hunt
     coop::cookier_sync::Install(&session);        // the Cookier's walk on every machine
@@ -114,7 +108,6 @@ void Install(coop::net::Session& session) {
     coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's
     coop::nisse_sync::Install(&session);     // the Nisse are the host's
     coop::velocity_stick::Install(&session);  // a thrown blade's stick, the host's
-    coop::snowball_scale::Install(&session);  // a rolling snowball's size, the host's
     coop::skullzone_sync::Install(&session);  // the skull ritual, the host's
     coop::argy_spawner::Install(&session);    // the argy ritual's spawner, for every player
     coop::church_state_sync::Install(&session);  // the angry church's anger and harvests
@@ -126,7 +119,6 @@ void Install(coop::net::Session& session) {
     coop::birch_sync::Install(&session);     // the Killer Birch is the host's
     coop::shrimp_eater_authority::Install(&session);  // the Arirals' shrimp eating
     coop::cave_rock_sync::Install(&session);  // the Antibreather cave's entrance
-    coop::agrav_sync::Install(&session);  // the Ariral's float, the props it lifts on every peer
     coop::fishing_sync::Install(&session);  // a fishing rod: every player's line, its bait and its catch, the rolls the host's
     coop::wall_preview_sync::Install(&session);  // a wall builder's preview: its holder sends it, each mirror shows it
     coop::atv_passenger::Install(&session);  // this player in an ATV's passenger spot
@@ -155,7 +147,6 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
 }
 
 void ConnectReplayForSlot(int slot) {
-    coop::flesh_rain_sync::OnPeerWorldReady(slot);    // a rain falling as it joins
     coop::world_relay_sync::OnPeerWorldReady(slot);   // the sky UFOs where the host's are
     coop::screen_visit_sync::SendJoin(slot);          // a standing TARDIS and Duende
     coop::prank_sync::OnPeerWorldReady(slot);         // the pranks' hidden flags and places, told again
@@ -196,11 +187,9 @@ void Tick(coop::net::Session& session) {
     coop::erie_hunt_sync::Tick();
     coop::world_relay_sync::Tick();
     coop::hexpillar_sync::Tick();
-    coop::hole_sync::Tick();
     coop::hunt_target::Tick();
     coop::kerfur_camera::Tick(session);
     coop::nisse_sync::Tick();
-    coop::snowball_scale::Tick();
     coop::rdrone_sync::Tick();
     coop::wolfgang_sync::Tick();
 }

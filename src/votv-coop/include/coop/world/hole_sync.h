@@ -1,12 +1,17 @@
-// coop/world/hole_sync.h -- the Hole Repair (rozitalHole) on every player's machine.
+// coop/world/hole_sync.h -- the Hole Repair (the eventer's `rozitalHole` row) for every player.
 //
-// The event spawns event_bottomHoleController_C on the host alone, a save actor whose box (by the main computer) opens
-// the Hole: the bottom room (holeBottom_C), the device and its four beacons (props, on the prop lanes), the patrol
-// controller, whose guards (kavotia_C, the NPC lane) and Igetis (igetis_C, the world-actor lane) cross as its spawns,
-// inert on a client (coop/world/spawn_authority). A joiner loads the controller and the room from its save.
-// HOST: its room's place at the room's birth and to a joiner (EventCue 117), and to a joiner whether its controller
-// stands (118, x = 1 or 0). CLIENT: the controller's box refused; a room made at 117 where it has none; its own
-// controller ended when the join's 118 says the host has none.
+// Its controller stands and opens the Hole on the host alone: a guest's game bears none (coop/world/shared_births), so the
+// grate and the fence it moves are the host's too, on the prop lanes. 117 and 118 of the cues are retired. The bottom room and the Igetis are world actors
+// (coop/world/world_actor_sync), the patrol's guards creatures (coop/creatures/npc_mirror_families) and the device a prop,
+// so each is mirrored, and a guest's own births of them are refused (coop/world/shared_births). This lane carries what is left.
+//   - The guards hunt every player. The game's sense stops at the host's own player, so the HOST hands a guard the nearest
+//     guest in its range; its sight leaves its target out and stops at a wall, as the game has it. Its gun hangs on its
+//     skeleton, which the host keeps posed far from its own view.
+//   - A guard's shot is an instant. The HOST sends its turn and its place, each guest fires a copy for the beam, and the
+//     guest whose body the line crosses first takes the shot's damage on its own machine (coop/player/player_hit).
+//   - The Igetis's walk to the device is one montage: the HOST sends its start, and the copy's notifies run the beams.
+//   - The event ends once the host is far from a calmed Igetis: HOLD it while a living guest is still there.
+// Game thread.
 
 #pragma once
 
@@ -17,37 +22,41 @@ class Session;
 struct EventCuePayload;
 }  // namespace coop::net
 
-// The guards. A guard's sense and its charge trace from its head to its target and give up on a hit, which a puppet's
-// body is, so the host's guards did not take a client for their target. HOST: a guard that sensed nobody, while the
-// Igetis is not visited, is handed the nearest client's body within 50 m, and a client's body within 5 m of the Igetis
-// visits it, as the host's player does; a guard's trace while it targets a client's body is traced again with that
-// body left out, so cover still hides a client. Each shot goes out (119 its rotation, 120 its place), and one whose line
-// (500 m along its forward) crosses a client's body (70 cm) with no wall before it is that client's addDamage
-// (coop/player/player_hit). The trace hook arms at a guard's birth and disarms at the death that leaves none. The
-// Igetis's montage start goes out (121).
-// CLIENT: a shot's copy fires for its beam, its point damage a thousandth; a Rozital shot's hit on this player is
-// refused, since the host's is delivered; the Igetis's copy plays the montage at 121. Game thread.
-
 namespace coop::hole_sync {
 
-// The EventCue id; the cue registry's ids are append-only.
-inline constexpr uint32_t kCueHoleRoom = 117;   // the bottom room's place
-inline constexpr uint32_t kCueHoleLive = 118;   // x = 1 the host's controller stands, 0 it has none
-inline constexpr uint32_t kCueShotRot = 119;    // a guard's shot: x, y, z = its pitch, yaw, roll
-inline constexpr uint32_t kCueShotAt = 120;     // a guard's shot: its place, after its rotation
-inline constexpr uint32_t kCueIgetisPlay = 121; // the Igetis's montage starts (its place)
+// The EventCue ids; the cue registry's ids are append-only.
+inline constexpr uint32_t kCueShotTurn = 119;    // a guard's shot: its pitch, yaw and roll, ahead of its place
+inline constexpr uint32_t kCueShotAt = 120;      // its place: the copy is fired
+inline constexpr uint32_t kCueIgetisPlay = 121;  // the Igetis's montage started
 
 void Install(coop::net::Session* session);
 
-// The watch, retried until registered; the host's room heartbeat. Game thread, once a tick.
+// HOST: what stood before the session is enrolled once, and the shots born since the last tick are sent.
 void Tick();
 
-// A client's receiver: true when the cue was this lane's.
-bool OnCue(const coop::net::EventCuePayload& p);
+// CLIENT, from event_cue_sync: true when the cue is this lane's.
+bool OnCue(const coop::net::EventCuePayload& payload);
 
-// HOST: the rooms and whether the controller stands, to a joiner at its world-ready (coop/session/connect_replay).
-void SendJoin(int slot);
+// CLIENT, from the world-actor lane: the Igetis's copy keeps its tick, which carries its beams' ends.
+void OnMirrorMaterialized(void* actor);
 
 void OnDisconnect();
+
+// [dev] What the drill reads: this peer's counts since the process started.
+struct Counts {
+    uint32_t inRange = 0;    // HOST: a guard sensed nobody of its own and a living guest was in its range
+    uint32_t handed = 0;     // HOST: ... and was handed to it
+    uint32_t shots = 0;      // HOST: a guard's shots
+    uint32_t delivered = 0;  // HOST: ... that crossed a guest's body
+    uint32_t held = 0;       // HOST: the event's end put off for a guest still there
+    uint32_t copies = 0;     // CLIENT: a guard's shot fired here
+    uint32_t copyHits = 0;   // CLIENT: such a copy's own hit on this player, refused
+    uint32_t copyHurts = 0;  // CLIENT: ... and let through (the red arm)
+    uint32_t plays = 0;      // CLIENT: the Igetis's montage played here
+};
+const Counts& Seen();
+
+// [dev] Whether `arm` is the hole drill's red arm this peer runs (hole_red).
+bool Red(const char* arm);
 
 }  // namespace coop::hole_sync

@@ -18,7 +18,6 @@
 #include "coop/creatures/kerfur_convert_host.h"
 #include "coop/creatures/roach_sync.h"    // CLIENT->HOST local roach consumption intent
 #include "coop/world/bed_fire.h"         // CLIENT->HOST a client's cigarette fire in the bed
-#include "coop/props/snowball_scale.h"  // a rolling snowball's size, the host's
 #include "coop/props/child_prop_break.h"  // a level building's child prop the host broke
 #include "coop/props/velocity_stick.h"  // a thrown blade's stick, the host's
 #include "coop/world/skullzone_sync.h"  // the skull ritual, the host's
@@ -607,18 +606,6 @@ bool HandleIntentEvent(net::Session& session,
         net::WorldSpeedPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::world_speed_sync::OnState(p.speed);
-        break;
-    }
-    case net::ReliableKind::SnowballScale: {  // HOST->CLIENT -- a rolling snowball's size (coop/props/snowball_scale)
-        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
-            msg.payloadLen != sizeof(net::SnowballScalePayload)) {
-            UE_LOGW("event_feed: SnowballScale dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::SnowballScalePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::snowball_scale::OnScale(p);
         break;
     }
     case net::ReliableKind::SkullzoneState: {  // HOST->CLIENT -- the skull ritual's state (coop/world/skullzone_sync)

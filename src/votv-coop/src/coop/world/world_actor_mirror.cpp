@@ -24,13 +24,14 @@
 #include "coop/element/world_actor.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/props/prop_act_state.h"  // Retry: a state held for a copy not made yet
 #include "coop/props/prop_echo_suppress.h"  // ScopedMirrorSpawn: the guest's birth rule lets it through
 #include "coop/world/ufo_sync.h"  // a UFO copy flies again; one the host ends gives back its event
 #include "coop/world/cookier_sync.h"
 #include "coop/world/flyover_sync.h"  // the sixth week's flyovers: the mothership's tick, its event given back
-#include "coop/props/prop_act_state.h"  // a state held for a copy not yet made is written at its birth
 #include "coop/world/hexpillar_sync.h"
 #include "ue_wrap/world/world_instances.h"  // the save's copy of a mirrored actor, found at its birth
+#include "coop/world/hole_sync.h"
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/class_resolve.h"
@@ -310,10 +311,11 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
     coop::ufo_sync::OnMirrorMaterialized(spawned);  // an ambient UFO animates its own parts and flies again
     coop::hexpillar_sync::OnMirrorMaterialized(spawned);  // a basalt pillar takes the rise that came before it
     coop::cookier_sync::OnMirrorMaterialized(spawned);  // the Cookier shows and steps
+    coop::prop_act_state::Retry(spawned, payload.elementId);  // a state that came before its copy (a snowman's look at a join)
     coop::flyover_sync::OnMirrorMaterialized(spawned);  // the mothership flies its ships on its own tick
-    coop::prop_act_state::Retry(spawned, payload.elementId);  // a look that came before its copy (a snowman's at a join)
     EndSavedTwin(spawned, classW, payload.elementId);
     coop::firetank_sync::OnMirrorMaterialized(spawned, payload.birth, payload.birthLen);  // the box falls, the flame shows
+    coop::hole_sync::OnMirrorMaterialized(spawned);  // the Igetis's beams follow its hands on its own tick
     coop::piramid_sync::OnMirrorMaterialized(spawned);  // the pyramid's beams, look-at and hover run on its own tick
     // A pose-driven mirror must not also simulate: the two fight and the mirror drifts off the
     // host's transform. The coin simulates with its sphere and the jellyfish with its capsule, each its

@@ -88,7 +88,6 @@ inline constexpr const wchar_t* NpcClass_VentCrawler  = L"ventCrawler_C";
 inline constexpr const wchar_t* NpcClass_GrayTest     = L"grayTest_C";      // graysforest pack
 inline constexpr const wchar_t* NpcClass_Eg           = L"eg_C";            // eggvasion and night eggs
 inline constexpr const wchar_t* NpcClass_TentacleBall = L"tentacleBall_C";  // tentacleBalls pack
-inline constexpr const wchar_t* NpcClass_Kavotia      = L"kavotia_C";       // rozitalHole's guards (the patrol's rings)
 // wisp_C (Awisp_C : ACharacter): the wispSwarm-event wisp and the ambient sky wisp
 // (ticker_wispSpawner_C spawns at absolute map coordinates, world-anchored, so host-authoritative
 // too). Both spawn paths are EX_CallMath, caught by the ufunction_hook Func thunk on
@@ -111,6 +110,7 @@ inline constexpr const wchar_t* NpcClass_GeomOcta     = L"geomOcta_C";
 // the spawn_authority rows refuse a client's tickers (coop/world/spawn_authority).
 inline constexpr const wchar_t* NpcClass_Deer         = L"deer_C";
 inline constexpr const wchar_t* NpcClass_WalkingTree  = L"walkingTree_C";
+inline constexpr const wchar_t* NpcClass_Kavotia      = L"kavotia_C";       // the Hole Repair's guards (coop/world/hole_sync)
 inline constexpr const wchar_t* NpcClass_ErieLive     = L"eriePlushLive_C";  // its evil and good forms are its subclasses
 // rufus_C (Arufus_C : ACharacter): a broken goose plush's hundred (prop_goose_C.broken). Host-minted; a client's break is
 // asked of the host (coop/props/prop_act_shot).
@@ -212,7 +212,7 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"kavotiaShot_C",              //   peer's copy fires (coop/props/arir_gun_sync)
     L"ceilingstars_C",             // the star spawner's ceiling stars (coop/shots/shot_hosted), a host holder's caught
                                    // at its birth (npc_world_enum)
-    L"snowman_C",                  // a snowman, minted by a rolling snowball's action 4 (asked of the host, coop/props/prop_act_request)
+    L"snowman_C",                  // a snowman, made by a rolling snowball's action 4 (coop/props/prop_act_snowman)
     L"npc_angryErieFlesh_C",       // the Erie plush's anger; loaded only with the plush, so it is matched here by name
     L"ufoDropper_tank_C",          // the grays' saucer with the Firetank, and its corrupted-boar variant
     L"ufoDropper_pig_C",
@@ -245,6 +245,7 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"cookier_C",                  // the Cookier, placed in the map: the host's, enrolled for its walk (coop/world/cookier_sync)
     L"halloweenPumpkin_C",         // the Halloween mode's pumpkins, minted by its master at a world's start: enrolled after
                                    // the mint (coop/world/halloween_sync)
+    L"holeBottom_C",               // the Hole Repair's bottom room (coop/world/hole_sync); its device is a prop
 };
 inline constexpr size_t kWorldActorAllowlistSize =
     sizeof(kWorldActorAllowlist) / sizeof(kWorldActorAllowlist[0]);

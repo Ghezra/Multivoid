@@ -21,8 +21,7 @@ ubergraph punches every door in reach: the door's `addDamage` (5), the struck ma
 `PlaySoundAtLocation`. `door_C::addDamage` pushes the door's two leaves (`door_r_root`, `door_l_root`) part of the way
 open by the damage, and opens the door once the right leaf is more than 90 cm from its open place.
 
-The Ariral's float (`trigger_agrav_C`, spawned on the host alone; its bodies are on
-[events-and-weather.md](events-and-weather.md)) copies its gather, `comps`, to `buf` and takes each body off `buf` as it
+The Ariral's float (`trigger_agrav_C`, one in the level) copies its gather, `comps`, to `buf` and takes each body off `buf` as it
 switches that body's gravity. Its show is on the trigger: `cloak(true)` plays a timeline that fades its shimmer in
 (`dynmat_0`, `dynmat_1`, `pointlight1`), its `pointlight` is attached to player 0's camera and shown, and its
 `arirhover_cue` hums; at the end the hum stops, the light is destroyed and `cloak(false)` fades the shimmer out.
@@ -54,12 +53,6 @@ call: the host reads the sound, the place, the volume and the pitch off that com
 After every `addDamage` on a door the door lane indexes, the host sends the two leaves' places when they moved
 (`coop/interactables/door_dent_sync`, `DoorDentState`); a client writes them unless its copy is swinging, where the
 door's own open state ends the swing where the host's does.
-
-The float (`coop/world/agrav_sync`, issue 59): the host scanned `buf`, which is empty a moment after each switch, so at
-most the body of that moment was sent; it scans `comps` now. A client has no trigger, so it saw no shimmer, light or
-hum. The host watches the trigger's `cloak` and sends its begin as EventCue 135 at the trigger and its end as 136; a
-client spawns its own copy of the trigger there, which never runs its `runTrigger` (no gather, no gravity of its own),
-and on it runs `cloak`, attaches the light to its own camera and starts the hum, and at the end undoes them.
 
 The skeleton chair (`coop/world/skele_chair_sync`): each machine ran its own box for whoever touched it there, and no
 lane carried the skeleton, so it sat in one player's chair alone. The host's box sees a client's puppet as it sees its
@@ -111,9 +104,6 @@ the box was gone on both.
 `[V]` (`coop/dev/week3_drill`, arm `lantern`, three peers, build 365): the notepad's Ariral punched two doors; the
 door's metal impact, its laugh and its swing played on the host and on both clients at the host's places, and each
 door's leaves were set on both clients to the host's. Before it, a client heard none of them and its doors stood shut.
-`[V]` (`coop/dev/event_probe`, `agrav`, three peers, build 365): the host sent 39 lifted bodies where it had sent 2 or
-3 from `buf`; slot 1 showed the float's light and hum at its begin, slot 2 joining mid-float got the begin, and both
-ended the show at the host's end.
 `[V]` (`coop/dev/entity_probe`, `skelechair`, three peers, build 368): before, the host's run of the trigger left both
 clients without a skeleton. After, slot 1 moved into the box: its own run was refused, the host's box ran for its
 puppet, and slot 1 and slot 2, which joined later, each had the one skeleton at the trigger.
@@ -233,10 +223,10 @@ the wake-up gears, the flesh rain): each shows to, or acts on, its own viewer. T
 flicker roll on the host alone and each flick or blink that took is sent (`EventCue` 198, 199,
 `coop/world/shared_scare_sync`; `[V]`, `shared`: the host's flicker flicked all 42 light roots on the client).
 The lake glow itself is the host's: the gamemode's roll of it runs on the host alone and its on or off crosses as
-`LakeGlowState`, while each machine's glow pulls only its own player, a puppet's touch of its pull box refused
-(`coop/interactables/interactable_sync`, `coop/player/puppet_identity`). The locker head is the host's roll too: the
+`EventCue` 183, while each machine's glow pulls only its own player, a puppet's touch of its pull box refused
+(`coop/world/lake_glow_sync`, `coop/player/puppet_identity`, `coop/dev/lake_glow_drill`). The locker head is the host's roll too: the
 locker it picks crosses as `LockerHeadState`, so the player who opens that locker gets the scare on their own machine,
-and a copy of that opening on another machine clears the head first. `[V]` (`coop/dev/entity_probe`, `lakeglow` and
+and a copy of that opening on another machine clears the head first. `[V]` (`coop/dev/entity_probe`,
 `lockerhead`).
 `[V]` (`coop/dev/entity_probe`, `apparitions`: the graffiti's move put on the client, the client's mannequin mover,
 spooker and graffiti move refused, and slot 1's puppet's touch of the host's sky trigger refused).
@@ -316,7 +306,7 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the bomb box | `coop/props/prop_act_request`, `coop/props/prop_act_host` |
 | the Ariral's sounds | `coop/world/sound_relay`, `coop/world/sound_catalog` |
 | a hit door's leaves | `coop/interactables/door_dent_sync` |
-| the float's show | `coop/world/agrav_sync` |
+| the float | `coop/world/ariral_float_sync` |
 | the skeleton chair | `coop/world/skele_chair_sync` |
 | the Arirals' reputation | `coop/world/arir_rep_sync`; `coop/dev/week2_drill` (`rep`) |
 | the hunting Ariral's grab and feed | `coop/creatures/follower_host`, `coop/creatures/creature_hit`, `coop/player/player_damage`; `coop/dev/entity_probe` (mode `feed`) |
@@ -352,18 +342,16 @@ peers ended on the same 2 shrimps and 9 empty packs, where before they ended on 
 ## The Ariral's float
 
 The Ariral's float (`trigger_agrav_C`, the `agrav` event) runs on the host alone: five seconds in, the trigger gathers
-the physics bodies within 100 m of the host's camera into `comps`, shuffles a copy, turns each one's gravity off and
-sets it rising at 10 cm/s (added to its own velocity) with a random spin, and after its time turns each back on, one a
-tick. A client ran none of it, so only the host saw the room float. The host now watches each body in a live trigger's
-`comps` that simulates (a frozen prop does not move), five times a second while any waits or is lifted and once a second
-otherwise: one whose gravity went off and that it then sees rise 3 cm is sent as an `AgravState` lifted row with the
-speed it rose at, and one sent whose gravity comes back on as a dropped row, by host element id; a body that never rises
-(blocked, or asleep) is not sent. A client switches its own copy's gravity the same way and sets it rising at the host's
-speed, and once a second sets a lifted copy rising again when it has stopped and no drive row holds it (a host coast of
-a body the float knocked ends with its copy asleep where the host's was); a dropped copy, once it rests, asks the host
-where its prop rests (`coop/props/prop_rest_sync`), so every copy comes down where the host's did, and the lifted row
-carries the body's spin, which a copy is set to (`coop/world/agrav_sync`; `coop/dev/event_probe` with `agrav`, and
-`VOTVCOOP_AGRAV_TRACE=1` for each body's height at its lift and drop on every peer).
+the physics bodies within 100 m of the host's camera into `comps`, turns each one's gravity off and sets it rising at
+10 cm/s with a random spin, and after its time turns each back on, one a tick. The host takes each body at the step of
+the trigger's graph that lifted it and holds its prop under the prop drive stream (`coop/props/prop_drive_host`), so
+every copy, a joiner's too, is where the host's is. Once the last has dropped they coast there, and each rests when it
+has been still for 5 s, asleep or not: one that sleeps may yet be knocked on by the next that falls.
+
+The show is on the level's own trigger, which every machine has and only the host's runs: the host sends its begin
+(`EventCue` 135) and its end (136), the begin again to a player who joins during it, and a client runs `cloak`, hangs
+the light on its own camera and starts the hum, and undoes them at the end (`coop/world/ariral_float_sync`). `[V]`
+(`coop/dev/float_drill`: live, join).
 
 ## Known limits
 

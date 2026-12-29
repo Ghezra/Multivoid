@@ -9,6 +9,7 @@
 #include "coop/world/ambient_births.h"
 #include "coop/world/ambient_fixture_sync.h"
 #include "coop/world/arir_rep_sync.h"  // the Arirals' reputation is the host's
+#include "coop/world/ariral_float_sync.h"  // the Ariral float on every machine
 #include "coop/world/arir_tower_ship_sync.h"  // the tower's Ariral ship is the host's
 #include "coop/world/creature_event_relay.h"  // the host's creature events, carried to every client's count
 #include "coop/world/event_active_sync.h"  // the native activeEvents registry probe
@@ -17,7 +18,9 @@
 #include "coop/world/event_fire_sync.h"
 #include "coop/world/cookier_sync.h"  // the Cookier's walk on every machine
 #include "coop/world/flyover_sync.h"  // the sixth week's flyovers on every machine
+#include "coop/world/hole_sync.h"  // the Hole Repair's guards and Igetis
 #include "coop/world/host_event_presence.h"  // a host-only event counts on every client
+#include "coop/world/lake_glow_sync.h"  // the lake glow is the host's roll
 #include "coop/world/obelisk_sync.h"  // the warning obelisk falls on every machine
 #include "coop/world/sirenpost_sync.h"  // the siren post in one place for every player
 #include "coop/world/spawner_roll_intent.h"
@@ -37,11 +40,14 @@ void Install(coop::net::Session& session) {
     coop::host_event_presence::Install(&session);  // a host-only event counts on every client
     coop::arir_rep_sync::Install(&session);  // the Arirals' reputation is the host's
     coop::arir_tower_ship_sync::Install(&session);  // the tower's Ariral ship is the host's
+    coop::ariral_float_sync::Install(&session);  // the Ariral float on every machine
     coop::obelisk_sync::Install(&session);  // the warning obelisk falls on every machine
     coop::event_box_authority::Install(&session);  // a shared event box fires on the host alone
     coop::cookier_sync::Install(&session);  // the Cookier's walk on every machine
     coop::flyover_sync::Install(&session);  // the sixth week's flyovers on every machine
+    coop::hole_sync::Install(&session);  // the Hole Repair's guards hunt every player
     coop::sirenpost_sync::Install(&session);  // the siren post in one place for every player
+    coop::lake_glow_sync::Install(&session);  // the lake glow is the host's roll
     coop::wanderer_sync::Install(&session);  // the Anomalous wanderers in one place for every player
     coop::furfur_haunt::Install(&session);  // each Furfur haunts one player, and only it sees it
     coop::furfur_sight::Install(&session);  // a client's sighting of the Furfur is asked of the host
@@ -51,7 +57,7 @@ void Tick(coop::net::Session& session) {
     namespace PP = coop::dev::perf_probe;
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:event_lanes"};
       coop::arir_rep_sync::Tick(); coop::host_event_presence::Tick(); coop::arir_tower_ship_sync::Tick(); coop::obelisk_sync::Tick();
-      coop::flyover_sync::Tick(); coop::sirenpost_sync::Tick(); coop::wanderer_sync::Tick(); }  // the events' lanes: the event count, the tower ship, the obelisk, the event box, the flyovers, the siren post, the wanderers
+      coop::flyover_sync::Tick(); coop::sirenpost_sync::Tick(); coop::wanderer_sync::Tick(); coop::hole_sync::Tick(); }  // the events' lanes: the event count, the tower ship, the obelisk, the event box, the flyovers, the siren post, the wanderers, the Hole Repair
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:furfur"}; coop::furfur_haunt::Tick(); coop::furfur_sight::Tick(); }  // a burning skull's place, held showings; the sightings' queues
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:ambient_creature"}; coop::ambient_creature_sync::Tick(); }  // the walking trees' size and landing
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:ambient_fixture"}; coop::ambient_fixture_sync::Tick(); }  // the holes' and branches' poll
@@ -72,12 +78,15 @@ void OnDisconnect(DisconnectEdge edge) {
     coop::host_event_presence::OnDisconnect();
     coop::arir_rep_sync::OnDisconnect();
     coop::arir_tower_ship_sync::OnDisconnect();
+    coop::ariral_float_sync::OnDisconnect();
     coop::obelisk_sync::OnDisconnect();
     coop::event_box_authority::OnDisconnect();
     coop::flyover_sync::OnDisconnect();
     coop::sirenpost_sync::OnDisconnect();
     coop::furfur_sight::OnDisconnect();
     coop::furfur_haunt::OnDisconnect();  // the host's screen shows each Furfur again
+    coop::hole_sync::OnDisconnect();
+    coop::lake_glow_sync::OnDisconnect();
 }
 
 }  // namespace coop::subsystems::world_events

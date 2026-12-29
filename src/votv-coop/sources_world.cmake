@@ -13,8 +13,10 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/flood_sync.cpp
     src/coop/world/soltomia_sync.cpp
     src/coop/world/cookier_sync.cpp
+    src/coop/world/hole_sync.cpp
     src/coop/world/flyover_sync.cpp
     src/coop/world/sirenpost_sync.cpp
+    src/coop/world/lake_glow_sync.cpp
     src/coop/world/wanderer_sync.cpp
     src/coop/world/sound_relay.cpp
     src/coop/world/water_sound.cpp
@@ -23,6 +25,7 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/sound_judge.cpp
     src/coop/world/host_event_presence.cpp
     src/coop/world/obelisk_sync.cpp
+    src/coop/world/ariral_float_sync.cpp
     src/coop/world/time_sync.cpp
     src/coop/world/ufo_sync.cpp
     src/coop/world/day_edge.cpp

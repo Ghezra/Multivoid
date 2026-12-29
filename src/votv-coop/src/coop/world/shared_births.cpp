@@ -113,13 +113,13 @@ constexpr const wchar_t* kHostBrings[] = {L"ominousBunny_C",
                                           L"eriePlushLive_C", L"eriePlushLive_evil_C", L"eriePlushLive_good_C",
                                           L"erieDrag_C",      L"erieDrag_evil_C",      L"erieDrag_good_C",
                                           L"erieRise_C",      L"firetank_C",
-                                          L"ufoAlienDropper_C"};
+                                          L"ufoAlienDropper_C", L"holeBottom_C",     L"snowman_C"};
 
-// What the host alone holds: each waits for a sleeper's wake or nightmare (coop/world/sleep_events), and a guest's copy
-// would answer it a second time. A guest's game bears none of them, whoever bears it, the save load and the eventer
+// What the host alone holds: each but the last waits for a sleeper's wake or nightmare (coop/world/sleep_events), the last
+// for a body in its box (coop/world/hole_sync), and a guest's copy would answer it a second time. A guest's game bears none of them, whoever bears it, the save load and the eventer
 // included. They are not shared births, so the host's enrolment takes none of them.
 constexpr const wchar_t* kHostsAlone[] = {L"bedEvent_C", L"event_arirTreehouseSleep_C", L"dreamer_C",
-                                          L"dreamer_dreambase_C"};
+                                          L"dreamer_dreambase_C", L"event_bottomHoleController_C"};
 
 template <size_t N>
 bool NamedIn(void* cls, const wchar_t* const (&names)[N]) {

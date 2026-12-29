@@ -3,64 +3,37 @@
 #include "ue_wrap/actors/lake_glow.h"
 
 #include "ue_wrap/core/call.h"
-#include "ue_wrap/core/log.h"
-#include "ue_wrap/core/cached_obj_ref.h"
-#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/world/world_singleton.h"
+
+#include <cstdint>
+#include <cstring>
 
 namespace ue_wrap::lake_glow {
-namespace {
 
 namespace R = reflection;
 
-CachedObjRef g_cls;   // a level reload can make the class anew
-int32_t g_offActive = -1;
-void* g_setActiveFn = nullptr;
-bool g_failSaid = false;
+void* Current() {
+    void* const gamemode = world_singleton::Gamemode();
+    const int32_t off = gamemode ? R::FindPropertyOffset(R::ClassOf(gamemode), L"event_lakeglow") : -1;
+    if (off < 0) return nullptr;
+    void* glow = nullptr;
+    std::memcpy(&glow, static_cast<const uint8_t*>(gamemode) + off, sizeof(glow));
+    return glow && R::IsLive(glow) ? glow : nullptr;
+}
 
-}  // namespace
-
-bool EnsureResolved() {
-    if (g_cls.Alive() && g_offActive >= 0 && g_setActiveFn) return true;
-    void* const cls = object_index::ClassByName(L"lakeglow_C");
-    if (!cls) return false;
-    g_offActive = R::FindPropertyOffset(cls, L"isActive");
-    g_setActiveFn = R::FindFunction(cls, L"SetActive");
-    if (g_offActive < 0 || !g_setActiveFn) {
-        if (!g_failSaid) {
-            g_failSaid = true;
-            UE_LOGE("lake_glow: lakeglow_C's isActive (%d) or SetActive (%p) did not resolve -- the glow stays out of "
-                    "the sync", g_offActive, g_setActiveFn);
-        }
-        return false;
-    }
-    g_cls.Set(cls);
-    UE_LOGI("lake_glow: resolved lakeglow_C=%p isActive@0x%04X SetActive=%p", cls, g_offActive, g_setActiveFn);
+bool ReadActive(void* glow, bool& on) {
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!glow || !R::FindBoolProperty(R::ClassOf(glow), L"isActive", off, mask) || off < 0 || mask == 0) return false;
+    on = (static_cast<const uint8_t*>(glow)[off] & mask) != 0;
     return true;
 }
 
-uint64_t ResolvedCount() { return g_cls.Alive() ? 1u : 0u; }
-
-bool IsLakeGlow(void* obj) {
-    if (!obj || !g_cls.Alive()) return false;
-    void* const cls = R::ClassOf(obj);
-    void* const kind = g_cls.Raw();
-    return cls && R::IsDescendantOfAny(cls, &kind, 1);
-}
-
-std::wstring GetNameKey(void* actor) { return actor ? R::ToString(R::NameOf(actor)) : std::wstring(); }
-
-bool TryReadActive(void* actor, bool& out) {
-    if (!IsLakeGlow(actor) || g_offActive < 0) return false;
-    out = *reinterpret_cast<const bool*>(static_cast<const char*>(actor) + g_offActive);
-    return true;
-}
-
-bool ApplyActive(void* actor, bool on) {
-    if (!IsLakeGlow(actor) || !R::IsLive(actor)) return false;
-    ParamFrame f(g_setActiveFn);
-    if (!f.valid() || !f.Set<bool>(L"activate", on)) return false;
-    return Call(actor, f);
+bool SetActive(void* glow, bool on) {
+    if (!glow || !R::IsLive(glow)) return false;
+    ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(glow), L"SetActive"));
+    return f.valid() && f.Set<bool>(L"activate", on) && Call(glow, f);
 }
 
 }  // namespace ue_wrap::lake_glow

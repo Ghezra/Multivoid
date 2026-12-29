@@ -11,4 +11,6 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/charger_drill_world.cpp
     src/coop/dev/easter_drill.cpp
     src/coop/dev/easter_red.cpp
+    src/coop/dev/float_drill.cpp
+    src/coop/dev/snowman_drill.cpp
 )

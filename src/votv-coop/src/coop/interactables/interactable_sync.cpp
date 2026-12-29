@@ -30,7 +30,6 @@
 #include "ue_wrap/devices/lightswitch.h"
 #include "ue_wrap/devices/security_camera.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/actors/lake_glow.h"
 #include "ue_wrap/actors/prop.h"          // GetKeyString for swinger (it is an Aprop_C)
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/actors/swinger.h"
@@ -317,20 +316,6 @@ const Adapter g_cargoLiftAdapter = {
     nullptr,  // no TickApply: a copy that moves is turned at once
 };
 Channel g_cargoLift{g_cargoLiftAdapter, Channel::Mode::HostAuth};
-// The lake glow (lakeglow_C), host-authoritative: its isActive, which the gamemode's roll sets on the host alone (a
-// client's roll is refused, coop/world/spawn_authority). Applied through the glow's own SetActive. Keyed by the
-// level-export name.
-const Adapter g_lakeGlowAdapter = {
-    "lake_glow", coop::net::ReliableKind::LakeGlowState,
-    &ue_wrap::lake_glow::EnsureResolved,
-    &ue_wrap::lake_glow::IsLakeGlow,
-    &ue_wrap::lake_glow::GetNameKey,
-    &ue_wrap::lake_glow::TryReadActive,
-    &ue_wrap::lake_glow::ApplyActive,
-    nullptr,
-    &ue_wrap::lake_glow::ResolvedCount,
-};
-Channel g_lakeGlow{g_lakeGlowAdapter, Channel::Mode::HostAuth};
 // A locker's head flag, host-authoritative: the gamemode's locker roll is the host's (spawn_authority), so every copy
 // takes the host's flag, and the machine whose player opens the locker spawns the head there. Written, not called: the
 // flag has no verb of its own.
@@ -351,8 +336,7 @@ Channel g_lockerHead{g_lockerHeadAdapter, Channel::Mode::HostAuth};
 
 // Every channel, once: each list below walks this one, in this order.
 Channel* const kChannels[] = {&g_door, &g_light, &g_lightGroup, &g_container, &g_garage, &g_appliance, &g_doorBox,
-                              &g_oven, &g_cameraActive, &g_cameraLight, &g_cremator, &g_cargoLift, &g_lakeGlow,
-                              &g_lockerHead};
+                              &g_oven, &g_cameraActive, &g_cameraLight, &g_cremator, &g_cargoLift, &g_lockerHead};
 
 Channel* ChannelForKind(coop::net::ReliableKind k) {
     for (Channel* ch : kChannels)
@@ -410,11 +394,6 @@ void OnDoorBoxVerb(void* box) {
     g_doorBox.OnLocalEdge(box);
     // An open spends a locker's head (the host's own, or a client's mirrored here): the copies are told.
     if (ue_wrap::door_box::IsLocker(box) && !LockerHeadOff()) g_lockerHead.OnLocalEdge(box);
-}
-
-void OnLakeGlowVerb(void* glow) {
-    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::lake_glow_off);
-    if (!off) g_lakeGlow.OnLocalEdge(glow);
 }
 
 void OnLockerHeadRoll(void* /*gamemode*/) {

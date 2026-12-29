@@ -23,6 +23,9 @@ bool SetComponentSimulatePhysics(void* component, bool simulate);
 // UPrimitiveComponent::SetEnableGravity: whether the body falls. True when the call ran.
 bool SetComponentEnableGravity(void* component, bool enabled);
 
+// UPrimitiveComponent::IsGravityEnabled. False for anything but a live primitive component, or when it did not resolve.
+bool IsComponentGravityEnabled(void* component);
+
 // SetPhysicsLinearVelocity (cm/s) and SetPhysicsAngularVelocityInDegrees, replacing the body's own
 // (bAddToCurrent false). A kinematic body ignores both: switch its simulation on first. True when the call ran.
 bool SetComponentLinearVelocity(void* component, float vx, float vy, float vz);
@@ -46,11 +49,6 @@ float GetComponentDistanceToCollision(void* component, const FVector& point);
 // IsSimulatingPhysics: USceneComponent's UFunction, which UPrimitiveComponent overrides natively.
 // False for anything but a live primitive component, or when it did not resolve.
 bool IsComponentSimulatingPhysics(void* component);
-
-// UPrimitiveComponent::SetEnableGravity and IsGravityEnabled: whether the body falls. The set is true when the call ran;
-// the read is false for anything but a live primitive component, or when it did not resolve.
-bool SetComponentGravity(void* component, bool enabled);
-bool IsComponentGravityEnabled(void* component);
 
 // GetCenterOfMass: the body's centre of mass in world space; for a body others are welded into, the whole
 // weld's. False for anything but a live primitive component or when it did not resolve, `out` left as it was.

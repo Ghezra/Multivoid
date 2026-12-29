@@ -68,14 +68,16 @@
 #include "coop/creatures/kerfur_dress_sync.h"
 #include "coop/world/arir_ship_sync.h"
 #include "coop/world/arir_tower_ship_sync.h"
+#include "coop/world/ariral_float_sync.h"
 #include "coop/world/host_event_presence.h"
 #include "coop/world/cave_rock_sync.h"
 #include "coop/world/flyover_sync.h"
 #include "coop/world/hexpillar_sync.h"
-#include "coop/world/hole_sync.h"
+#include "coop/world/lake_glow_sync.h"
 #include "coop/world/sirenpost_sync.h"
 #include "coop/world/fridge_knock_sync.h"
 #include "coop/world/screen_visit_sync.h"
+#include "coop/world/flesh_rain_sync.h"
 #include "coop/world/skele_chair_sync.h"
 #include "coop/world/alien_dropper_sync.h"
 #include "coop/interactables/woodchipper_chip_sync.h"
@@ -133,7 +135,6 @@
 #include "coop/world/ufo_sync.h"  // the paths of the UFOs still flying, and the Midas run
 #include "coop/props/bucket_sync.h"
 #include "coop/props/prop_rest_sync.h"  // the joiner's rest rest pass
-#include "coop/world/agrav_sync.h"  // the float's show, while it floats
 #include "coop/interactables/camera_screen_sync.h"  // every camera renamed, every TV set
 #include "coop/interactables/camera_aim_sync.h"  // every camera turned
 #include "coop/interactables/door_dent_sync.h"  // every hit door's leaves
@@ -223,17 +224,19 @@ void ConnectReplayForSlot(int slot) {
     coop::doll_sync::SendJoin(slot);                             // and every ragdoll's place
     coop::printer_sync::SendJoin(slot);                          // and every printed object
     coop::arir_ship_sync::SendJoin(slot);                        // and the Ariral ship, while it is up
+    coop::ariral_float_sync::SendJoin(slot);                     // and the Ariral float's show, while it runs
     coop::host_event_presence::SendJoin(slot);                   // and a host-only event, while one runs
     coop::arir_rep_sync::SendJoin(slot);                         // and the Arirals' reputation
     coop::arir_tower_ship_sync::SendJoin(slot);                  // and the tower's Ariral ship, while it is up
     coop::cave_rock_sync::SendJoin(slot);                        // and the Antibreather cave's entrance
     coop::sirenpost_sync::SendJoin(slot);                        // and the siren post's place
+    coop::lake_glow_sync::SendJoin(slot);                        // and the lake glow, on or off
     coop::screen_visit_sync::SendJoin(slot);                     // and the main desk's visitors that stand
     coop::skele_chair_sync::SendJoin(slot);                      // and the skeleton in the centre chair
+    coop::flesh_rain_sync::SendJoin(slot);                       // and a flesh rain, while one falls
     coop::craft_sync::SendJoin(slot);                            // and every recipe the host's save learned
     coop::wanderer_sync::SendJoin(slot);                         // and the Anomalous wanderers' places
     coop::hexpillar_sync::SendJoin(slot);                        // and every basalt pillar's rise
-    coop::hole_sync::SendJoin(slot);                             // and the Hole's rooms and controller
     coop::flyover_sync::SendJoin(slot);                          // and the drop saucers the host has
 
     coop::fridge_knock_sync::SendJoin(slot);                     // and the basement fridge, while it is mid-knock
@@ -320,7 +323,6 @@ void ConnectReplayForSlot(int slot) {
     // Every camera renamed and every TV set to a camera this session.
     coop::camera_screen_sync::SendJoinSnapshotForSlot(slot);
     // The Ariral float's show, while it floats.
-    coop::agrav_sync::SendJoinSnapshotForSlot(slot);
     // Every cremator's fuel, valve and nozzle.
     coop::cremator_fuel::SendJoinSnapshotForSlot(slot);
     // Every treasure chest's and bee box's state, as a snapshot.

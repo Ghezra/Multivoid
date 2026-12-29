@@ -506,27 +506,21 @@ constexpr int kKeptCancelled = 8;
 CancelledSound g_kept[kKeptCancelled];
 int g_keptCount = 0;
 
-// Actors whose 2D sounds this machine must not hear (Mute2DFrom): a flesh rain the host runs for a far client.
-constexpr int kMutedMax = 8;
-void* g_muted[kMutedMax] = {};
+// Actors whose 2D sounds are another player's (Mute2DFrom), each with its slot, so a new object at the address is not it.
+struct Muted {
+    void* actor;
+    R::SlotId id;
+};
+std::vector<Muted> g_muted;
 
-bool Muted(void* source) {
-    if (!source) return false;
-    for (void*& m : g_muted) {
-        if (m && !R::IsLive(m)) m = nullptr;
-        if (m && m == source) return true;
-    }
-    return false;
+bool IsMuted(void* source) {
+    if (g_muted.empty() || !source) return false;
+    std::erase_if(g_muted, [](const Muted& m) { return !R::IsLiveAt(m.actor, m.id); });
+    return std::any_of(g_muted.begin(), g_muted.end(), [&](const Muted& m) { return m.actor == source; });
 }
 
 Verdict OnPlaySound2DPre(void* /*context*/, void* source, const uint8_t* parms) {
-    if (Muted(source)) {
-        static uint32_t s_muted = 0;
-        if (++s_muted <= 3 || (s_muted & (s_muted - 1)) == 0)
-            UE_LOGI("sound_relay: a 2D sound of %ls not heard here -- it is another player's (#%u)", R::ClassNameOf(source).c_str(),
-                    s_muted);
-        return Verdict::Cancel;
-    }
+    if (IsMuted(source)) return Verdict::Cancel;
     if (g_suppress2DDepth > 0) {
         ++g_suppress2DCancelled;
         void* const sound = g_off2DSound >= 0 ? *reinterpret_cast<void* const*>(parms + g_off2DSound) : nullptr;
@@ -651,13 +645,7 @@ const char* RefusalName(Refusal r) {
 Counts GetCounts() { return g_counts; }
 
 void Mute2DFrom(void* actor) {
-    if (!actor) return;
-    for (void*& m : g_muted)
-        if (!m || !R::IsLive(m)) {
-            m = actor;
-            return;
-        }
-    g_muted[0] = actor;
+    if (actor) g_muted.push_back({actor, R::SlotOf(actor)});
 }
 
 ScopedSuppress2D::ScopedSuppress2D() : m_before(g_suppress2DCancelled), m_keptBase(g_keptCount) { ++g_suppress2DDepth; }
@@ -798,6 +786,7 @@ void OnDisconnect() {
     if (g_fn2D && g_armed2D && H::SetArmed(g_fn2D, &OnPlaySound2DPre, false)) g_armed2D = false;
     for (NotListed& n : g_notListed) n = {};   // a new world may load other sounds at these addresses
     g_notListedNext = 0;
+    g_muted.clear();
     g_session.store(nullptr, std::memory_order_release);
 }
 

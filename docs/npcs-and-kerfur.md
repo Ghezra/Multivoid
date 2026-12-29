@@ -68,31 +68,28 @@ by the door's surface, which no list of the class holds, so that one sound stays
 `[V]` (`coop/dev/entity_probe`, mode `parked`, three peers: each one's montages, sounds and pose on both clients as on
 the host, and a client's swing off the reputation; the deer's dissolve `[?]`).
 
-The Krampus,
-the Mushroom Duende, the gore slithers (their cheese kind too) and the antibreather are parked as
-the zombie is: a copy runs what shows the creature (the footstep, the squirm, the antibreather's gait and
-its check of what this camera sees) and nothing that decides `[?]`. The Duende's pose in the ground and
-its hidden flag, and the antibreather's mouth mushroom, cross as looks, and each guest whose copy of the
-Krampus is born is told it is there `[?]`. What any of them does to a guest is the host's hit, delivered
-(`coop/player/player_damage`); the stab and the slap sound for the player hit and not for the host, and
-the Krampus stabs the guest who walks into it, not the player it last hunted
-(`coop/creatures/krampus_stab`) `[?]`. The following Ariral, the pig beater and the slapper are parked the same way.
-The host's Ariral takes what a guest beside it holds: a guest's hand holds nothing on the host's side, so the host
-asks the guest to let go, and the thing that then drops is the one the Ariral takes, eats or throws
-(`coop/creatures/follower_host`) `[V]`. It punches a guest whose hand is empty and passes by one lying down `[V]`.
-What it carries moves on every guest `[V]`; what it shoves does too `[?]`. A guest who lets the request pass for 3 s is
-punched, and that hold is not asked about again `[?]`. A slapper the host's game makes for the host alone stays off a
-joiner's screen and passes a guest by `[V]`. The Ariral that steals the Ariral gun is the host's too: a guest's game
-makes none, and a guest's copy runs only its footsteps, so one thief comes and every guest sees the gun go with it
-(`coop/creatures/gun_thief_host`) `[V]`. A gun in a guest's hand it asks them to let go of, one they carry by E it
-waits for, it walks after whoever carries one off, and its one punch on a guest is delivered to them `[V]`. A thief that
-goes without the gun leaves it in a guest's hand `[V]`; the host's own hand loses it, as in a game alone. The mod
-differs on purpose: a gun that vanished from a guest's hand after the thief had gone would read as a fault. The host
-streams a pose batch every tick, rotated fair-share when more characters are tracked than a batch
-holds, and the mirror interpolates it in the same window a remote player uses
-(`coop/creatures/npc_pose_drive`); a landing edge that depends on movement-component state is
-replayed from the stream. A destroy on the host is broadcast; a character that destroys itself
-inside its Blueprint is told by the engine's end of play (`coop/element/death_seam`) and retired the same way `[?]`.
+The Krampus, the Mushroom Duende, the gore slithers (their cheese kind too) and the antibreather are parked as the zombie
+is: a copy runs what shows the creature (the footstep, the squirm, the antibreather's gait and its check of what this camera
+sees) and nothing that decides `[?]`. The Duende's pose in the ground and its hidden flag, and the antibreather's mouth
+mushroom, cross as looks, and each guest whose copy of the Krampus is born is told it is there `[?]`. What any of them does
+to a guest is the host's hit, delivered (`coop/player/player_damage`); the stab and the slap sound for the player hit and
+not for the host, and the Krampus stabs the guest who walks into it, not the player it last hunted
+(`coop/creatures/krampus_stab`) `[?]`. The following Ariral, the pig beater and the slapper are parked the same way. The
+host's Ariral takes what a guest beside it holds: a guest's hand holds nothing on the host's side, so the host asks the
+guest to let go, and the thing that then drops is the one the Ariral takes, eats or throws (`coop/creatures/follower_host`)
+`[V]`. It punches a guest whose hand is empty and passes by one lying down `[V]`. What it carries moves on every guest
+`[V]`; what it shoves does too `[?]`. A guest who lets the request pass for 3 s is punched, and that hold is not asked about
+again `[?]`. A slapper the host's game makes for the host alone stays off a joiner's screen and passes a guest by `[V]`. The
+Ariral that steals the Ariral gun is the host's too: a guest's game makes none, and a guest's copy runs only its footsteps,
+so one thief comes and every guest sees the gun go with it (`coop/creatures/gun_thief_host`) `[V]`. A gun in a guest's hand
+it asks them to let go of, one they carry by E it waits for, it walks after whoever carries one off, and its one punch on a
+guest is delivered to them `[V]`. A thief that goes without the gun leaves it in a guest's hand `[V]`; the host's own hand
+loses it, as in a game alone. The mod differs on purpose: a gun that vanished from a guest's hand after the thief had gone
+would read as a fault. The host streams a pose batch every tick, rotated fair-share when more characters are tracked than a
+batch holds, and the mirror interpolates it in the same window a remote player uses (`coop/creatures/npc_pose_drive`); a
+landing edge that depends on movement-component state is replayed from the stream. A destroy on the host is broadcast; a
+character that destroys itself inside its Blueprint is told by the engine's end of play (`coop/element/death_seam`) and
+retired the same way `[?]`.
 
 ### Creatures each peer owns
 
@@ -185,6 +182,7 @@ leaving one leaves nothing to restore.
 | jellyfish path | spawn refused | its seven fish are made inside its graph; the host's run is mirrored through the spawn catch |
 | vent crawler, grays, eggs | gameplay entries refused (BeginPlay, tick, overlaps, AI and despawn verbs); the AnimBP and the pose stay | on a client they exist only as host mirrors through the npc lane's allowlist. A mirror loses what its BeginPlay also set up: a gray's mesh attach. The crawler's crawl is the host's (any player's body in its box starts it there), and a client plays what its graph plays beside the pose: the vent steps, the steps along the crawl, the metal break and its burst, the vent's swing and the signal room door's power, from one EventCue at the crawl's start (`coop/world/vent_crawler_sync`) A peer that joins mid-event gets every living creature from the npc lane's join census; the event's own scene is not replayed |
 | the siren post (`sirenpost_C`) | its tick refused on a client | it walks while off screen, by each machine's own view, so each player's post and radar dot stood elsewhere; the host's walks, and its place and its normal's turn cross each 0.5 s it moves and to a joiner at its world-ready (`EventCue` 125 and 126; `coop/world/sirenpost_sync`; a joiner's took the place at its world-ready, where before it waited for the post's next step). The host's view alone gates the walk. `[V]` (on the fork's build with a radar probe: before, the three peers' dots stood up to 60 m apart; after, within the last half second's walk) |
+| the lake glow (`lakeglow_C`) | the gamemode's `ticker_lakemonsert` refused on a client | on a full-moon night from day 7 the roll turns it on at one chance in four, and off outside those hours; each player had their own. The host's `SetActive` sends the state, and a joiner gets it at its world-ready (`EventCue` 183; `coop/world/lake_glow_sync`). The pull is each player's own: a puppet's touch of the pull box is refused (`coop/player/puppet_identity`). `[V]` (`lake_glow_drill`; not the pull box, nor the game's own full-moon roll) |
 | the super fog's Thunder Wisp and the TriFO (`HoelUfo_C`, `ufo_trifo_C`) | the super fog's `spawnUfo` refused on a client | the super fog (`superFog_C`) and the signal screen (`analogDScreenTest_C`) mint them inside their graphs, so neither crossed; they are catch sources now, scoped to these two, and both classes cross as world-actor mirrors. A client runs its own super fog while the host's stands (`coop/world/weather_fog`), its own Thunder Wisp refused, and the Wisp's zap on a puppet is delivered. `[V]` on the fork's build of the same change (before, neither reached a client; after, each peer had the one super fog, the host's Thunder Wisp and the host's TriFO, a joiner too) |
 | the ghost log, the telephone booth, the sheet ghost and William the Protector (`log_C`, `teleBooth_C`, `gost_C`, `goat_C`) | the log's tick, `check` and `Teleport`, the booth's `Timer`, the ghost's `Teleport` and `SetVisibility`, and William's `lookPlace`, refused on a client | each moves itself by its own random roll (the log vanishes and comes back elsewhere, the booth and the ghost jump, William's stand leaves its pedestal), so each player's copy stood somewhere else. The host's roll; each one's place, turn and hidden or shown state cross as it changes and to a joiner at its world-ready (`EventCue` 127 to 129), and the log's vanish and return as they start (130; `coop/world/wanderer_sync`). `[V]` (the fork's entity probe, every peer running the four rolls itself: before, three places per entity; after, the host's on all three peers, the late joiner too) |
 | The Body and the Mushroom Duende (`theBody_C`, `npc_funguy_C`) | the gamemode's `tickerBody` and `tickerFunguy` refused on a client | two timers of the gamemode that roll a random map point and mint there; each player had their own and none of the host's. The Body is a gamemode catch output and a world-actor mirror; the Duende, a creature, is enrolled at its birth on the npc lane. `[V]` (entity probe: before, each peer had its own Bodies; after, every peer had the host's two at its points). The Duende's acts are the host's: a client's copy runs none of its graph, stays in the ground until the host's wakes, and plays the host's voices; its holes and mushrooms are the host's. `[V]` (`coop/dev/entity_probe`, `nisse`, three peers: each client's copy stayed in the ground until the host's woke, then stood out of it, and played every voice the host's played, 17 of 17; the host's knocked slot 1 down three times, each delivered, slot 1 thrown; red `funguy_park_off`, the client's copies ran their own graph and played none of the host's voices) |
@@ -201,7 +199,7 @@ prop only when that one has no id (`[V]`, `auditleft`: three bulbs 50 cm apart, 
 | a bird nest's eggs, a dying dingus's gibs and blast, a golden ingot's Argg, a Mimic's vanish | the nest's `genEgg`, the dingus's song end, the ingot's tick and the Mimic's tick refused on a client | each ran on every copy, so a client laid its own eggs, made its own gibs and Argg, and a far client ended a Mimic beside another player. The host's births and ends cross |
 | the world's other spawners: the slither field, the gray boars, the sugarcane, the Furfur altar's burial, a fairy ring, the treehouse's Ariral shooters, a buried slither's dig, the Firetank's UFO's Kerfur pick | `goreSlithersSpawner_C.Spawn`, `grayBoarSpawner_C`'s tick, `sugarcaneGrower_C.Spawn`, `furfurAltarSpawner_C`'s tick, `shroomCircle_C.spawnAttempt`, the treehouse's `trySpawnPigShooter` and `trySpawnTankShooter`, `dirthole_item_goreSlither_C`'s tick and `ufoAbducter_C.killKerfur` refused on a client | each rolled on every machine. The host's props, plants and buried items cross on their lanes; its creatures through the catch, whose sources now also take the blue brain cheese's slither, the slither field's, the treehouse's shooters, the Firetank's UFO (a world-actor mirror) and the console's Rufus and thiccfus. The cave's Antibreather is minted inside the begin-play loop the rock and Wolfgang need, so a client's own ends at its birth and the host's crosses. A sus hole's own hole is no longer named by the dig lane, which showed it twice on a client. `[V]` (entity probe `spawners`: the cheese's slither, the UFO and the boar war's hounds, boars and holes the same on every peer; each client refusal logged). The Antibreather's client end, the treehouse's and the console's catches are unmeasured: the drill could not make them spawn |
 | the super fog's Thunder Wisp and the TriFO (`HoelUfo_C`, `ufo_trifo_C`) | the super fog's `spawnUfo` refused on a client | the super fog (`superFog_C`) and the signal screen (`analogDScreenTest_C`) mint them inside their graphs, so neither crossed; they are catch sources now, scoped to these two, and both classes cross as world-actor mirrors. A client runs its own super fog while the host's stands (`coop/world/weather_fog`), its own Thunder Wisp refused, and the Wisp's zap on a puppet is delivered. `[V]` (`coop/dev/entity_probe`, mode `real`: before, neither reached a client; after, each peer had the one super fog, the host's Thunder Wisp and the host's TriFO, a joiner too) |
-| the Hole Repair's guards and Igetis (`kavotia_C`, `igetis_C`) | a guard's whole graph but its aim and its charge's pitch, and the Igetis's BeginPlay, tick, approach spheres and `throw`, refused on a client | the patrol controller mints both on the host; they cross as its catch, the guards on the npc lane, the Igetis on the world-actor lane. The Hole's bottom room crosses as its place every 5 s (`EventCue` 117), and a client's own controller, loaded from its save, has its box refused and ends once the host's heartbeat (118) stops (`coop/world/hole_sync`). `[V]` (`coop/dev/week6_drill`, arm `hole`, red `week6_red=hole_host`: before, slot 1 had no room, guard or Igetis; after, it had the room, the 30 guards and the Igetis, which ended with the host's.) A guard's sense and charge give up on a puppet's body, which their trace hits, so the host's guards never targeted a client, and a shot's own trace passes through that body: the host now hands a guard with no target the nearest client's body within 50 m (a client by the Igetis calms them, as the host's player does), its trace to a client's body reads clear (it may fire through cover), each shot crosses (`EventCue` 119 and 120) and fires a beam copy on a client, its damage a thousandth and a Rozital shot's hit on that client's player refused, and a shot whose line crosses a client's body is that client's addDamage. The Igetis's montage start crosses (121) and its copy plays it; the capsule it throws is a prop. `[V]` (arm `hole`: before, slot 1 among the guards took no hit and saw no shot; after, it saw the shots, took the host's hits of 10 and died; its Igetis played the montage) |
+| the Hole Repair's guards and Igetis (`kavotia_C`, `igetis_C`) | a guard's whole graph but its aim and its charge's pitch, and the Igetis's approach sphere and `throw`, refused on a client | the patrol controller mints both on the host; the guards are creatures, the Igetis a world actor ("The Hole Repair" below). `[V]` (`hole_drill`) |
 | the Grays at the transformer (`graysforest`) | the Grays' gameplay entries refused on a client (above) | on the host a Gray taken by any player's body runs its controller's Despawn, which punched the host's player: the knock-down goes to the player whose body took it, and the controller's lock of an ATV rides the ATV's own state (`kAtvHostZapped`), so a joiner has it too (`coop/creatures/gray_host`). `[V]` (`gray_drill`: live, join) |
 | the Firetank and its box (`firetank_C`, `firetankDeploy_C`) | the box's `spawnParts`, and the Firetank's drive, sight, fire and collisions, refused on a client | listed world actors, so the host's cross, the Gray Invasion's too. The box's height and its fall so far come with the copy's birth, and the copy falls by its own tick. The flame is switched by the host's (`EventCue` 122) and burns nobody on a copy; its ignite of a guest's body goes to that guest, once a second. One in the host's save is enrolled as a guest joins, and the guest's own load of it refused (`coop/creatures/firetank_sync`). Open: a guest's blow does not hurt it, a guest it runs over is not thrown down, its copy's treads and arm do not move, and the saucer that drops the box is the host's alone. `[V]` (`firetank_drill`) |
 | the Gray Invasion's spawns (`boarInvasion_C`) | as above | the boars cross as props; the Firetanks and the Ariral shooters it mints cross as its catch. `[V]` (arm `boars`: slot 1's boars and shooters tracked the host's; no Firetank came in 4 minutes) |
@@ -225,21 +223,19 @@ prop only when that one has no id (`[V]`, `auditleft`: three bulbs 50 cm apart, 
 
 ### The killer wisp
 
-The host's killer wisp always grabs and kills the host's own body: its verbs address the main
-player, never the target it acquired. The host lane reads each wisp's attack state and classifies
-the target through the player registry, picks it among the players alive in reach, and has the
-wisp's own `moveToTarg` walk to it, since a target only written is never walked to. While the
-target is a client the wisp's `canReach`, which asks about the host, is answered no, so its graph
-never grabs the host; the lane closes on the client itself and sends the
-victim a grab message, and the victim dies for real on its own machine after the host's fixed
-delay (`coop/creatures/wisp_attack_sync`, `coop/creatures/wisp_tear_mirror`). The bodies go
-where the native choreography puts them on every screen: the victim replays the capture against
-its own player and its wisp mirror, and the host and the third peers hold the victim's puppet at
-the wisp (`coop/creatures/wisp_grab_hold`). The tear plays on every peer's wisp mirror. Then the
-wisp's hunt is over and it goes on every screen, when its victim leaves mid-grab too; after a kill of the host it goes
-once the host lives again, so the game's own achievement for that death is given (a host with no guest keeps it, as the
-game does). A grabbed victim is no candidate for any wisp until it has died, lives again and its revive protection has run
-out (`wisp_hunt_drill`); one whose death never took is free again 5 s after the grab `[?]`.
+The host's killer wisp always grabs and kills the host's own body: its verbs address the main player, never the target it
+acquired. The host lane reads each wisp's attack state and classifies the target through the player registry, picks it among
+the players alive in reach, and has the wisp's own `moveToTarg` walk to it, since a target only written is never walked to.
+While the target is a client the wisp's `canReach`, which asks about the host, is answered no, so its graph never grabs the
+host; the lane closes on the client itself and sends the victim a grab message, and the victim dies for real on its own
+machine after the host's fixed delay (`coop/creatures/wisp_attack_sync`, `coop/creatures/wisp_tear_mirror`). The bodies go
+where the native choreography puts them on every screen: the victim replays the capture against its own player and its wisp
+mirror, and the host and the third peers hold the victim's puppet at the wisp (`coop/creatures/wisp_grab_hold`). The tear
+plays on every peer's wisp mirror. Then the wisp's hunt is over and it goes on every screen, when its victim leaves mid-grab
+too; after a kill of the host it goes once the host lives again, so the game's own achievement for that death is given (a
+host with no guest keeps it, as the game does). A grabbed victim is no candidate for any wisp until it has died, lives again
+and its revive protection has run out (`wisp_hunt_drill`); one whose death never took is free again 5 s after the grab
+`[?]`.
 
 ### The black orb
 
@@ -313,6 +309,22 @@ enrolled once, when the session's world has settled, so the join snapshot carrie
 Eries, drags and rises is refused, so it holds the host's alone `[V]` (`coop/dev/erie_drill`). The Erie
 plush's own life (its timers, eating, writing, anger) and the Erie hook's hunt are the host's copy's too
 (`coop/world/spawn_authority`).
+
+### The Hole Repair
+
+The Hole Repair (`rozitalHole`) opens a room under the base, with a device, about thirty guards (`kavotia_C`) and the Igetis. All of it is
+the host's: the room and the Igetis are world actors, the guards creatures, the device a prop, and a joiner gets what stands with the
+host's other actors `[V]` (`hole_drill`). A guest's own save copy of the room is refused, and so is its controller, from the save or the
+event alike (`coop/world/shared_births`): the box that opens the Hole is the host's alone, so the grate and the fence it moves cross as
+the host's props.
+
+`coop/world/hole_sync` carries the rest `[V]`. The guards hunt every player: a guard that found nobody is handed the nearest living guest
+within 50 m, and a wall hides a guest from it as it hides the host. Its gun hangs on its animated skeleton, which the host keeps posed
+even far from its own view. A guard's shot is an instant: each guest fires a copy for the beam, whose own hit is refused, and the first
+guest on the host's line, with no wall before them, takes the damage on their own machine. A guest within 5 m of the Igetis calms it and
+its guards, as the host does. The Igetis's walk to the device is the host's montage, started on each copy; the capsule it throws is the
+host's alone. The game ends the event once the host's screen has lost a calmed Igetis: it stays while a living guest is within 100 m of
+it. A guest who joins during the Igetis's walk sees it stand.
 
 ### Roaches
 
@@ -579,6 +591,7 @@ is held and taken as the copy is born.
 | the murder kerfur | `coop/creatures/murderfur_host`, `coop/creatures/murderfur_hunt`, `coop/creatures/family_prop`, `coop/world/murderfur_grave` |
 | the kerfur | `coop/creatures/kerfur_entity`, `coop/creatures/kerfur_convert` with its host and client halves, `coop/creatures/kerfur_form_assembler`, `coop/creatures/kerfur_command`, `coop/creatures/kerfur_command_seat`, `coop/creatures/kerfur_command_answer`, `coop/creatures/kerfur_command_wire`, `coop/creatures/kerfur_disc_carry` (the floppy rule and the Omega's gates of the hand carry, `coop/player/hand_carry`), `coop/creatures/kerfur_held` (what an Omega copy holds), `coop/creatures/kerfur_command_take` (the give and the take-back), `coop/creatures/kerfur_prop_adoption`, `coop/creatures/kerfur_reconcile`, `coop/creatures/served_player`, `coop/creatures/kerfur_dress_sync` with `ue_wrap/actors/kerfur_dress`, `coop/props/prop_act_kerfur_colour`, `coop/props/prop_act_color` (a glowstick and a wind machine) |
 | the living Erie | `coop/creatures/npc_mirror_families` (its row), `coop/props/prop_act_erie`; a guest's carry in `coop/creatures/erie_carry`; its drags, chop and rises in `coop/creatures/erie_sync`; its refusal rows in `coop/world/spawn_authority`, its births in `coop/creatures/npc_world_enum`; `coop/dev/erie_drill` |
+| the Hole Repair | `coop/world/hole_sync`; the guards' row in `coop/creatures/npc_mirror_families`; `coop/dev/hole_drill` |
 | the dingus | `coop/props/dingus_sync` with `dingus_judge`; `ue_wrap/actors/dingus` |
 | the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |
 | tests | `harness/autotest/autotest_kwisp_probe.cpp`, `harness/autotest/autotest_wisplane.cpp`, `coop/dev/wisp_drill` (the coloured wisps' copies and touches, both peers, `wisp_drill`), `coop/dev/kerfur_convert_drill` (an Omega, gamer or coloured kerfur turned off and on by a client and by the host, or by a host alone), `coop/dev/kerfur_colour_drill` (a guest sees the host's coloured kerfur and Omega: brain off, colour, looks, rejoin and end, `kerfur_colour_drill`, red arms `omega_red`) `[V]` and, as `=held`, what a kerfur holds on both peers, and as `=strike` a guest's blow at an Omega `[?]`, `coop/dev/kerfur_serve_drill` (a client's commands to the Omega run for that client), `coop/dev/kerfus_drill` (a kerfus a client turns on follows it), `coop/dev/kdress_drill` (an Omega's outfit and pat: put-on, take-off, pat, born and join), `coop/dev/hostile_drill_kdress` (forged Omega outfit asks and pats) and `coop/dev/births_drill` (who bears a creature, on the host and on a guest, both peers, `births_drill`) |

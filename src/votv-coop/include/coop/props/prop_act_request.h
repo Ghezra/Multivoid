@@ -58,14 +58,14 @@ ue_wrap::script_gate::Verdict HostPre(void* target);
 // apply at the grant is the family's own, found by the record's `family` byte.
 // kConvert is a use the host runs on its own copy and whose births reach every peer (prop_act_host's kConverts): a cooking
 // food's own action 4 that turns it into another, a cookie tray's and a bread mold bread's (each into what it holds), the
-// Arirals' bomb box's action 4 (its blast), a rolling snowball's action 4 (its snowman), and the lantern prank's notepad,
+// Arirals' bomb box's action 4 (its blast), and the lantern prank's notepad,
 // whatever the action.
 enum Row : uint8_t { kPocket = 1, kHold, kFood, kUnpack, kPills, kSoap, kSnack, kFamily, kConvert };
 
 // The convertible classes, in the order of prop_act_host's kConverts and of the watch rows built from them: the four foods,
-// the bomb box, the snowball, the cookie tray, the bread mold bread, then the notepad, last. prop_act_host static_asserts its table
+// the bomb box, the cookie tray, the bread mold bread, then the notepad, last. prop_act_host static_asserts its table
 // against the count.
-inline constexpr size_t kConvertCount = 9;
+inline constexpr size_t kConvertCount = 8;
 inline constexpr size_t kBusterNoteIndex = kConvertCount - 1;
 
 // The pending record: the target's element id and the call's arguments, as the replay needs them.

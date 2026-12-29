@@ -30,15 +30,6 @@ inline constexpr int32_t kShooter[] = {
     4951,
 };
 
-// kavotia_C, the Hole's guard. Refused with the rest: BeginPlay, the sight, the walk, the doors, the talk, the charge and
-// its end (the shots), the lying down and addDamage (a guest's hit is judged on the host, whose guards it wakes).
-inline constexpr int32_t kKavotia[] = {
-    // ReceiveTick: the aim's place written from where `lookingAt` stands, which the look carries.
-    4950,
-    // The charge timeline's update: the charging sound's pitch. The look starts the timeline.
-    6787,
-};
-
 // tentacleBall_C, the scout ball. Refused with the rest: BeginPlay, the tick (its whole hunt), the walk, the talk and its
 // timer, the charge and its end (the shot), the stare and the sphere's touch.
 inline constexpr int32_t kTentacleBall[] = {
@@ -58,21 +49,13 @@ inline constexpr int32_t kDeer[] = {
     1947, 1283, 1380,
 };
 
-// A guard's pose, the player it aims at and its charge; the ball's talk light and its charge.
-inline constexpr Look kKavotiaLooks[] = {
-    {Look::Where::Anim, L"isLaying", Look::Kind::Bool, 0, 1, nullptr},
-    {Look::Where::Actor, L"lookingAt", Look::Kind::Player, -1, coop::players::kMaxPeers - 1, nullptr},
-    {Look::Where::Anim, L"isShooting", Look::Kind::Bool, 0, 1, nullptr},
-    {Look::Where::Actor, L"Timeline_0", Look::Kind::Timeline, -1, kTimelineMaxMs, nullptr},
-};
+// The ball's talk light and its charge.
 inline constexpr Look kTentacleBallLooks[] = {
     {Look::Where::Actor, L"talkLight", Look::Kind::Timeline, -1, kTimelineMaxMs, nullptr},
     {Look::Where::Actor, L"Timeline_0", Look::Kind::Timeline, -1, kTimelineMaxMs, nullptr},
 };
 
-inline constexpr MeshParent kKavotiaMesh{L"SpringArm"};
 inline constexpr MeshParent kTentacleBallMesh{L"SpringArm"};
-inline constexpr const wchar_t* kKavotiaAnim = L"kavotia_Skeleton_AnimBlueprint_C";
 inline constexpr const wchar_t* kTentacleBallAnim = L"tentacleBall_prot_Skeleton_AnimBlueprint1_C";
 
 // An adopted twin ran its own BeginPlay, which did this.

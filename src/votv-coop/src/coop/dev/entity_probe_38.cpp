@@ -137,7 +137,7 @@ void PartialsStep(coop::net::Session& session, bool host, uint64_t t) {
     } else if (host && s_did == 1 && t >= 48000u) {
         s_did = 2;
         void* const rain = ue_wrap::flesh_rain::Begin();
-        UE_LOGI("[FOUR] host: a flesh rain (ok=%d)", rain && ue_wrap::flesh_rain::Finish(rain, true) ? 1 : 0);
+        UE_LOGI("[FOUR] host: a flesh rain (ok=%d)", rain && ue_wrap::flesh_rain::Finish(rain) ? 1 : 0);
     } else if (host && s_did == 2 && t >= 50000u) {
         s_did = 3;
         TriggerCensus();

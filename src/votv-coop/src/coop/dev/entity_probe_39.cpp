@@ -223,7 +223,7 @@ void AuditLeftStep(coop::net::Session& session, bool host, uint64_t t) {
     } else if (host && s_did == 10 && t >= 175000u) {
         s_did = 11;
         void* const rain = ue_wrap::flesh_rain::Begin();
-        UE_LOGI("[LEFT] host: a flesh rain (ok=%d)", rain && ue_wrap::flesh_rain::Finish(rain, true) ? 1 : 0);
+        UE_LOGI("[LEFT] host: a flesh rain (ok=%d)", rain && ue_wrap::flesh_rain::Finish(rain) ? 1 : 0);
     } else if (host && s_did == 11 && t >= 205000u) {
         s_did = 12;
         ArmDone();

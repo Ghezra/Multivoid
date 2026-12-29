@@ -284,8 +284,8 @@ place crossed; slot 1's charge of a world soft physgun was refused; its soft phy
 every peer.
 A garbage gun's clump has no key, so a client's lay on its machine alone. A client's own clump is removed when its use
 returns and its start and speed go to the host (GarbageShot, `coop/props/garbage_gun_sync`), which makes it within 6 m of
-the shooter's body; the host's clump, and the chip pile it lands as, cross as the host's. A rolling snowball's snowman is a
-conversion asked of the host (`coop/props/prop_act_request`): the host's snowman is a world actor every peer mirrors.
+the shooter's body; the host's clump, and the chip pile it lands as, cross as the host's. A rolling snowball's snowman is
+asked of the host ([props-verbs.md](props-verbs.md), snowballs and snowmen).
 `[V]` (`births2`, three peers): two client shots became two host piles on every peer; slot 1's snowman stood on all three.
 A snowman's look (stage and decorations) that reaches a client before its copy exists, as a joiner's snapshot does, is
 held and written when the copy is born (`coop/world/world_actor_mirror`). A client's copy wears down and breaks only by its

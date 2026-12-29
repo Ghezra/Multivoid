@@ -158,7 +158,7 @@ bool KeptOnSleep(CoastCause cause) {
 // can stay awake for minutes. [dev] still_end_off: never.
 bool EndsBesidePlayer(const Driven& d, void* actor, const ue_wrap::FVector& at) {
     static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::still_end_off);   // the red arm
-    if (s_off || KeptOnSleep(d.cause)) return false;
+    if (s_off || KeptOnSleep(d.cause) || d.cause == CoastCause::Floated) return false;
     void* tied[kTiesAsked];
     return coop::constraint_ties::TiesOf(actor, tied, kTiesAsked) == 0 && coop::props::body_push::PlayerBeside(actor, at);
 }
@@ -181,6 +181,7 @@ const char* CauseSuffix(CoastCause cause) {
     case CoastCause::Settle:   return ", settle";
     case CoastCause::Pried:    return ", pried";
     case CoastCause::Woken:    return ", woken";
+    case CoastCause::Floated:  return ", floated";
     case CoastCause::Verb:     break;
     }
     return ", verb";
@@ -540,11 +541,12 @@ DriveContext ContextOf(void* actor, uint32_t eid) {
     return c;
 }
 
-void Release(void* actor) {
+void Release(void* actor, CoastCause cause) {
     UE_ASSERT_GAME_THREAD("prop_drive_host::Release");
     Driven* d = Find(actor);
     if (!d || !d->claimed || d->syncer != 0) return;   // a client's row is not this verb's to let go
     d->claimed     = false;
+    d->cause       = cause;
     d->lastMoveMs  = coop::active_drive::NowMs();   // the rest clock starts now
     d->nextProbeMs = 0;                              // and the probe goes back to per tick
     UE_LOGI("[PROP-DRIVE] HOST release eid=%u -- coasting until it rests", d->eid);
@@ -682,8 +684,11 @@ static void Tick(coop::net::Session& s) {
             // (EndsBesidePlayer), and one the engine keeps awake while it stands still ends at kAwakeRestMs. An unread pose
             // still ends at the last pose sent, and a row kept on the sleep rule alone waits for sleep.
             bool beside = false;
+            const uint64_t still = now - d.lastMoveMs;
             const bool rests = d.claimed || !poseRead ||
-                               (KeptOnSleep(d.cause) ? BodyAsleepForEnd(actor) : RestsForEnd(actor, now - d.lastMoveMs));
+                               (d.cause == CoastCause::Floated ? still >= coop::prop_drive_rules::kFloatedRestMs
+                                : KeptOnSleep(d.cause)         ? BodyAsleepForEnd(actor)
+                                                               : RestsForEnd(actor, still));
             if (!rests) {
                 beside = EndsBesidePlayer(d, actor, loc);
                 if (!beside) {

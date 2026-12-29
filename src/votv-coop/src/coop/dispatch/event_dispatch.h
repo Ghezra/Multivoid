@@ -202,7 +202,7 @@ bool HandleWorldEvent(const net::Session::ReliableMessage& msg);
 bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMessage& msg);
 
 // Fork world family: the world's machines and creatures -- cameras and TVs, the bay window, the remote drone, a wall
-// builder's preview, the cave rock, chairs, battery and car chargers, the agrav, the Kerfur's colour and hold, the
+// builder's preview, the cave rock, chairs, battery and car chargers, the Kerfur's colour and hold, the
 // Erie, zombies, a creature's montage, the arir rep, anomalies and building asks
 // (coop/dispatch/event_dispatch_fork_world).
 bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMessage& msg);

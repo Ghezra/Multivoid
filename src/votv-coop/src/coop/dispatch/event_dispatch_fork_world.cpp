@@ -16,7 +16,6 @@
 #include "coop/props/rdrone_sync.h"  // a remote drone's flight, switch and energy, the host's
 #include "coop/items/wall_preview_sync.h"  // a wall builder's aiming preview
 #include "coop/world/cave_rock_sync.h"
-#include "coop/world/agrav_sync.h"
 #include "coop/world/anomaly_ask.h"
 #include "coop/player/level_visit_cave.h"
 
@@ -193,19 +192,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
         std::memcpy(&p, msg.payload, sizeof(p));
         if (p.closed > 1) break;
         ::coop::cave_rock_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::AgravState: {
-        // HOST->ALL (coop/world/agrav_sync). Exact length, a count within the rows.
-        net::AgravStatePayload p{};
-        if (session.role() == net::Role::Host || msg.payloadLen != sizeof(p)) {
-            UE_LOGW("event_feed: an AgravState the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.count == 0 || p.count > net::kAgravRowsMax || p.lifted > 1) break;
-        ::coop::agrav_sync::OnState(p);
         break;
     }
     case net::ReliableKind::ShipPhotoAsk: {

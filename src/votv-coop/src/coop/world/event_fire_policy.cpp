@@ -77,7 +77,7 @@ const NoReplayRow kNoReplayRows[] = {
     // bit 4, so the event itself stays host-only (a client's car need not be the host's):
     { "atvExplode", "car.trap rides the ATV lane's stamp" },
     // The Ariral's float: its random pick is the host's, and what it does to each body crosses on its own lane:
-    { "agrav", "host-only; the bodies it lifts and drops ride AgravState (coop/world/agrav_sync)" },
+    { "agrav", "the host's float: its props ride the drive stream, its show a cue (ariral_float_sync)" },
     // Host-local by design:
     { "treehouseSleep", "sleep_events: the host's actor, run for the first waker" },
     // Creature and save-actor spawns, host-only until mirrored. The crawler, the egger's eggs, the
@@ -96,7 +96,7 @@ const NoReplayRow kNoReplayRows[] = {
     { "boarwar", "boarInvasion_C's Firetanks and Ariral shooters ride the catch" },
     { "soltoClean", "soltomiaCleaning_C's show, throw and end ride soltomia_sync (EventCue 110-112 and 131) on a copy; "
                     "a joiner is answered by its SendJoin" },
-    { "salt", "world-actor lane (eventer EX-catch); its heart the prop lane" }, { "rozitalHole", "host-only controller; its room rides hole_sync (EventCue 117), its guards the npc lane" },
+    { "salt", "world-actor lane (eventer EX-catch); its heart the prop lane" }, { "rozitalHole", "host-only controller (shared_births); its room and Igetis the world-actor lane, its guards the npc lane, its shots hole_sync" },
     { "dreambase", "sleep_events: the host's dreamer is told to every client, a nightmare claims it" },
     { "fallbody_0", "world-actor lane (eventer EX-catch); its deploy rides flyover_sync (EventCue 114)" },
     { "fallbody_1", "world-actor lane (eventer EX-catch); its deploy rides flyover_sync (EventCue 114)" },

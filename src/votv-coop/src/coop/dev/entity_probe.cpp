@@ -719,16 +719,8 @@ void Tick(coop::net::Session* session) {
         FakeLmaosStep(*session, host, t);
         return;
     }
-    if (SnowmanMode()) {
-        SnowmanStep(*session, host, t);
-        return;
-    }
     if (DeerHuntMode()) {
         DeerHuntStep(*session, host, t);
-        return;
-    }
-    if (FleshRainMode()) {
-        FleshRainStep(*session, host, t);
         return;
     }
     if (XmasGiftsMode()) {
@@ -797,10 +789,6 @@ void Tick(coop::net::Session* session) {
     }
     if (RufusMode()) {
         RufusStep(*session, host, t);
-        return;
-    }
-    if (LakeGlowMode()) {
-        LakeGlowStep(*session, host, t);
         return;
     }
     if (LockerHeadMode()) {

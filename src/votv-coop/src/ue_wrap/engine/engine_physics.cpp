@@ -181,26 +181,19 @@ float GetComponentDistanceToCollision(void* component, const FVector& point) {
     return *reinterpret_cast<float*>(frame + g_closestPoint.off1);
 }
 
+bool IsComponentGravityEnabled(void* component) {
+    if (!IsPrimitiveComponent(component) || !Resolve(g_isGravity)) return false;
+    unsigned char frame[kFrameBytes] = {};
+    R::CallFunction(component, g_isGravity.fn, frame);
+    return *reinterpret_cast<bool*>(frame + g_isGravity.off0);
+}
+
 bool IsComponentSimulatingPhysics(void* component) {
     if (!IsPrimitiveComponent(component) || !Resolve(g_isSimulating)) return false;
     unsigned char frame[kFrameBytes] = {};
     *reinterpret_cast<R::FName*>(frame + g_isSimulating.off0) = R::FName{0, 0};  // None: the whole body
     R::CallFunction(component, g_isSimulating.fn, frame);
     return *reinterpret_cast<bool*>(frame + g_isSimulating.off1);
-}
-
-bool SetComponentGravity(void* component, bool enabled) {
-    if (!IsPrimitiveComponent(component) || !Resolve(g_setGravity)) return false;
-    unsigned char frame[kFrameBytes] = {};
-    *reinterpret_cast<bool*>(frame + g_setGravity.off0) = enabled;
-    return R::CallFunction(component, g_setGravity.fn, frame);
-}
-
-bool IsComponentGravityEnabled(void* component) {
-    if (!IsPrimitiveComponent(component) || !Resolve(g_isGravity)) return false;
-    unsigned char frame[kFrameBytes] = {};
-    R::CallFunction(component, g_isGravity.fn, frame);
-    return *reinterpret_cast<bool*>(frame + g_isGravity.off0);
 }
 
 bool GetComponentCenterOfMass(void* component, FVector& out) {

@@ -1545,12 +1545,7 @@ enum class ReliableKind : uint16_t {
     PropRestQuery = 651,
     PropRestPose = 652,
     // 653..659 are retired: the colours and both battery chargers are prop_act families (Color, KerfurColour, Charger, CarCharger).
-    // The Ariral's float (trigger_agrav_C, coop/world/agrav_sync). HOST->ALL: the bodies the host's event set rising, each
-    // with the rise the host measured, and those whose gravity came back on, by host element id;
-    // a client switches its own copy the same way and asks the host where a dropped one rests. Never relayed. Not
-    // pre-world. Late join: none, the float lasts seconds and its props rest where the joiner's world loads them.
-    // AgravStatePayload.
-    AgravState = 660,
+    // 660 is retired: the bodies the Ariral's float lifts ride the prop drive stream (coop/world/ariral_float_sync).
     // Client to host: this client's player photographed the Ariral visit ship (coop/world/arir_ship_photo). Its own +15 to
     // the Arirals' reputation is refused; the host judges the ship and the reach, and pays it once a session, the host's own
     // photo counted. Never relayed. Not pre-world. Late join: none, an ask is an act. ShipPhotoAskPayload.
@@ -1736,10 +1731,7 @@ enum class ReliableKind : uint16_t {
     // pays its own table's award for that name once per save. Queued per sender at a bounded rate. Never relayed; not
     // pre-world. Late join: none, the record of what was paid is the host's. AwardClaimPayload.
     AwardClaim = 728,
-    // HOST->ALL: the lake glow's isActive (lakeglow_C, the gamemode's event_lakeglow), keyed by its level-export name,
-    // after the host's SetActive. The gamemode's roll of it is the host's: a client's is refused. Never relayed; not
-    // pre-world. Late join: the connect snapshot. KeyedTogglePayload; its action is isActive.
-    LakeGlowState = 729,
+    // 729 is retired: the lake glow's state is an EventCue (coop/world/lake_glow_sync).
     // HOST->ALL: a locker's head flag (locker_C's `head`), keyed by its level-export name, after the gamemode's locker
     // roll and after an open: the player who opens the locker gets the head scare, on their own machine. Never relayed;
     // not pre-world. Late join: the connect snapshot. KeyedTogglePayload; its action is the flag.
@@ -1776,9 +1768,7 @@ enum class ReliableKind : uint16_t {
     // HOST->ONE: whether the host's pile ate the asker's food; the asker then destroys its own. Never relayed; not
     // pre-world. NestFeedPayload.
     NestFeedAnswer = 741,
-    // HOST->ALL: a rolling snowball's size after its own hit or action changed it (coop/props/snowball_scale). Never
-    // relayed; not pre-world. SnowballScalePayload.
-    SnowballScale = 742,
+    // 742 is retired: a rolling snowball's size is a prop_act state (SnowballSize).
     // HOST->ALL: the world's speed a time clock's timeline set on the host (coop/world/world_speed_sync); a joiner gets
     // the clock's last speed at its world-ready. Never relayed; not pre-world. WorldSpeedPayload.
     WorldSpeed = 745,
@@ -3649,25 +3639,6 @@ struct PropRestPosePayload {
 };
 static_assert(sizeof(PropRestPosePayload) == 220, "PropRestPosePayload must be 220 bytes");
 
-// AgravState. `lifted` 1: these bodies were seen rising on the host (lift them at `vz`, spinning at `w`); 0: their
-// gravity came back on (drop them; `vz` and `w` are zero).
-struct AgravRow {
-    uint32_t eid;     // 4 -- host element id
-    int16_t  vz;      // 2 -- the host body's rise, in tenths of a cm/s
-    int16_t  w[3];    // 6 -- the host body's spin, in tenths of a degree a second
-};
-static_assert(sizeof(AgravRow) == 12, "AgravRow must be 12 bytes");
-inline constexpr int kAgravRowsMax = 18;   // 220 bytes in all, within the reliable payload's 228
-struct AgravStatePayload {
-    uint8_t  lifted;                // 1 -- 1 lifted, 0 dropped
-    uint8_t  _pad;                  // 1 -- zero
-    uint16_t count;                 // 2 -- 1..kAgravRowsMax
-    AgravRow row[kAgravRowsMax];    // 216 -- only the first `count` are read
-};
-static_assert(sizeof(AgravStatePayload) == 220, "AgravStatePayload must be 220 bytes");
-static_assert(sizeof(AgravStatePayload) <= 256 - 20 - 8,
-              "AgravStatePayload must fit in one reliable datagram (kMaxReliablePayload)");
-
 // A photo of the Ariral visit ship (ShipPhotoAsk): the act is all there is to say.
 struct ShipPhotoAskPayload {
     uint32_t reserved;   // 4 -- 0
@@ -4211,14 +4182,6 @@ struct NestFeedPayload {
     uint8_t pad[3];     // 3 -- 0
 };
 static_assert(sizeof(NestFeedPayload) == 8, "NestFeedPayload must be 8 bytes");
-
-// A rolling snowball's size (SnowballScale).
-struct SnowballScalePayload {
-    WireKey  key;           // 32 -- the snowball's key
-    uint32_t eid;           // 4  -- its element id
-    float    sx, sy, sz;    // 12 -- its actor scale
-};
-static_assert(sizeof(SnowballScalePayload) == 48, "SnowballScalePayload must be 48 bytes");
 
 // The angry church's state (ChurchState): its `angry` and `harvests`.
 struct ChurchStatePayload {
@@ -4960,16 +4923,23 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // energy as a float in verb[2..5]; its state kind is 23, the four slots and the plugged
                                      // count. 45 is not used.
                                      Charger = 46,
+                                     // Snowball (a guest's action 4 on a rolling snowball, coop/props/prop_act_snowball) carries op
+                                     // 1 in verb[0]. SnowballSize, its scale, is state only: its state kind is 24, a float, told by
+                                     // the host or reported by the guest that rolls it.
+                                     Snowball = 47, SnowballSize = 48,
+                                     // Snowman (coop/props/prop_act_snowman) names the snowman's world actor by `eid`: op 1 grows it
+                                     // with the snowball whose element id follows (4 bytes), op 2 puts on the held item (its row, 1
+                                     // byte), op 3 breaks it. SnowmanLook is state only: its state kind is 25, two bytes, the stage
+                                     // and the decorations' bits.
+                                     Snowman = 49, SnowmanLook = 50,
                                      // EasterBunny (a guest's talk with the ominous bunny and the egg it gives it,
                                      // coop/props/prop_act_easter) names the bunny by `eid` and carries its act in verb[0]; no
                                      // state kind. A given egg's answer carries detail 1 when the bunny took it.
                                      EasterBunny = 51,
                                      // Ghezra/Multivoid's families, from 201: a client's goose plush break, run by the host
-                                     // (coop/props/prop_act_goose); op 1, no argument, no state kind. Snowman
-                                     // (coop/props/prop_act_snowman): op 1 a growth (verb[1..4] the snowball's eid), op 2 a
-                                     // decoration (verb[1] its kind, 1..6), op 3 a break. SnowmanLook is its look, state kind 202:
-                                     // the stage (0..2) and the six decorations' bits.
-                                     Goose = 201, Snowman = 202, SnowmanLook = 203,
+                                     // (coop/props/prop_act_goose); op 1, no argument, no state kind. 202
+                                     // and 203 are retired: Snowman and SnowmanLook above.
+                                     Goose = 201,
                                      // BuildFix (coop/building/building_fix_act): a guest's wallfixer on a wall, op 1, no argument,
                                      // no state kind.
                                      BuildFix = 204,

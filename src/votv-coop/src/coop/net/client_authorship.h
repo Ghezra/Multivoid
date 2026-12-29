@@ -290,7 +290,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CaveRockState:
     case ReliableKind::ChairSeatState:
     case ReliableKind::PropRestPose:
-    case ReliableKind::AgravState:
     case ReliableKind::OpenContainerState:
     case ReliableKind::PrintedState:
 
@@ -351,7 +350,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::ContainerActReply:
     case ReliableKind::CameraActiveState:
     case ReliableKind::CameraLightState:
-    case ReliableKind::LakeGlowState:
     case ReliableKind::FurfurState:
     case ReliableKind::VelocityStick:
     case ReliableKind::SkullzoneState:
@@ -359,7 +357,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::WorldSpeed:
     case ReliableKind::EvilEnding:
     case ReliableKind::RunEndDeliver:
-    case ReliableKind::SnowballScale:
     case ReliableKind::NestFeedAnswer:
     case ReliableKind::LockerHeadState:
     case ReliableKind::LaptopTabState:

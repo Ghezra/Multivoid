@@ -830,9 +830,6 @@ CFG_FLAG(laser_hit_off, "laser_hit_off", "dev", false, "VOTVCOOP_LASER_HIT_OFF",
 CFG_FLAG(bed_fire_off, "bed_fire_off", "dev", false, "VOTVCOOP_BED_FIRE_OFF",
     "Developer red of the entity probe's bedfire (the CLIENT): a client's cigarette fire in the bed is not asked of the "
     "host and stays the client's alone, as before (coop/world/bed_fire).")
-CFG_FLAG(lake_glow_off, "lake_glow_off", "dev", false, "VOTVCOOP_LAKE_GLOW_OFF",
-    "Developer red of the entity probe's lakeglow (the HOST): the host's lake glow is not sent, so a client's copy keeps "
-    "its own state when the host's glow turns on (coop/interactables/interactable_sync).")
 CFG_FLAG(locker_head_off, "locker_head_off", "dev", false, "VOTVCOOP_LOCKER_HEAD_OFF",
     "Developer red of the entity probe's lockerhead (every peer): a locker's head flag is not sent and a mirrored open "
     "keeps it, so a client that opens the host's head locker gets no scare and the host gets it instead "
@@ -869,9 +866,6 @@ CFG_FLAG(gray_look_off, "gray_look_off", "dev", false, "VOTVCOOP_GRAY_LOOK_OFF",
 CFG_FLAG(ball_look_off, "ball_look_off", "dev", false, "VOTVCOOP_BALL_LOOK_OFF",
     "Developer red arm of the week five drill's scouts arm: never set. A client's scout ball mirror is left as its "
     "refused BeginPlay leaves it, its mesh off the spring arm and its own animation blueprint unset, as before.")
-CFG_FLAG(flesh_rain_off, "flesh_rain_off", "dev", false, "VOTVCOOP_FLESH_RAIN_OFF",
-    "Developer red arm of the entity probe's fleshrain mode: never set. Each machine's flesh rain is its own roll "
-    "and falls about its own player alone, as before.")
 CFG_FLAG(gifts_furfur_off, "gifts_furfur_off", "dev", false, "VOTVCOOP_GIFTS_FURFUR_OFF",
     "Developer red arm of the entity probe's xmasgifts mode: never set. A client's Christmas tree gifts are refused "
     "unasked and the host's run each time; a client keeps game mode 5's Furfur and garbage clumps of its own, as "
@@ -888,9 +882,6 @@ CFG_FLAG(falling_body_off, "falling_body_off", "dev", false, "VOTVCOOP_FALLING_B
 CFG_FLAG(boar_war_rumble_off, "boar_war_rumble_off", "dev", false, "VOTVCOOP_BOAR_WAR_RUMBLE_OFF",
     "Developer red arm of the entity probe's spawners mode: never set. The boar war's two sounds and camera shake "
     "play for the host alone, as before.")
-CFG_FLAG(snowman_ask_off, "snowman_ask_off", "dev", false, "VOTVCOOP_SNOWMAN_ASK_OFF",
-    "Developer red arm of the entity probe's snowman mode: never set. A client's growth, decoration and break of a "
-    "shared snowman run on its own copy alone, as before.")
 CFG_FLAG(fake_trigger_ask_off, "fake_trigger_ask_off", "dev", false, "VOTVCOOP_FAKE_TRIGGER_ASK_OFF",
     "Developer red arm of the entity probe's fakelmaos mode: never set. A client's fakeGrays trigger is refused with "
     "no ask, so its break and zero reach no machine, as before.")
@@ -961,8 +952,7 @@ CFG_FLAG(trasher_hunt_off, "trasher_hunt_off", "dev", false, "VOTVCOOP_TRASHER_H
 CFG_FLAG(entity_gaps_off, "entity_gaps_off", "dev", false, "VOTVCOOP_ENTITY_GAPS_OFF",
     "Developer red arm of the entity probe's gaps mode: never set. The flesh room, the ghost car spawner, "
     "and the signal screen's visitors run on every machine, as before ("
-    "coop/world/screen_visit_sync, coop/world/world_relay_sync); a mid-rain joiner gets no rain "
-    "(coop/world/flesh_rain_sync).")
+    "coop/world/screen_visit_sync, coop/world/world_relay_sync).")
 
 CFG_FLAG(shared_scares_off, "shared_scares_off", "dev", false, "VOTVCOOP_SHARED_SCARES_OFF",
     "Developer red arm of the entity probe's shared mode: never set. The toilet Duende fades for its viewer alone, each "

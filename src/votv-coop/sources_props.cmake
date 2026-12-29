@@ -12,7 +12,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/self_end_host.cpp
     src/coop/props/prop_act_host.cpp
     src/coop/props/coast_grab.cpp
-    src/coop/props/snowball_scale.cpp
     src/coop/props/child_prop_break.cpp
     src/coop/props/velocity_stick.cpp
     src/coop/props/prop_act_commit.cpp
@@ -53,6 +52,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_trash.cpp
     src/coop/props/prop_act_torch.cpp
     src/coop/props/prop_act_goose.cpp
+    src/coop/props/prop_act_snowball.cpp
     src/coop/props/prop_act_snowman.cpp
     src/coop/props/prop_act_soap.cpp
     src/coop/props/prop_act_charger.cpp
