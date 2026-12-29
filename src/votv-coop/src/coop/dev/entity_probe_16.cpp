@@ -643,7 +643,7 @@ void BuildAskStep(coop::net::Session& session, bool host, uint64_t t) {
 }
 
 // VOTVCOOP_ENTITY_PROBE=omegahold: an Omega's carried object and murder mode, and a client's take_object
-// (coop/creatures/kerfur_hold_sync). HOST 40 s: an Omega, Asmodena's Omega and a zombie beside it; slot 1 sent beside the
+// (coop/creatures/kerfur_held, kerfur_command_take). HOST 40 s: an Omega, Asmodena's Omega and a zombie beside it; slot 1 sent beside the
 // Omega. Slot 1: 55 s a banana into its hand; 60 s take_object on the Omega (the give); 70 s take_object again (the take
 // back); 80 s kill. Every peer, each 2 s from 50 s (`[OHOLD]`): the Omega's held object, whether it is attached to it,
 // murder mode, and the hand's item.

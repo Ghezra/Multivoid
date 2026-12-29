@@ -27,6 +27,7 @@
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/ftext_utils.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
@@ -224,7 +225,7 @@ struct Pick {
     std::wstring camKey;
     uint64_t at = 0;
 };
-std::unordered_map<void*, Pick> g_picks;
+ue_wrap::ObjectMap<Pick> g_picks;
 constexpr uint64_t kPickMs = 1000;
 
 sg::Verdict OnBindPre(const sg::Call& call) {
@@ -242,15 +243,15 @@ sg::Verdict OnSecurityPre(const sg::Call& call) {
     const uint32_t eid = EidOf(call.object);
     if (!eid) return sg::Verdict::Run;
     std::wstring camKey;
-    const auto it = g_picks.find(call.object);
-    if (it != g_picks.end() && ::GetTickCount64() - it->second.at <= kPickMs) {
-        camKey = it->second.camKey;
+    const Pick* const pick = g_picks.Find(call.object);
+    if (pick && ::GetTickCount64() - pick->at <= kPickMs) {
+        camKey = pick->camKey;
     } else {
         const int32_t off = call.function && call.locals ? R::FindPropertyOffset(call.function, L"isSecurity") : -1;
         const bool on = off >= 0 && call.locals[off] != 0;
         camKey = on ? TvCamKey(call.object) : std::wstring();
     }
-    if (it != g_picks.end()) g_picks.erase(it);
+    g_picks.Erase(call.object);
     const N::TvCameraPayload p = TvPayload(eid, camKey);
     Send(N::ReliableKind::TvCameraAsk, &p, sizeof(p), -1);
     UE_LOGI("camera_screen_sync: CLIENT TV eid %u to %ls%ls -- asked of the host", eid, camKey.empty() ? L"no camera" : L"camera ",
@@ -527,7 +528,7 @@ void OnDisconnect() {
     g_defaultsTold = 0;
     g_tvs.clear();
     g_pendingNames.clear();
-    g_picks.clear();
+    g_picks.Clear();
     g_asks = g_states = g_applied = g_denied = g_full = 0;
 }
 

@@ -32,6 +32,7 @@
 #include "coop/props/container_act_host.h"  // overlap::OnBound: an overlap put waits for a prop's bind
 #include "coop/props/pile_look.h"
 #include "coop/creatures/family_prop.h"  // Bound: a creature on the prop lanes gets its copy's set-up at its bind
+#include "coop/creatures/kerfur_held.h"  // OnPropBound: a kerfur copy waits for the prop it holds
 #include "coop/creatures/walker_state_client.h"  // OnBound: a walker copy bound after the host sent its state takes the state here
 #include "coop/props/rdrone_sync.h"  // OnBound: a drone copy bound after the host sent its state
 #include "coop/props/prop_act_state.h"  // Retry: a state family copy bound after the host sent its state
@@ -592,6 +593,7 @@ void RegisterPropMirror(coop::element::ElementId eid,
         coop::fishing_sync::OnPropBound(static_cast<uint32_t>(eid));  // a catch told before it was here hangs on its line
         coop::camera_arrival::OnPropBound(actor);  // a camera takes the host's word kept until it was named
         coop::bury_client::OnPropBound(static_cast<uint32_t>(eid), actor);  // a grab mound parked for this prop buries it, once
+        coop::kerfur_held::OnPropBound(static_cast<uint32_t>(eid), actor);  // a kerfur copy that waits for it holds it
         coop::element::bind_wait::OnBound(static_cast<uint32_t>(eid));  // messages held for this eid replay at the next Pump
         coop::props::container_act_host::overlap::OnBound(actor);  // an overlap put that waited for this prop's id is judged at the next tick
         coop::atv_drill_events::NoteMirrorBound(cls, actor);  // [dev] the ATV drill's arrival of a host-spawned battery; one compare with the row off
@@ -650,7 +652,7 @@ void* ResolveLiveActorByEid(uint32_t eid) {
     coop::element::Element* e = coop::element::Registry::Get().Get(eid);
     if (!e) return nullptr;
     void* actor = e->GetActor();
-    // IsLiveByIndex, not IsLive: the actor is engine-owned and unrooted, so a GC pass since the
+    // IsLiveAt, not IsLive: the actor is engine-owned and unrooted, so a GC pass since the
     // pose was queued may have freed it; only the cached GUObjectArray slot is read.
     return (actor && e->HoldsLive(actor)) ? actor : nullptr;
 }
@@ -715,9 +717,9 @@ void ForceRelease() {
             continue;
         }
         // A prop or a printed object goes back to physics and persists; a clump mirror is destroyed (transient, and its
-        // holder's death-watch is gone). IsLiveByIndex: on the quit-to-menu path the world is dying
+        // holder's death-watch is gone). IsLiveAt: on the quit-to-menu path the world is dying
         // and a recycled slot passes plain IsLive, landing the physics call on a foreign occupant.
-        if (R::IsLiveByIndex(d.actor, d.actorIdx)) {
+        if (R::IsLiveAt(d.actor, d.actorIdx)) {
             if (StaysWhenHolderLeaves(d)) {
                 GiveBackAtEnd(d, d.actor, s, /*simulate=*/true);
             } else {
@@ -751,7 +753,7 @@ void EndLeaversDrive(int peerSlot) {
         UE_LOGI("remote_prop: peer slot %d disconnected -- retired the held trash mirror eid=%u", peerSlot, d.lastEid);
         return;
     }
-    const bool live = R::IsLiveByIndex(d.actor, d.actorIdx);
+    const bool live = R::IsLiveAt(d.actor, d.actorIdx);
     if (live && StaysWhenHolderLeaves(d)) {
         // A world prop goes back to physics and persists; by-index, for the recycled-slot hazard
         // above.

@@ -57,11 +57,11 @@ using coop::element::NpcMirrors;   // canonical accessor (coop/element/mirror_ma
 // lookup is the gate for "an NPC we own". Host bookkeeping, not identity, so not the manager's.
 // Guarded by a leaf lock: the destroy paths release it before NpcMirrors().Take or an Npc destructor,
 // and AllocAndInstall never touches it.
-// Each entry holds the actor's slot and serial at the enrolment: a creature born at a dead one's address is not already tracked.
+// Each entry holds the actor's SlotId at the enrolment: a creature born at a dead one's address is not already tracked.
 std::mutex g_actorToNpcIdMutex;
 struct NpcRef {
     coop::element::ElementId eid;
-    ue_wrap::CachedObjRef actor;
+    R::SlotId slot;
 };
 std::unordered_map<void*, NpcRef> g_actorToNpcId;
 
@@ -95,7 +95,7 @@ void NpcDestroy_PRE(void* self, void* /*function*/, void* /*params*/) {
         std::lock_guard<std::mutex> lk(g_actorToNpcIdMutex);
         auto it = g_actorToNpcId.find(self);
         if (it == g_actorToNpcId.end()) return;  // not an NPC we track
-        const bool own = it->second.actor.Is(self);   // else a dead creature's entry at this address
+        const bool own = R::IsSlotStill(self, it->second.slot);   // else a dead creature's entry at this address
         eid = it->second.eid;
         g_actorToNpcId.erase(it);
         if (!own) return;
@@ -132,7 +132,7 @@ void OnNpcEnd(const coop::element::death_seam::Death& death) {
     if (!s || !s->running() || s->role() != coop::net::Role::Host) return;
     coop::element::Npc* el = NpcMirrors().Get(death.eid);
     const bool untested = ER::Armed() && ER::Is(ER::Red::NpcStillOurs, death.actor);   // [dev] the test below off
-    if (!untested && (!el || !el->Names(death.actor, death.actorIndex, death.actorSerial))) return;
+    if (!untested && (!el || !el->Names(death.actor, death.slot))) return;
     SyncDestroyedNpcByEid(death.eid, death.actor);
 }
 
@@ -174,7 +174,7 @@ coop::element::ElementId GetNpcIdForActor(void* actor) {
     std::lock_guard<std::mutex> lk(g_actorToNpcIdMutex);
     auto it = g_actorToNpcId.find(actor);
     if (it == g_actorToNpcId.end()) return coop::element::kInvalidId;
-    if (it->second.actor.Is(actor)) return it->second.eid;
+    if (R::IsSlotStill(actor, it->second.slot)) return it->second.eid;
     g_actorToNpcId.erase(it);
     return coop::element::kInvalidId;
 }
@@ -264,7 +264,7 @@ coop::element::ElementId RegisterHostNpcSilent(void* actor, const std::wstring& 
                 static_cast<uint32_t>(eid));
         return coop::element::kInvalidId;
     }
-    el->SetActor(actor, R::InternalIndexOf(actor));
+    el->SetActor(actor, R::SlotOf(actor));
     if (coop::npc_mirror_brain::MeshTurns(R::ClassOf(actor))) el->MarkMeshTurns();
     MapActorToNpcId(actor, eid);
     UE_LOGI("npc-sync[silent register]: host NPC %p class '%ls' -> eid=%u (no EntitySpawn broadcast)",
@@ -300,11 +300,10 @@ void MapActorToNpcId(void* actor, coop::element::ElementId eid) {
     // Insert or overwrite the reverse-map entry, published once an enrolment has bound its Element.
     // The leaf lock never nests under the Registry or type mutex.
     if (!actor) return;
-    NpcRef ref{eid, {}};
-    ref.actor.Set(actor);
+    const R::SlotId slot = R::SlotOf(actor);
     {
         std::lock_guard<std::mutex> lk(g_actorToNpcIdMutex);
-        g_actorToNpcId[actor] = ref;
+        g_actorToNpcId[actor] = {eid, slot};
     }
     // Both callers enrol a creature after its BeginPlay ran, so its own setEvent(true) was not counted by the
     // relay's watch; the lock is released first, since the relay reads the registry.

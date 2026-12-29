@@ -11,7 +11,7 @@
 #include "coop/config/config_registry.h"
 #include "coop/content_store/content_store.h"
 #include "coop/dev/posted_click.h"
-#include "ue_wrap/core/paths.h"
+#include "coop/mod_data/data_place.h"
 #include "ue_wrap/engine/ui_menu.h"
 #include "ui/join_cover.h"
 #include "ui/mod_settings/mod_settings.h"
@@ -75,7 +75,7 @@ void Step(At at) {
 bool FilesOnDisk(size_t& count) {
     namespace fs = std::filesystem;
     count = 0;
-    const fs::path folder = fs::path(ue_wrap::paths::ModDataDir()) / L"content";
+    const fs::path folder = fs::path(coop::data_place::DownloadedDir()) / L"content";
     std::error_code ec;
     if (!fs::exists(folder, ec)) return !ec;
     for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
@@ -191,10 +191,9 @@ void ClearTick() {
     }
     case At::Clear:
         if (!Press(MS::NamedControl(kDialog), "the row's Clear")) return;
-        if (!ND::IsOpen(kDialog)) return Fail("the press of the row's Clear opened no dialog");
-        return Step(At::Dialog);
+        return Step(At::Dialog);   // the question opens once the model catalog's files are counted
     case At::Dialog:
-        if (!ND::IsShown() || !ND::TakesClicks()) return;
+        if (!ND::IsOpen(kDialog) || !ND::IsShown() || !ND::TakesClicks()) return;
         // The lone OK of a dialog with nothing to clear answers for both roles.
         if (ND::ButtonWidget(ND::Role::Back) == ND::ButtonWidget(ND::Role::Confirm))
             return Fail("the Clear dialog offers no Clear though %zu files are kept", g_kept);

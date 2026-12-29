@@ -83,7 +83,7 @@ std::vector<EL::Registry::ActorIdPair> HostLive() {
     for (const EL::ElementType k : kCleared) {
         EL::Registry::Get().SnapshotActorsByType(k, part);
         for (const auto& p : part)
-            if (!p.mirror && EL::Registry::IsHostId(p.id) && R::IsLiveByIndex(p.actor, p.internalIdx)) all.push_back(p);
+            if (!p.mirror && EL::Registry::IsHostId(p.id) && R::IsLiveAt(p.actor, p.slot)) all.push_back(p);
     }
     return all;
 }
@@ -127,7 +127,7 @@ void HostReset(coop::net::Session& session, uint64_t now) {
 void HostClear() {
     int n = 0;
     for (const auto& p : g_leftover)
-        if (R::IsLiveByIndex(p.actor, p.internalIdx) && E::DestroyActor(p.actor)) ++n;
+        if (R::IsLiveAt(p.actor, p.slot) && E::DestroyActor(p.actor)) ++n;
     UE_LOGI("[ENTITY] host: cleared %d of the %zu the arm left", n, g_leftover.size());
     g_leftover.clear();
     NoteBefore();
@@ -829,10 +829,6 @@ void Tick(coop::net::Session* session) {
     }
     if (BedFireMode()) {
         BedFireStep(*session, host, t);
-        return;
-    }
-    if (SleepEvMode()) {
-        SleepEvStep(*session, host, t);
         return;
     }
     if (FurfurMode()) {

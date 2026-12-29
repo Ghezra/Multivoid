@@ -8,14 +8,9 @@
 #include "coop/dev/set_clock.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
-#include "coop/player/players_registry.h"
-#include "coop/player/remote_player.h"
 #include "coop/props/prop_act_host.h"
 #include "coop/props/prop_act_kerfur_colour.h"
 #include "coop/props/prop_act_state.h"
-#include "coop/props/prop_snapshot.h"
-#include "coop/save/join_window_baseline.h"
-#include "coop/session/host_world_settle.h"
 
 #include "ue_wrap/actors/kerfur.h"
 #include "ue_wrap/actors/puppet.h"
@@ -38,25 +33,24 @@ using coop::net::PropActReason;
 using S::kGuest;
 using ue_wrap::CachedObjRef;
 
-constexpr uint64_t kRejoinBoundMs = 270000;  // the guest's second process boots and joins
 constexpr uint8_t  kKind = coop::prop_act_kerfur_colour::kStateKind;
 constexpr int32_t  kFaceType = 1;            // a face the class default is not
 
-CachedObjRef g_omega, g_boxA, g_boxB, g_boxFar, g_creature, g_gamerBox, g_gamer, g_dressed, g_offBox;
-uint32_t g_toldMark = 0, g_snapMark = 0, g_grants = 0, g_answers = 0, g_born = 0;
+CachedObjRef g_omega, g_boxA, g_boxB, g_boxFar, g_creature, g_gamerBox, g_gamer, g_dressed, g_offBox, g_robot;
+uint32_t g_snapMark = 0, g_grants = 0, g_answers = 0, g_born = 0;
+// The guest's pick that runs: what is picked, the leg that judges it and the step after.
+CachedObjRef* g_picked = nullptr;
+Leg g_pickLeg = Leg::Count;
+S::Then g_afterPick = nullptr;
 uint32_t g_keptHsv = 0, g_keptPaint = 0, g_offEid = 0;
-
-void* GuestBody() {
-    coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(kGuest);
-    return rp && rp->valid() ? rp->GetActor() : nullptr;
-}
 
 // ---- the end ----
 
 void Finish() {
     Pass("brain off; colour after the host's pick, on the creature, after a turn-off, after the guest's pick and after a "
-         "rejoin; the gamer's paint moves; a pick out of bounds and one from too far refused; looks live and after a "
-         "rejoin; a copy's end gives its object back");
+         "rejoin; the coloured Kerfus after both picks and the rejoin; the gamer's paint moves; "
+         "a pick out of bounds and one from too far refused; looks live and after a "
+         "rejoin; a copy's end takes its face");
 }
 
 void EndMurder() {
@@ -94,9 +88,9 @@ void TurnOff() {
 
 // ---- after the rejoin ----
 
-void AskTake() { S::Act(Word::kTake, g_creature.Get(), Leg::Take, &TurnOff); }
-void JudgeJoinedLooks() { S::JudgeLooks(Leg::JoinedLooks, g_dressed.Get(), &AskTake); }
-void JudgeJoinedBox() { S::JudgeColour(Leg::JoinedBox, g_boxB.Get(), &JudgeJoinedLooks); }
+void JudgeJoinedLooks() { S::JudgeLooks(Leg::JoinedLooks, g_dressed.Get(), &TurnOff); }
+void JudgeJoinedRobot() { S::JudgeColour(Leg::JoinedRobot, g_robot.Get(), &JudgeJoinedLooks); }
+void JudgeJoinedBox() { S::JudgeColour(Leg::JoinedBox, g_boxB.Get(), &JudgeJoinedRobot); }
 void JudgeJoinedCreature() { S::JudgeColour(Leg::JoinedCreature, g_creature.Get(), &JudgeJoinedBox); }
 
 bool JoinedSent() {
@@ -105,12 +99,7 @@ bool JoinedSent() {
 
 void AwaitJoined() { S::Until("the joiner's looks and colour states sent", &JoinedSent, &JudgeJoinedCreature); }
 
-bool GuestReturned() {
-    coop::net::Session* const s = Sess();
-    return s->connected() && S::Back() && s->IsSlotWorldReady(kGuest) &&
-           coop::prop_snapshot::IsBracketClosed(kGuest) && !coop::join_window_baseline::IsLateWindowOpen(kGuest) &&
-           coop::host_world_settle::Settled();
-}
+bool GuestReturned() { return S::Back() && S::GuestIn(); }
 
 bool GuestGone() {
     if (Sess()->connected()) return false;
@@ -119,7 +108,9 @@ bool GuestGone() {
     return true;
 }
 
-void AwaitReturn() { S::Until("the second life and the end of its join", &GuestReturned, &AwaitJoined, kRejoinBoundMs); }
+void AwaitReturn() {
+    S::Until("the second life and the end of its join", &GuestReturned, &AwaitJoined, S::kRejoinBoundMs);
+}
 
 void SendAway() {
     Send(Word::kLeave);
@@ -128,13 +119,17 @@ void SendAway() {
 
 // ---- the looks ----
 
-// The show arm: noon, the kerfurs kept where they stand, and both players look at the coloured one.
+// The show arm: noon, the kerfurs kept where they stand, and both players look at the coloured one, which holds a disc.
 void Show() {
     for (CachedObjRef* ref : {&g_omega, &g_creature, &g_gamer})
         if (void* const kerfur = ref->Get()) ue_wrap::puppet::DisableMovementTick(kerfur);
     uint32_t eid = 0;
     if (!S::EidOf(g_creature.Get(), eid) || !coop::dev::set_clock::ApplyTimeFraction(0.5f))
         return Invalid("the picture could not be set");
+    void* const me = Me();
+    if (!me || !HoldNew(me, kDisc) || !K::RunActionName(g_creature.Get(), me, L"take_object") ||
+        !K::HeldObject(g_creature.Get()))
+        return Invalid("the coloured kerfur took no disc for the picture");
     Send(Word::kShow, eid);
     StandForPicture(g_creature.Get());
 }
@@ -171,6 +166,59 @@ void SpawnDressed() {
     S::AwaitEid(g_dressed, "the dressed Omega's element id", &Dress);
 }
 
+// ---- a pick, the guest's or the host's ----
+
+void JudgeGuestPick() {
+    if (AH::AnsweredFor(kGuest, PropActReason::Granted) <= g_grants)
+        return Fail("%s: the host refused it", LegName(g_pickLeg));
+    uint32_t hsv = 0;
+    ue_wrap::FLinearColor paint{};
+    if (!ReadColour(g_picked->Get(), hsv, paint)) return Invalid("%s: the host's does not read", LegName(g_pickLeg));
+    if (!SameColour(hsv, PackPaint(paint), hsv, PackPaint(kGuestColour)))
+        return Fail("%s: host %s, guest asked for paint %.2f,%.2f,%.2f", LegName(g_pickLeg),
+                    ColourText(hsv, PackPaint(paint)).c_str(), static_cast<double>(kGuestColour.R),
+                    static_cast<double>(kGuestColour.G), static_cast<double>(kGuestColour.B));
+    S::JudgeColour(g_pickLeg, g_picked->Get(), g_afterPick);
+}
+
+bool PickAnswered() { return S::PickSaid() && AH::AnsweredTotal(kGuest) > g_answers; }
+
+void GuestPicks(CachedObjRef& target, Leg leg, S::Then then) {
+    g_picked = &target;
+    g_pickLeg = leg;
+    g_afterPick = then;
+    uint32_t eid = 0;
+    if (!S::EidOf(target.Get(), eid)) return Invalid("%s: it is gone before the pick", LegName(leg));
+    g_grants = AH::AnsweredFor(kGuest, PropActReason::Granted);
+    g_answers = AH::AnsweredTotal(kGuest);
+    S::ExpectPick();
+    Send(Word::kPick, eid);
+    S::Until("the guest's pick asked and answered", &PickAnswered, &JudgeGuestPick);
+}
+
+void HostPicks(CachedObjRef& target, Leg leg, S::Then then) {
+    uint32_t eid = 0;
+    if (!S::EidOf(target.Get(), eid)) return Invalid("%s: it is gone before the pick", LegName(leg));
+    const uint32_t told = ST::dev::ToldOf(eid, kKind);
+    if (!PickColour(target.Get(), kHostColour)) return Invalid("the colour pick did not dispatch");
+    // The pick's POST tells the state in the same call: untold now is untold for good.
+    if (ST::dev::ToldOf(eid, kKind) <= told) return Fail("%s: the host told no colour", LegName(leg));
+    S::JudgeColour(leg, target.Get(), then);
+}
+
+// ---- the coloured Kerfus ----
+
+void PickRobotGuest() { GuestPicks(g_robot, Leg::RobotGuestPick, &SpawnDressed); }
+void PickRobotHost() { HostPicks(g_robot, Leg::RobotHostPick, &PickRobotGuest); }
+
+void SpawnRobot() {
+    void* const body = S::GuestBody();
+    void* const robot = body ? S::Spawn(kRobot, 0.f, 150.f, body) : nullptr;
+    if (!robot) return Invalid("the coloured Kerfus did not spawn");
+    g_robot.Set(robot);
+    S::AwaitEid(g_robot, "the coloured Kerfus' element id", &PickRobotHost);
+}
+
 // ---- the refused picks ----
 
 bool Kept(void* box) {
@@ -203,7 +251,7 @@ void CheckFar() {
     if (S::Refused() != static_cast<int>(PropActReason::Reach))
         return Fail("a pick from too far: refused for reason %d, not reach", S::Refused());
     if (!Kept(g_boxFar.Get())) return Fail("a pick from too far: the host's box did not keep its colour");
-    SpawnDressed();
+    SpawnRobot();
 }
 
 void PickFar() {
@@ -224,33 +272,9 @@ void PickBad() {
     AskRefused(Word::kPickBad, g_boxB.Get(), "the refusal of a pick out of bounds", &CheckBad);
 }
 
-// ---- the guest's pick ----
-
-void JudgeGuestPick() {
-    if (AH::AnsweredFor(kGuest, PropActReason::Granted) <= g_grants) return Fail("the guest's pick: the host refused it");
-    uint32_t hsv = 0;
-    ue_wrap::FLinearColor paint{};
-    if (!ReadColour(g_boxB.Get(), hsv, paint)) return Invalid("the guest's pick: the host's box did not read");
-    if (!SameColour(hsv, PackPaint(paint), hsv, PackPaint(kGuestColour)))
-        return Fail("the guest's pick: host %s, guest asked for paint %.2f,%.2f,%.2f",
-                    ColourText(hsv, PackPaint(paint)).c_str(), static_cast<double>(kGuestColour.R),
-                    static_cast<double>(kGuestColour.G), static_cast<double>(kGuestColour.B));
-    S::JudgeColour(Leg::GuestPick, g_boxB.Get(), &PickBad);
-}
-
-bool PickAnswered() { return S::PickSaid() && AH::AnsweredTotal(kGuest) > g_answers; }
-
-void PickGuest() {
-    uint32_t eid = 0;
-    if (!S::EidOf(g_boxB.Get(), eid)) return Invalid("box B is gone before the guest's pick");
-    g_grants = AH::AnsweredFor(kGuest, PropActReason::Granted);
-    g_answers = AH::AnsweredTotal(kGuest);
-    S::ExpectPick();
-    Send(Word::kPick, eid);
-    S::Until("the guest's pick asked and answered", &PickAnswered, &JudgeGuestPick);
-}
-
 // ---- the creatures ----
+
+void PickGuest() { GuestPicks(g_boxB, Leg::GuestPick, &PickBad); }
 
 void AskGamer() { S::Act(Word::kGamer, g_gamer.Get(), Leg::Gamer, &PickGuest); }
 
@@ -281,23 +305,9 @@ void PressBoxA() {
     S::AwaitNew(g_creature, "the creature box A's press made", &AwaitCreatureLooks);
 }
 
-// ---- the host's pick ----
+// ---- the boxes ----
 
-void JudgeHostPick() { S::JudgeColour(Leg::HostPick, g_boxA.Get(), &PressBoxA); }
-
-bool ToldA() {
-    uint32_t eid = 0;
-    return S::EidOf(g_boxA.Get(), eid) && ST::dev::ToldOf(eid, kKind) > g_toldMark;
-}
-
-void PickHost() {
-    void* const box = g_boxA.Get();
-    uint32_t eid = 0;
-    if (!S::EidOf(box, eid)) return Invalid("box A is gone before its colour pick");
-    g_toldMark = ST::dev::ToldOf(eid, kKind);
-    if (!PickColour(box, kHostColour)) return Invalid("the colour pick did not dispatch");
-    S::Until("box A's colour told", &ToldA, &JudgeHostPick);
-}
+void PickHost() { HostPicks(g_boxA, Leg::HostPick, &PressBoxA); }
 
 bool BoxIds() {
     uint32_t a = 0, b = 0;
@@ -306,7 +316,7 @@ bool BoxIds() {
 
 // Box A before the host, box B within the guest's reach.
 void SpawnBoxes() {
-    void* const body = GuestBody();
+    void* const body = S::GuestBody();
     void* const a = S::Spawn(kColBox, 400.f, 150.f);
     void* const b = a && body ? S::Spawn(kColBox, 150.f, 0.f, body) : nullptr;
     if (!b) return Invalid("a free-colour box did not spawn");
@@ -317,17 +327,16 @@ void SpawnBoxes() {
 
 // ---- brain off ----
 
-void AskBrain() { S::Act(Word::kBrain, g_omega.Get(), Leg::Brain, &SpawnBoxes); }
+void AskBrain() {
+    if (HeldArm()) return HeldBegin(g_omega.Get());
+    if (StrikeArm()) return StrikeBegin(g_omega.Get());
+    S::Act(Word::kBrain, g_omega.Get(), Leg::Brain, &SpawnBoxes);
+}
 
 // Before the first act: the guest's world is up and its join is over, and this host's world has settled.
 void Begin() {
-    coop::net::Session* const s = Sess();
-    if (!s->connected() || !s->IsSlotWorldReady(kGuest)) return;
     coop::npc_sync::DevSpawnRefs refs;
-    if (!S::Ready() || !coop::prop_snapshot::IsBracketClosed(kGuest) ||
-        coop::join_window_baseline::IsLateWindowOpen(kGuest) || !coop::host_world_settle::Settled() || !Me() ||
-        !coop::npc_sync::GetDevSpawnRefs(refs) || !AwardWatchLive())
-        return;
+    if (!S::Ready() || !S::GuestIn() || !Me() || !coop::npc_sync::GetDevSpawnRefs(refs) || !AwardWatchLive()) return;
     void* const omega = S::Spawn(kOmega, 400.f, 0.f);
     if (!omega) return Invalid("the brain-off Omega did not spawn");
     g_omega.Set(omega);
@@ -338,13 +347,16 @@ void Begin() {
 
 void InstallHost() { steps::Listen(); }
 
-void HostTick() { steps::Run(&Begin); }
+void HostTick() { return AloneArm() ? AloneBegin() : steps::Run(&Begin); }
 
 void ResetHost() {
     steps::Reset();
     for (CachedObjRef* ref : {&g_omega, &g_boxA, &g_boxB, &g_boxFar, &g_creature, &g_gamerBox, &g_gamer, &g_dressed,
-                              &g_offBox})
+                              &g_offBox, &g_robot})
         ref->Reset();
+    g_picked = nullptr;
+    g_pickLeg = Leg::Count;
+    g_afterPick = nullptr;
 }
 
 }  // namespace coop::dev::kerfur_colour_drill::detail

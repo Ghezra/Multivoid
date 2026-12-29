@@ -148,7 +148,7 @@ void* StyleDonor() {
     static ue_wrap::CachedObjRef sDonor;
     static uint64_t sNextTryMs = 0;
     static bool sMissSaid = false;
-    if (void* const live = sDonor.Get()) return live;
+    if (void* const held = sDonor.Get()) return held;
     sDonor.Reset();
     const uint64_t now = ::GetTickCount64();
     if (now < sNextTryMs) return nullptr;
@@ -159,13 +159,12 @@ void* StyleDonor() {
         void* owner = tree ? R::OuterOf(tree) : nullptr;
         if (owner && R::NameEquals(R::NameOf(owner), kDonorScreen)) { sDonor.Set(o); break; }
     }
-    void* const found = sDonor.Get();
-    if (!found && !sMissSaid) {
+    if (!sDonor.Raw() && !sMissSaid) {
         sMissSaid = true;
         UE_LOGE("[native_text_field] %ls of %ls not found -- the text boxes keep the engine's look until it is",
                 kDonorBox, kDonorScreen);
     }
-    return found;
+    return sDonor.Get();
 }
 
 // ---- the number field ---------------------------------------------------------------------------------------------

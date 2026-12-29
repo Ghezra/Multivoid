@@ -28,6 +28,10 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/skins_screen/convert_page.cpp
     src/ui/skins_screen/convert_pane.cpp
     src/ui/skins_screen/convert_words.cpp
+    src/ui/skins_screen/catalog_filter.cpp
+    src/ui/skins_screen/catalog_page.cpp
+    src/ui/skins_screen/catalog_tiles.cpp
+    src/ui/skins_screen/catalog_pane.cpp
     src/ui/native_tabs.cpp
     src/ui/skin_thumbs.cpp
     src/ui/native_screen_picture_list.cpp
@@ -56,6 +60,7 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/mod_settings/mod_settings_objects.cpp
     src/ui/mod_settings/mod_settings_description.cpp
     src/ui/mod_settings/mod_settings_page.cpp
+    src/ui/mod_settings/mod_settings_place.cpp
     src/ui/mod_settings/mod_settings_profile.cpp
     src/ui/mod_settings/mod_settings_nameplates.cpp
     src/ui/mod_settings/mod_settings_rows.cpp
@@ -94,6 +99,9 @@ set(VOTVCOOP_UI_SOURCES
     src/ui/game_build_dialog.cpp
     src/ui/open_in_windows.cpp
     src/ui/file_window.cpp
+    src/ui/data_place_dialogs.cpp
+    src/ui/data_place_found.cpp
+    src/ui/data_place_window.cpp
     src/ui/content_offer_dialog.cpp
     src/ui/settings_check_dialog.cpp
     src/ui/end_reason_dialog.cpp

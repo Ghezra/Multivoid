@@ -7,6 +7,8 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/creatures/erie_sync.cpp
     src/coop/props/prop_act_decide.cpp
     src/coop/props/prop_act_destroyed.cpp
+    src/coop/props/self_end_client.cpp
+    src/coop/props/self_end_host.cpp
     src/coop/props/prop_act_host.cpp
     src/coop/props/coast_grab.cpp
     src/coop/props/snowball_scale.cpp
@@ -141,7 +143,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/building/building_fix_act.cpp
     src/coop/props/vacuum_pull.cpp
     src/coop/interactables/camera_arrival.cpp
-    src/coop/creatures/kerfur_hold_sync.cpp
     src/coop/world/halloween_sync.cpp
     src/coop/world/prank_sync.cpp
     src/coop/world/easter_sync.cpp
@@ -176,7 +177,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_stick_sync.cpp
     src/coop/props/prop_pry_sync.cpp
     src/coop/props/prop_pry_host.cpp
-    src/coop/props/child_prop_break.cpp
     src/coop/props/prop_synth_key.cpp
     src/coop/props/named_child.cpp
     src/coop/props/part_wake.cpp

@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace ue_wrap { struct FVector; }
 
@@ -33,6 +34,10 @@ bool IsSleeping();
 // isSleep rises, null for a bedless entry; the non-ariral wakeup() path clears it, so read it
 // only while asleep and keep it across a dream); empty with no bed or unresolved. Game thread.
 std::wstring BedClassName();
+
+// The gamemode's `bed`, the one slept in: set by sleep() and nulled after the wake's broadcast, so a POST on a wake
+// handler still reads it. Null with no bed (a faint), no gamemode or unresolved. Game thread.
+void* Bed();
 
 // mainGamemode.origPawn: the pawn `sleep` took from the controller before it possessed the sleeping
 // pawn, which is the player's body for the length of the rest. Null with no gamemode, unresolved or
@@ -66,11 +71,18 @@ float GetGlobalTimeDilation();
 // First live bed actor (bed_C or a descendant) in slot order, or null. It asks every class --
 // one-shot use only.
 void* FindBed();
+// Every live bed actor. It asks every class -- one-shot use only.
+std::vector<void*> Beds();
 // The bed actor (bed_C or a descendant) nearest `from`, or null; one pass over the object index per
 // call, one-shot use only. Same descent test as FindBed.
 void* NearestBed(const FVector& from);
+// The bed of exactly class `className` (a bed_C or a descendant) nearest `from` and within `withinCm` of it; null when
+// no such class is loaded or none stands that near. One pass over that class's instances; one-shot use only.
+void* NearestBedOfClass(const std::wstring& className, const FVector& from, float withinCm);
 // Reflected gamemode.sleep(bed, dropItem=false, ignoreRagdoll=true) -- the
 // native entry incl. its validation gates (event/hunger/ragdoll aborts).
 bool CallSleep(void* bed);
+// Reflected gamemode.sleep with no bed, the same arguments: a rest in no bed, as a faint's.
+bool CallSleepBedless();
 
 }  // namespace ue_wrap::sleep

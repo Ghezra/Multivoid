@@ -48,7 +48,7 @@ struct Paper {
     ue_wrap::CachedObjRef prop;
     bool                  held = false;        // `prop` is set
     Key                   key = 0;             // 0: the prop has no key yet
-    int32_t               index = -1;          // the object's slot in the object array, kept to tell its death from a successor's
+    R::SlotId             slot;                // taken at its listing: tells it, and its death, from a successor at the address
     uint64_t              bornFrame = 0;
     bool                  rtSignalled = false; // its setRt ran (or its target stood when it was listed): it is ready to read
     bool                  known = false;       // key read and ready: the wake went
@@ -70,9 +70,10 @@ void RefreshClass() {
     g_cls = OI::ClassByName(L"prop_paper_drawable_C");
 }
 
+// The paper listed as this very object: an entry of a dead one at its address is a miss, as for a paper not listed yet.
 Paper* ByRaw(void* prop) {
     for (Paper& p : g_papers)
-        if (p.rawProp == prop) return &p;
+        if (p.rawProp == prop && R::IsSlotStill(prop, p.slot)) return &p;
     return nullptr;
 }
 
@@ -81,37 +82,41 @@ void Remove(size_t i) {
     g_papers.erase(g_papers.begin() + static_cast<std::ptrdiff_t>(i));
 }
 
-void AddProp(void* prop, int32_t index) {
+void AddProp(void* prop) {
     if (!prop) return;
-    if (Paper* const old = ByRaw(prop)) {
-        // The same address and slot: the same object. Another slot, or a held object that is gone, is a successor the engine put at
-        // the address of a death the drain has not reported yet: the old entry is that death's.
-        if (old->index == index && !(old->held && !old->prop.Get())) return;
-        Remove(static_cast<size_t>(old - g_papers.data()));
+    const R::SlotId slot = R::SlotOf(prop);
+    for (size_t i = 0; i < g_papers.size(); ++i) {
+        const Paper& old = g_papers[i];
+        if (old.rawProp != prop) continue;
+        // The same address and SlotId: the same object. Another SlotId, or a held object that is gone, is a successor the engine
+        // put at the address of a death the drain has not reported yet: the old entry is that death's.
+        if (old.slot == slot && !(old.held && !old.prop.Get())) return;
+        Remove(i);
+        break;
     }
     Paper p;
     p.rawProp = prop;
-    p.index = index;
+    p.slot = slot;
     p.bornFrame = g_frame;
     g_papers.push_back(std::move(p));
 }
 
-void OnCreated(void*, void* obj, void* cls, int32_t index) {
-    if (cls && cls == g_cls) AddProp(obj, index);
+void OnCreated(void*, void* obj, void* cls, int32_t) {
+    if (cls && cls == g_cls) AddProp(obj);
 }
 
 void OnDeleted(void*, void* obj, void* cls, int32_t index) {
     // A death's object may be freed: the entry is found by its pointer and slot, and the death counts only when the slot no longer
     // holds that object (object_index.h, IsDeadTenant).
     for (size_t i = 0; i < g_papers.size(); ++i) {
-        if (g_papers[i].rawProp != obj || g_papers[i].index != index) continue;
+        if (g_papers[i].rawProp != obj || g_papers[i].slot.index != index) continue;
         if (OI::IsDeadTenant(obj, index, cls)) Remove(i);
         return;
     }
 }
 
-void SeedOne(void*, void* obj, int32_t index) {
-    AddProp(obj, index);
+void SeedOne(void*, void* obj, int32_t) {
+    AddProp(obj);
     // A paper listed before this index began may have its target made already, and then no setRt is still to come.
     if (Paper* const p = ByRaw(obj)) p->rtSignalled = N::PaperRt(obj) != nullptr;
 }
@@ -127,7 +132,7 @@ void OnSetRtPost(const SG::Call& c) {
 // Reads the paper's key and whether it is ready. True when it is known (key read, ready).
 bool Read(Paper& p) {
     if (!p.held) {
-        if (!R::IsLive(p.rawProp)) return false;
+        if (!R::IsLiveAt(p.rawProp, p.slot)) return false;
         p.prop.Set(p.rawProp);
         p.held = true;
     }
@@ -212,7 +217,7 @@ void IndexTick() {
             ++i;
             continue;
         }
-        if (!p.held && !R::IsLive(p.rawProp)) {
+        if (!p.held && !R::IsLiveAt(p.rawProp, p.slot)) {
             g_papers.erase(g_papers.begin() + static_cast<std::ptrdiff_t>(i));
             continue;
         }
@@ -239,7 +244,7 @@ void* PaperOfKey(Key key) {
 
 bool KeyOfPaper(void* paper, Key& out) {
     for (Paper& p : g_papers) {
-        if (p.rawProp != paper && p.prop.Raw() != paper) continue;
+        if (p.rawProp != paper || !R::IsSlotStill(paper, p.slot)) continue;
         if (p.key == 0) Read(p);
         if (p.key == 0 || p.dupSaid) return false;   // a second paper of a key is not synced: it has no key of its own to send under
         out = p.key;

@@ -192,7 +192,7 @@ FVector Rotate(const FRotator& r, const FVector& v) {
 
 // puppet_seat's chair resolver: the chair under the key and where a body sits on it. The game's sit puts the sitter's
 // capsule at the box's transform of its `sitting` component's `location`, turned as the box is.
-bool ResolveChair(const std::wstring& key, uint8_t seatIndex, void*& chair, int32_t& chairIdx, FVector& loc, FRotator& rot) {
+bool ResolveChair(const std::wstring& key, uint8_t seatIndex, void*& chair, R::SlotId& chairIdx, FVector& loc, FRotator& rot) {
     const std::wstring digits = key.substr(std::wcslen(coop::puppet_seat::kChairKeyPrefix));
     if (digits.empty()) return false;
     chair = coop::remote_prop::ResolveLiveActorByEid(static_cast<uint32_t>(std::wcstoul(digits.c_str(), nullptr, 10)));
@@ -215,7 +215,7 @@ bool ResolveChair(const std::wstring& key, uint8_t seatIndex, void*& chair, int3
     loc = FVector{boxAt.X + d.X + std::cos(yaw) * kBodyAheadCm, boxAt.Y + d.Y + std::sin(yaw) * kBodyAheadCm,
                   boxAt.Z + d.Z - kBodyDropCm};
     rot = FRotator{0.f, boxRot.Yaw, 0.f};
-    chairIdx = R::InternalIndexOf(chair);
+    chairIdx = R::SlotOf(chair);
     return true;
 }
 

@@ -1543,7 +1543,7 @@ enum class ReliableKind : uint16_t {
     // off by over 2 cm or 3 degrees there. To one client. Trust: from the host alone. PropRestPosePayload.
     PropRestQuery = 651,
     PropRestPose = 652,
-    // 653..659 are retired: the colours and both battery chargers are prop_act families (Color, BatteryCharger, CarCharger).
+    // 653..659 are retired: the colours and both battery chargers are prop_act families (Color, KerfurColour, Charger, CarCharger).
     // The Ariral's float (trigger_agrav_C, coop/world/agrav_sync). HOST->ALL: the bodies the host's event set rising, each
     // with the rise the host measured, and those whose gravity came back on, by host element id;
     // a client switches its own copy the same way and asks the host where a dropped one rests. Never relayed. Not
@@ -1625,14 +1625,7 @@ enum class ReliableKind : uint16_t {
     // Never relayed; not pre-world. BlobChunkPayload: [u8 op][u32 eid][u32 eid2][wstr class][f32 x9][i32 a][i32 b][u8 flags]
     // [wstr name][f32 amount][a nail's record].
     BuildingAsk = 698,
-    // HOST->ALL: an Omega's held prop (its element id, 0 for none) and murder mode, at a change and to a joiner at its
-    // world-ready (coop/creatures/kerfur_hold_sync). Not relayed; not pre-world. KerfurHoldStatePayload.
-    KerfurHoldState = 699,
-    // CLIENT->HOST: a client's take_object on an Omega: [u8 op 1 give | 2 take back][u32 omega eid][the hand item's record
-    // if a give]. Never relayed; not pre-world. BlobChunkPayload.
-    KerfurHoldAsk = 700,
-    // HOST->CLIENT: the answer: [u8 0 refused | 1 taken | 2 returned][the item's record if returned]. BlobChunkPayload.
-    KerfurHoldAnswer = 701,
+    // 699..701 were the Omega's held prop, murder mode and take_object, now its looks and KerfurCommand: not to be used again.
     // 702 and 703 were the Erie carry's own lane, now a verb of PropActFamily::Erie and ErieLand: not to be used again.
     // HOST->ALL: the Halloween mode's pumpkins, [u32 the master's count][u16 n][n x f32 x, y, z], at a change and to a
     // joiner at its world-ready (coop/world/halloween_sync). Not relayed; not pre-world. BlobChunkPayload.
@@ -1758,13 +1751,7 @@ enum class ReliableKind : uint16_t {
     // client ended at its birth (coop/world/bed_fire). The host checks the asker's body is near and starts the same fire,
     // which crosses as a world actor. Never relayed; not pre-world. FireAskPayload.
     FireAsk = 731,
-    // HOST->ALL: whether a dreamer waits in the host's gamemode (its `dreamers`: the eventer's dreambase), so the next
-    // nightmare any player has is that dream (coop/world/sleep_events). Sent on each change and to a joiner. Never
-    // relayed; not pre-world. DreamerPayload.
-    DreamerState = 732,
-    // CLIENT->HOST: this client's nightmare took the waiting dream; the host ends its dreamer. Never relayed; not
-    // pre-world. DreamerPayload (waiting 0).
-    DreamerClaim = 733,
+    // 732 and 733 were the fork's own dreamer kinds, now DreamerState and DreamerClaim below: not to be used again.
     // CLIENT->HOST: this client saw the Furfur (wendussy_C) and its copy vanished here (coop/creatures/furfur_sight). The
     // host makes the wendussy at that place vanish as the game's own sighting does (its bones and totem cross). Never
     // relayed; not pre-world. FurfurSeenPayload.
@@ -2171,6 +2158,21 @@ enum class ReliableKind : uint16_t {
     // coop/server_skins). To all when the file is picked, to a joiner at its world-ready. The file is asked for by
     // FileWant. Never relayed; not pre-world.
     SkinRow = 460,
+    // A prop that ends by its own act (coop/props/self_end). CLIENT->HOST: its copy's contact, the blast the host is to
+    // run, or its answer to the host's question. HOST->CLIENT: the question, whether this player sees an impostor. A
+    // client takes the question alone, the host the rest. Never relayed; not pre-world; the Default lane, so its
+    // sender's row End or destroy never overtakes it. Late join: none, an ended prop is not in the snapshot and an
+    // unbound copy ends nothing. PropSelfEndPayload.
+    PropSelfEnd = 461,
+    // HOST->ALL: the gamemode's first dreamer (the eventer's dreambase among them), whose dream the next nightmare of any
+    // player is (coop/world/sleep_events): its dream's class name and day, or waiting 0 when none waits. Sent when a
+    // dreamer's BeginPlay or Destroyed has run, to a joiner at its world-ready replay, and to a refused claimer. Never
+    // relayed; not pre-world. DreamerPayload.
+    DreamerState = 510,
+    // CLIENT->HOST: this client's nightmare took the waiting dream (DreamerPayload, the dream it holds). The host judges
+    // it (the sender alive and resting, that dream waiting, its day come) and ends its dreamer; a refusal is answered
+    // with DreamerState to the sender. Never relayed; not pre-world.
+    DreamerClaim = 511,
     // HOST->CLIENTS: a level building's own prop (a bunkhouse door, built by its parent on every machine and so with no
     // element) broke on the host; a client destroys its copy (coop/props/child_prop_break). Named by class and portable key.
     // Late join: at its world-ready a joiner is sent every one broken in this world. Host authored: a client's copy is
@@ -2758,12 +2760,13 @@ static_assert(sizeof(KerfurConvertBroadcastPayload) <= 256 - 20 - 8,
 // host takes the requester from the sender slot; a self-declared slot would be spoofable. `requestId` is the client's
 // own count of its commands, from 1, which the host echoes in its answer (KerfurCommandAnswer) so the client knows
 // which command it answers; it is also the blob's sequence. `flags` bit 0 says a record follows the head, `[u16 n][n
-// bytes]` in coop/props/prop_record_wire's form: the held disc of a get_reports, and of no other command.
+// bytes]` in coop/props/prop_record_wire's form: the held disc of a get_reports, and of no other command. Bit 1 says a
+// prop's element id follows, a u32: the item of a take_object, and of no other command.
 struct KerfurCommandPayload {
     uint32_t elementId;  // host Npc eid of the target kerfur
     uint32_t requestId;  // the sender's request number, from 1; 0 names no request
-    uint8_t  command;    // KerfurMenuCommand (follow/idle/patrol/fix_servers/get_reports/fix_transformers)
-    uint8_t  flags;      // bit 0: a record follows
+    uint8_t  command;    // coop::kerfur_command::Command
+    uint8_t  flags;      // bit 0: a record follows; bit 1: an item's element id follows
     uint8_t  _pad[2];    // zeroed
 };
 static_assert(sizeof(KerfurCommandPayload) == 12, "KerfurCommandPayload must be 12 bytes");
@@ -3368,14 +3371,14 @@ struct PhotoFlashAskPayload {
 static_assert(sizeof(PhotoFlashAskPayload) == 16, "PhotoFlashAskPayload must be 16 bytes");
 
 // A state family's prop (PropActState): its element id, the family's state kind (1 a treasure chest, 2 a bee box, 3 a switch, 4 a
-// butter churn's crank, 5 its level, 6 a vending machine, 7 a wasp nest, 8 a dodecahedron, 9 a rune, 10 fire, 11 an arir crate's alarm, 12 a stock prop (six bytes, coop/props/prop_act_kit), 13 a kitchen machine (ten), 14 a gadget (six), 15 a safe's lock and code (six), 16 a curio (six), 17 a critter (six), 18 a custom picture's name (0 to 60 bytes), 19 a prop's health (a float and the sync-time context byte, five bytes), 22 a kerfur box's colour (twelve bytes)) and the
+// butter churn's crank, 5 its level, 6 a vending machine, 7 a wasp nest, 8 a dodecahedron, 9 a rune, 10 fire, 11 an arir crate's alarm, 12 a stock prop (six bytes, coop/props/prop_act_kit), 13 a kitchen machine (ten), 14 a gadget (six), 15 a safe's lock and code (six), 16 a curio (six), 17 a critter (six), 18 a custom picture's name (0 to 60 bytes), 19 a prop's health (a float and the sync-time context byte, five bytes), 22 a kerfur's colour (twelve bytes), 23 a battery charger (twenty bytes)) and the
 // family's own bytes of
 // state, `len` of them (a chest's one byte of flags; a hive's flags byte and its honey; a switch's on byte and its level byte; a
 // churn's crank one byte, its level the milk as a float and a butter byte; a vending machine's balance as an int32, a count byte and
 // that many int16 stocks; a nest's active byte; a dodecahedron's isActive byte; a rune's active byte; a crate's alarm byte; a stock
 // prop's class byte, flags byte and int32 value; a kitchen machine's the same six and then a float, a running microwave's seconds
 // left: ten; a gadget's the same six, a tripod's angles or a clock's alarm packed in the int32; a safe's the same six, its flags bit 0 `locked` and bits 1..4 the password's digit count, the int32 the
-// digits; a curio's and a critter's the same six, the prop's place in the family's class list, its flags and an int32 value; a kerfur box's hue, saturation and value as floats).
+// digits; a curio's and a critter's the same six, the prop's place in the family's class list, its flags and an int32 value; a kerfur's hue, saturation and value as floats; a battery charger's four slot energies as floats, -1 an empty slot, and its plugged count as an int32).
 // The wire carries the 8 bytes before `bytes` and `len` bytes after them (the ShotReport shape). `join` is 1 for a joiner's
 // snapshot, which plays no transition. `pad` is zero, and a receiver refuses a message that sets it; the family's own `valid`
 // demands its exact length. The host sends every kind; a CLIENT sends one kind only, 19 (a prop it authors, damaged: its health),
@@ -3949,6 +3952,17 @@ struct WalkerSeenPayload {
 static_assert(sizeof(WalkerSeenPayload) == 36, "WalkerSeenPayload must be 36 bytes");
 static_assert(sizeof(WalkerSeenPayload) <= 256 - 20 - 8, "WalkerSeenPayload must fit in one reliable datagram");
 
+// What a prop that ends by its own act says between a guest and the host (PropSelfEnd).
+enum class PropSelfEndWord : uint8_t { Contact = 1, Look = 2, Seen = 3, Unseen = 4 };
+struct PropSelfEndPayload {
+    uint32_t eid;       // 4  -- the prop's Element id on the host
+    uint8_t  word;      // 1  -- PropSelfEndWord
+    uint8_t  _pad[3];   // 3  -- zero
+    float    place[3];  // 12 -- Contact: where the sender's copy touched, finite, within kMaxCoord; zero for the rest
+};
+static_assert(sizeof(PropSelfEndPayload) == 20, "PropSelfEndPayload must be 20 bytes");
+static_assert(sizeof(PropSelfEndPayload) <= 256 - 20 - 8, "PropSelfEndPayload must fit in one reliable datagram");
+
 // A walking mannequin of the host's (WalkerState): the walker's own `looking` (it holds still while it is true, the pose its
 // copy takes) and the slot it hunts (0 the host, 0xFF none). The walker's anger does not cross: a copy's own fire is the fire
 // lane's, and an angry walker's `looking` is false by the Blueprint's own formula and crosses as such.
@@ -4169,13 +4183,6 @@ struct KeyedTogglePayload {
 static_assert(sizeof(KeyedTogglePayload) == 40, "KeyedTogglePayload must be 40 bytes");
 static_assert(sizeof(KeyedTogglePayload) <= 256 - 20 - 8,
               "KeyedTogglePayload must fit in one reliable datagram");
-
-// The host's waiting dreamer (DreamerState) or a client's claim of it (DreamerClaim).
-struct DreamerPayload {
-    uint8_t waiting;     // 1 -- 1 while a dreamer waits (DreamerState); 0 in a claim
-    uint8_t reserved[3]; // 3 -- 0
-};
-static_assert(sizeof(DreamerPayload) == 4, "DreamerPayload must be 4 bytes");
 
 // A client's sighting of the Furfur (FurfurSeen): where its copy of the wendussy stood.
 struct FurfurSeenPayload {
@@ -4547,7 +4554,8 @@ static_assert(sizeof(DeskLogLinePayload) == 124, "DeskLogLinePayload must be 124
 
 // SleepState: op-multiplexed, one fixed size. Every peer sleeps
 // natively on its own machine; the wire carries who rests, and the host's sleeping flag.
-//   ClientRest (client -> host)   state and bed: the sender's own rest state, sent on a change.
+//   ClientRest (client -> host)   state and bed: the sender's own rest state, sent on a change; alive 1 while its
+//                                 player has not been dead since this rest began.
 //   HostAsleep (host -> clients)  state 0/1: the host's own isSleep, on a change and at the join.
 //   PeerRest   (host -> clients)  slot, state and bed: one peer's rest state (slot 0 = the host),
 //                                 on a change, at the join for every peer not awake, and with
@@ -4559,7 +4567,7 @@ struct SleepStatePayload {
     uint8_t op;     // 1 -- SleepOp
     uint8_t state;  // 1 -- SleepPeerState; HostAsleep uses 0/1 only
     uint8_t slot;   // 1 -- PeerRest: the peer it describes (0 = the host); 0 for the other ops
-    uint8_t _pad;   // 1
+    uint8_t alive;  // 1 -- ClientRest: 1 while the sender's player has not been dead since this rest began; else 0
     WireKey bed;    // 32 -- ClientRest / PeerRest: the bed's class name (empty: bedless or awake); empty for HostAsleep
 };
 static_assert(sizeof(SleepStatePayload) == 36, "SleepStatePayload must be 36 bytes");
@@ -4930,10 +4938,16 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // Piece (a guest takes up a laid rug or poster, coop/building/roll_act) names the
                                      // building piece by `eid` and carries op 1 in verb[0]. No state kind.
                                      Piece = 43,
-                                     // KerfurColour (a guest's pick on a coloured kerfur box, coop/props/prop_act_kerfur_colour)
+                                     // KerfurColour (a guest's pick on a coloured kerfur box or Kerfus,
+                                     // coop/props/prop_act_kerfur_colour)
                                      // carries the colour's red, green and blue in `verb`, three floats; its state kind is 22,
-                                     // the box's hsv.
+                                     // its hsv.
                                      KerfurColour = 44,
+                                     // Charger (a battery charger's put and take, coop/props/prop_act_charger) carries op 1
+                                     // (put) or 2 (take) in verb[0], the slot in verb[1] and, for a put, the battery's
+                                     // energy as a float in verb[2..5]; its state kind is 23, the four slots and the plugged
+                                     // count. 45 is not used.
+                                     Charger = 46,
                                      // Ghezra/Multivoid's families, from 201: a client's goose plush break, run by the host
                                      // (coop/props/prop_act_goose); op 1, no argument, no state kind. Snowman
                                      // (coop/props/prop_act_snowman): op 1 a growth (verb[1..4] the snowball's eid), op 2 a
@@ -4947,13 +4961,12 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // guest's own player: op 1, then x, y, z, yaw (floats) and a belly byte. No state kind.
                                      ErieLand = 205,
                                      // Soap (coop/props/prop_act_soap): a sponge on a soap bar, op 1; state, the count (int32).
-                                     // BatteryCharger (coop/props/prop_act_charger): op 1 a put, op 2 a take, verb[1] the slot
-                                     // 0..3, verb[2..5] a put's charge; state, four charges, the count, the power.
+                                     // 207 is retired: the battery charger is Charger above.
                                      // CarCharger (coop/props/prop_act_car_charger): op 1, the clips as its nine-byte state:
                                      // the battery eid under each, the flags. CarBattery is an ATV battery's charge and pins.
                                      // Color (coop/props/prop_act_color): op 1, a picked colour (four floats). ColorLook is
                                      // the colour, three floats. Each state kind is its family's own byte.
-                                     Soap = 206, BatteryCharger = 207, CarCharger = 208, CarBattery = 209, Color = 210,
+                                     Soap = 206, CarCharger = 208, CarBattery = 209, Color = 210,
                                      ColorLook = 211,
                                      // Wheel (coop/props/prop_act_wheel): a wash of a loose ATV wheel, op 1, what it took off
                                      // its dirt (float, above 0, at most 1); state, the dirt (float).
@@ -5500,9 +5513,11 @@ static_assert(sizeof(KeyedScalarPayload) <= 256 - 20 - 8,
 
 // The prop the host made for the receiver's hand (HandGive).
 struct HandGivePayload {
-    uint32_t eid;   // its element id
+    uint32_t eid;     // its element id
+    uint8_t  into;    // coop::hand_give::Into: the grip, or on from it into the hand slot
+    uint8_t  pad[3];  // zero
 };
-static_assert(sizeof(HandGivePayload) == 4, "HandGivePayload must be 4 bytes");
+static_assert(sizeof(HandGivePayload) == 8, "HandGivePayload must be 8 bytes");
 
 // A broom stroke (BroomStroke): the three things a stroke reads of its holder, as the client's
 // stroke read them, in world units. The segment is what the trace runs along; the push adds the
@@ -5571,6 +5586,15 @@ struct PingPayload {
     float   at[3];    // 12 -- cm
 };
 static_assert(sizeof(PingPayload) == 16, "PingPayload must be 16 bytes");
+
+// The host's first dreamer (DreamerState) or a client's claim of its dream (DreamerClaim).
+struct DreamerPayload {
+    uint8_t waiting;      // 1 -- 1 while a dreamer waits, and in a claim; 0 none (dream empty, day 0)
+    uint8_t reserved[3];  // 3 -- 0
+    int32_t day;          // 4 -- the dreamer's `day`: a nightmare on this day number or later dreams it
+    WireKey dream;        // 32 -- the dream's class name (dream_dreambase_C), ASCII
+};
+static_assert(sizeof(DreamerPayload) == 40, "DreamerPayload must be 40 bytes");
 
 static_assert(sizeof(BroomStrokePayload) == 48, "BroomStrokePayload must be 48 bytes");
 static_assert(sizeof(BroomStrokePayload) <= 256 - 20 - 8,
@@ -7310,16 +7334,6 @@ struct EasterEggGivePayload {
     uint32_t egg;
 };
 static_assert(sizeof(EasterEggGivePayload) == 8, "EasterEggGivePayload must be 8 bytes");
-
-// An Omega's held prop and murder mode (KerfurHoldState).
-struct KerfurHoldStatePayload {
-    uint32_t eid;
-    uint32_t held;   // the held prop's element id, 0 for none
-    uint8_t kill;    // 1 in murder mode
-    uint8_t onAtv;   // 1 while it sits on an ATV (sitOnCar): its animation's isOnATV
-    uint8_t _pad[2];
-};
-static_assert(sizeof(KerfurHoldStatePayload) == 12, "KerfurHoldStatePayload must be 12 bytes");
 
 // An open container's glued props (OpenContainerState): the container's and each prop's element id, sorted.
 inline constexpr uint16_t kOpenContainerItems = 48;

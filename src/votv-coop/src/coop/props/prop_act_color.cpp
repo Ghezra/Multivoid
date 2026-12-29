@@ -1,8 +1,8 @@
 // coop/props/prop_act_color.cpp -- see coop/props/prop_act_color.h.
 //
-// 0.9.0n. A coloured Kerfus's apply stores RGBToHSV of the pick in `hsv` and paints from it with a function of its own class; the
-// glowstick's (its light and glow) and the wind machine's (the world's wind, from the red and green) keep no colour, so the pick
-// itself is their state and each copy runs the apply with it.
+// 0.9.0n. The glowstick's apply (its light and glow) and the wind machine's (the world's wind, from the red and green) keep no
+// colour, so the pick itself is their state and each copy runs the apply with it. A kerfur's and a Kerfus's colour is
+// coop/props/prop_act_kerfur_colour's.
 
 #include "coop/props/prop_act_color.h"
 
@@ -45,16 +45,14 @@ namespace PF = coop::prop_act_families;
 namespace K  = coop::prop_act_kit;
 using coop::prop_act_host::Tally;
 
-UE_FACT_FN(kRowKerfus, "prop_act_color", L"p_kerfus_col_C", L"intComs_applyColor", Declared);
 UE_FACT_FN(kRowGlow, "prop_act_color", L"prop_glowstick_col_C", L"intComs_applyColor", Declared);
 UE_FACT_FN(kRowWinder, "prop_act_color", L"prop_winder_C", L"intComs_applyColor", Declared);
 constexpr int kTag = 0x4B4C0001;   // 'KL' 1
 constexpr uint8_t kOpPick = 1;
 constexpr uint8_t kKind = static_cast<uint8_t>(N::PropActFamily::ColorLook);
 
-// The classes a pick may name. `kPaint` paints `hsv` onto each; none for a class whose apply is the effect.
-constexpr const wchar_t* kTargets[] = {L"p_kerfus_col_C", L"prop_glowstick_col_C", L"prop_winder_C", nullptr};
-constexpr const wchar_t* kPaint[] = {L"upd", nullptr, nullptr};
+// The classes a pick may name.
+constexpr const wchar_t* kTargets[] = {L"prop_glowstick_col_C", L"prop_winder_C", nullptr};
 
 using Color = std::array<float, 4>;
 std::unordered_map<uint32_t, Color> g_picked;   // HOST: the last pick of a class that keeps none, by element id
@@ -89,8 +87,7 @@ sg::Verdict PreApply(const sg::Call& c) {
     Color color{};
     if (!c.object || !ReadColorParam(c, color)) return sg::Verdict::Run;
     if (K::IsHost()) {
-        const int i = K::KindIndex(c.object, kTargets);
-        if (i >= 0 && !kPaint[i])
+        if (K::KindIndex(c.object, kTargets) >= 0)
             if (const uint32_t eid = EidOf(c.object)) g_picked[eid] = color;
         return sg::Verdict::Run;
     }
@@ -146,17 +143,11 @@ void OnDisconnect() {
     g_next.clear();
 }
 
-// ---- the look: three floats, the `hsv` of a class that keeps it, else the pick ----
+// ---- the look: three floats, the pick ----
 
 bool Read(void* actor, uint8_t* buf, uint8_t& len) {
-    const int i = K::KindIndex(actor, kTargets);
-    if (i < 0) return false;
+    if (K::KindIndex(actor, kTargets) < 0) return false;
     len = 3 * sizeof(float);
-    if (kPaint[i]) {
-        const float* const hsv = K::FloatAt(actor, L"hsv");
-        if (hsv) std::memcpy(buf, hsv, len);
-        return hsv != nullptr;
-    }
     const auto it = g_picked.find(EidOf(actor));
     if (it == g_picked.end()) return false;
     std::memcpy(buf, it->second.data(), len);
@@ -168,18 +159,9 @@ bool Write(void* actor, const uint8_t* buf, uint8_t, bool) {
     if (i < 0) return false;
     Color color{0.f, 0.f, 0.f, 1.f};
     std::memcpy(color.data(), buf, 3 * sizeof(float));
-    bool ran = false;
-    if (kPaint[i]) {
-        float* const hsv = K::FloatAt(actor, L"hsv");
-        if (!hsv) return false;
-        std::memcpy(hsv, buf, 3 * sizeof(float));
-        ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(actor), kPaint[i]));   // its bool, if any, left false
-        ran = f.valid() && ue_wrap::Call(actor, f);
-    } else {
-        g_writing = true;
-        ran = RunApply(actor, color);
-        g_writing = false;
-    }
+    g_writing = true;
+    const bool ran = RunApply(actor, color);
+    g_writing = false;
     UE_LOGI("prop_act_color: CLIENT eid %u (%ls) takes the host's colour (%.2f,%.2f,%.2f), painted=%d", EidOf(actor), kTargets[i],
             color[0], color[1], color[2], ran ? 1 : 0);
     return true;
@@ -208,8 +190,7 @@ void Snapshot(void (*emit)(void* ctx, void* actor), void* ctx) {
 }
 
 constexpr const char* kDead = "a colour a player picks stays on that player's copy";
-const PF::WatchDef kWatches[] = {{kRowKerfus, kTag, &PreApply, "a Kerfus's colour", kDead, &PostApply},
-                                 {kRowGlow, kTag, &PreApply, "a glowstick's colour", kDead, &PostApply},
+const PF::WatchDef kWatches[] = {{kRowGlow, kTag, &PreApply, "a glowstick's colour", kDead, &PostApply},
                                  {kRowWinder, kTag, &PreApply, "a wind machine's colour", kDead, &PostApply}};
 
 const PF::Family kFamily = {

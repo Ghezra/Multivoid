@@ -101,7 +101,7 @@ std::unordered_map<std::wstring, int> g_heldBy;   // HOST: a doll a client drags
 constexpr N::IntentBudget kBudget{20.0f, 15.0f};
 N::IntentBucket g_bucket[N::kMaxPeers];
 N::RefusalTally g_refusals{"doll_sync"};
-std::vector<std::pair<void*, int32_t>> g_born;    // dolls the object index announced, keyed at the next tick
+std::vector<std::pair<void*, R::SlotId>> g_born;    // dolls the object index announced, keyed at the next tick
 ue_wrap::CachedObjRef g_hostHeld;                  // HOST: the doll the host's own player drags
 std::wstring g_dragging;                          // CLIENT: the doll this player drags
 ue_wrap::CachedObjRef g_dragObj;
@@ -151,12 +151,12 @@ bool Teleport(void* doll, const ue_wrap::FVector& at, const ue_wrap::FRotator& r
 
 bool Usable(void* o) { return o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__") && !Excluded(R::ClassOf(o)); }
 // Every doll standing now: the seed at a session's start, and a key no entry holds yet (a client's copy it has not met).
-std::vector<std::pair<void*, int32_t>> Walk() {
-    std::vector<std::pair<void*, int32_t>> out;
+std::vector<std::pair<void*, R::SlotId>> Walk() {
+    std::vector<std::pair<void*, R::SlotId>> out;
     void* const base = OI::IsSeeded() ? OI::ClassByName(kRagdoll) : nullptr;
     if (base)
         OI::ForEachInstanceOfKind(
-            base, [](void* ctx, void* o, int32_t i) { static_cast<std::vector<std::pair<void*, int32_t>>*>(ctx)->push_back({o, i}); },
+            base, [](void* ctx, void* o, int32_t) { static_cast<std::vector<std::pair<void*, R::SlotId>>*>(ctx)->push_back({o, R::SlotOf(o)}); },
             &out);
     out.erase(std::remove_if(out.begin(), out.end(), [](const auto& d) { return !Usable(d.first); }), out.end());
     return out;
@@ -216,8 +216,8 @@ void Place(void* doll, const N::DollPosePayload& p) {
 }
 
 // HOST: a doll it has not met yet, keyed now (a new one mints its key) and set moving, so its place goes out.
-void Track(void* o, int32_t index) {
-    if (!R::IsLiveByIndex(o, index) || !Usable(o)) return;
+void Track(void* o, R::SlotId index) {
+    if (!R::IsLiveAt(o, index) || !Usable(o)) return;
     const std::wstring key = KeyOf(o, true);
     if (key.empty()) return;
     Doll& d = g_dolls[key];
@@ -228,14 +228,14 @@ void Track(void* o, int32_t index) {
 }
 
 // The object index's births, on either role: only queued here (a callback may not read far or make objects).
-void OnCreated(void*, void* obj, void* cls, int32_t index) {
-    if (g_session && g_session->connected() && cls && IsRagdollClass(cls)) g_born.push_back({obj, index});
+void OnCreated(void*, void* obj, void* cls, int32_t /*index*/) {
+    if (g_session && g_session->connected() && cls && IsRagdollClass(cls)) g_born.push_back({obj, R::SlotOf(obj)});
 }
 // HOST: a doll's end goes to every client. One whose level was streamed out is only forgotten: its birth comes again.
 void OnEnd(const coop::element::death_seam::ActorEnd& e) {
     if (!IsHost()) return;
     for (auto it = g_dolls.begin(); it != g_dolls.end(); ++it) {
-        if (it->second.obj.Raw() != e.actor || it->second.obj.Idx() != e.actorIndex) continue;
+        if (it->second.obj.Raw() != e.actor || !(it->second.obj.Slot() == e.slot)) continue;
         if (!e.streamedOut && it->second.sent && !SendOff()) {
             const N::DollPosePayload p = Make(it->first, {}, {}, kGone);
             g_session->SendReliable(N::ReliableKind::DollPose, &p, sizeof(p));
@@ -259,7 +259,7 @@ void OnPickupPost(const SG::Call& c) {
     void* const held = LocalGrab(c);
     if (!held) return;
     if (IsHost()) {
-        Track(held, R::InternalIndexOf(held));
+        Track(held, R::SlotOf(held));
         if (Doll* d = ByObject(held)) SetMoving(*d);
         g_hostHeld.Set(held);
     } else if (IsClient()) {

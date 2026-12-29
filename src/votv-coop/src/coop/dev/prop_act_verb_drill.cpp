@@ -177,7 +177,7 @@ std::vector<std::pair<void*, int32_t>> g_swarmsSeen;   // each swarm by its addr
 int g_swarmsNear = 0;
 
 bool SwarmSeen(void* w) {
-    const std::pair<void*, int32_t> key{w, ue_wrap::reflection::InternalIndexOf(w)};
+    const std::pair<void*, int32_t> key{w, ue_wrap::reflection::SlotIndexOf(w)};
     for (const auto& k : g_swarmsSeen)
         if (k == key) return true;
     g_swarmsSeen.push_back(key);

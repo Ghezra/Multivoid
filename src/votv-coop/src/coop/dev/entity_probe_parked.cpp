@@ -88,7 +88,7 @@ int SwingBinds(void* me, void* creature) {
     struct List { const Bound* data; int32_t num, max; } list{};
     std::memcpy(&list, static_cast<uint8_t*>(me) + off, sizeof(list));
     int n = 0;
-    for (int i = 0; list.data && i < list.num && i < 256; ++i) n += list.data[i].index == R::InternalIndexOf(creature);
+    for (int i = 0; list.data && i < list.num && i < 256; ++i) n += list.data[i].index == R::SlotIndexOf(creature);
     return n;
 }
 

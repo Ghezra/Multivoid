@@ -56,7 +56,7 @@ std::mutex g_mutex;  // guards every table below
 std::unordered_map<coop::element::ElementId, KerfurRecord> g_byKerfurId;
 struct ActorKerfur {
     coop::element::ElementId id;
-    ue_wrap::CachedObjRef actor;   // slot and serial at the write: a kerfur born at a dead one's address has no record yet
+    R::SlotId slot;   // the actor's, at the write: a kerfur born at a dead one's address has no record yet
 };
 std::unordered_map<void*, ActorKerfur>                     g_actorToKerfurId;
 std::unordered_map<coop::element::ElementId, coop::element::ElementId> g_eidToKerfurId;  // currentEid -> kerfur id
@@ -70,12 +70,6 @@ std::unordered_map<void*, coop::element::ElementId> g_kerfurMirrorActorToEid;
 void EraseActorOf(void* actor, coop::element::ElementId k) {
     auto it = g_actorToKerfurId.find(actor);
     if (it != g_actorToKerfurId.end() && it->second.id == k) g_actorToKerfurId.erase(it);
-}
-
-ActorKerfur Ref(coop::element::ElementId k, void* actor) {
-    ActorKerfur r{k, {}};
-    r.actor.Set(actor);
-    return r;
 }
 
 std::string NarrowAscii(const std::wstring& w) {
@@ -124,10 +118,11 @@ coop::element::ElementId AllocKerfurId(void* actor, coop::element::ElementId cur
     if (!actor) return coop::element::kInvalidId;
     auto* s = LoadSession();
     if (!s || s->role() != coop::net::Role::Host) return coop::element::kInvalidId;  // host = sole authority
+    const R::SlotId slot = R::SlotOf(actor);
     std::lock_guard<std::mutex> lk(g_mutex);
     // Idempotent per actor: a repeated registration returns the id already reserved.
     auto ait = g_actorToKerfurId.find(actor);
-    if (ait != g_actorToKerfurId.end() && ait->second.actor.Is(actor)) return ait->second.id;
+    if (ait != g_actorToKerfurId.end() && ait->second.slot == slot) return ait->second.id;
 
     auto ent = std::make_unique<coop::element::KerfurEntity>();
     const coop::element::ElementId k = coop::element::Registry::Get().AllocHostId(ent.get());
@@ -140,11 +135,11 @@ coop::element::ElementId AllocKerfurId(void* actor, coop::element::ElementId cur
     rec.form       = form;
     rec.currentEid = currentEid;
     rec.actor      = actor;
-    rec.idx        = R::InternalIndexOf(actor);
+    rec.idx        = R::SlotIndexOf(actor);
     const std::string cn = NarrowAscii(className);
     if (form == Form::Npc) rec.npcClassName = cn; else rec.propClassName = cn;
 
-    g_actorToKerfurId[actor] = Ref(k, actor);
+    g_actorToKerfurId[actor] = {k, slot};
     if (currentEid != coop::element::kInvalidId) g_eidToKerfurId[currentEid] = k;
     g_byKerfurId[k] = std::move(rec);
     UE_LOGI("kerfur_entity: reserved KerfurId=%u for %s kerfur actor=%p currentEid=%u class='%ls'",
@@ -191,8 +186,8 @@ coop::element::ElementId GetKerfurMirrorEidForActor(void* actor) {
     if (it == g_kerfurMirrorActorToEid.end()) return coop::element::kInvalidId;
     const coop::element::ElementId eid = it->second;
     // Self-heal: an actor pointer can be recycled after the mirror that named it was torn down, so
-    // verify the eid's element still holds THIS actor alive; a stale entry is evicted and reads as a
-    // miss. (g_mutex then the registry mutex is the lock order the alloc and bind paths already
+    // verify the eid's element still holds THIS actor alive, by its SlotId; a stale entry is evicted and
+    // reads as a miss. (g_mutex then the registry mutex is the lock order the alloc and bind paths already
     // nest.)
     auto* el = coop::element::Registry::Get().Get(eid);
     if (el && el->HoldsLive(actor)) return eid;
@@ -256,6 +251,7 @@ coop::element::ElementId BindFormActor(coop::element::ElementId oldEid, void* ne
     if (!newActor || newEid == coop::element::kInvalidId) return coop::element::kInvalidId;
 
     coop::element::ElementId k = coop::element::kInvalidId;
+    const R::SlotId newSlot = R::SlotOf(newActor);
     {
         std::lock_guard<std::mutex> lk(g_mutex);
         auto eit = g_eidToKerfurId.find(oldEid);
@@ -288,7 +284,7 @@ coop::element::ElementId BindFormActor(coop::element::ElementId oldEid, void* ne
         rec.currentEid = newEid;
         const std::string cn = NarrowAscii(className);
         if (newForm == Form::Npc) rec.npcClassName = cn; else rec.propClassName = cn;
-        g_actorToKerfurId[newActor] = Ref(k, newActor);
+        g_actorToKerfurId[newActor] = {k, newSlot};
         g_eidToKerfurId[newEid]     = k;
         // Capture the off-prop's host eid at the FIRST conversion. oldEid is that eid, and the
         // blob-map lookup is the gate that this is a genuine join-window turn-ON of a tracked save

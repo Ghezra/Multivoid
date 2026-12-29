@@ -9,6 +9,7 @@
 
 #include "ue_wrap/engine/scs_rig.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/core/log.h"
@@ -219,8 +220,9 @@ bool ReadNode(void* nodeObj, Node& out) {
     // Relative transform: effective values from the template's own memory, a scene component's alone. Another template
     // (an ActorComponent) is smaller than SceneComponent's fields reach: read at their offsets, it ran past its own
     // memory and faulted on the page after it, every retry of the skin's rig (a client2 watching a kerfur skin).
-    static void* s_scene = nullptr;
-    if (!s_scene || !R::IsLive(s_scene)) s_scene = R::FindClass(L"SceneComponent");
+    static CachedObjRef s_sceneRef;
+    if (!s_sceneRef.Alive()) s_sceneRef.Set(R::FindClass(L"SceneComponent"));
+    void* const s_scene = s_sceneRef.Raw();
     void* const tmplCls = R::ClassOf(out.templateObj);
     if (s_scene && tmplCls && R::IsDescendantOfAny(tmplCls, &s_scene, 1)) {
         ReadAt(out.templateObj, PropOff(L"SceneComponent", L"RelativeLocation"), out.relLoc);

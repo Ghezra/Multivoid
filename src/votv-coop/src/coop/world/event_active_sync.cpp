@@ -64,7 +64,7 @@ int32_t g_offContext = -1;         // __WorldContext, the sender
 
 // When each event the watch saw begin began, for the snapshot's elapsed time and the END line.
 struct Began {
-    int32_t objIdx;         // the sender's slot (recycled-slot-safe liveness)
+    R::SlotId objIdx;         // the sender's slot (recycled-slot-safe liveness)
     std::string className;  // ClassOf(sender), narrowed: the event's implementation class
     long long ms;           // steady-clock ms at its setEvent(true)
 };
@@ -221,12 +221,16 @@ void OnSetEventPost(const sg::Call& call) {
     ForgetOtherWorlds();
     const long long now = NowMs();
     if (active) {
-        const auto [it, fresh] = g_began.emplace(sender, Began{R::InternalIndexOf(sender), Narrow(R::ClassNameOf(sender)), now});
-        if (fresh) UE_LOGI("event_active: BEGIN class=%s n=%d", it->second.className.c_str(), ReadRefcount());
+        Began& b = g_began[sender];   // a default slot names nothing: a new entry, or a dead sender's, is written anew
+        if (!R::IsSlotStill(sender, b.objIdx)) {
+            b = Began{R::SlotOf(sender), Narrow(R::ClassNameOf(sender)), now};
+            UE_LOGI("event_active: BEGIN class=%s n=%d", b.className.c_str(), ReadRefcount());
+        }
         return;
     }
     const auto it = g_began.find(sender);
-    if (it == g_began.end()) {
+    if (it == g_began.end() || !R::IsSlotStill(sender, it->second.objIdx)) {
+        if (it != g_began.end()) g_began.erase(it);
         UE_LOGI("event_active: END class=%s n=%d (began before this host watched)",
                 Narrow(R::ClassNameOf(sender)).c_str(), ReadRefcount());
         return;
@@ -297,7 +301,7 @@ void SendJoinSnapshotForSlot(int slot) {
             continue;
         }
         const auto b = g_began.find(obj);
-        const bool known = b != g_began.end() && R::IsLiveByIndex(obj, b->second.objIdx);
+        const bool known = b != g_began.end() && R::IsLiveAt(obj, b->second.objIdx);
         const long long elapsed = known ? (now - b->second.ms) / 1000 : 0;
         coop::net::EventSnapshotPayload p{};  // zero-init -> both name[]s pre-NUL-bound
         const size_t nClass = std::min(className.size(), sizeof(p.className) - 1);

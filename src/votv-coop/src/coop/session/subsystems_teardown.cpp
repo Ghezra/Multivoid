@@ -47,6 +47,7 @@
 #include "coop/player/puppet_hide.h"
 #include "coop/player/sleep_sync.h"
 #include "coop/creatures/wisp_attack_sync.h"  // Killer Wisp coop: the host's pick, close and relay
+#include "coop/world/sleep_events.h"
 #include "coop/creatures/wisp_grab_hold.h"  // Killer Wisp: grab-window body placement (per-slot/full teardown)
 #include "coop/creatures/wisp_tear_mirror.h"  // Killer Wisp coop: victim kill + tear mirror
 #include "coop/items/player_inventory_sync.h"  // per-player inventory (host file scaffold)
@@ -55,6 +56,7 @@
 #include "coop/element/bind_wait.h"  // OnSlotLeft / Clear: the messages held for a deferred bind
 #include "coop/props/host_spawn_watcher.h"  // the host's queued births
 #include "coop/props/prop_drop_intent.h"  // client-place -> host-auth keyed-prop DROP INTENT
+#include "coop/props/self_end.h"  // a prop that ends by its own act ends on the host
 #include "coop/cheats/cheat_request.h"  // the host's cheat tools, and a player's request for one
 #include "coop/cheats/cheat_run.h"      // the creatures guests asked for
 #include "coop/cheats/cheat_told.h"     // the open runs of told cheats
@@ -205,7 +207,6 @@
 #include "coop/world/agrav_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
-#include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/creatures/erie_carry_sync.h"
 #include "coop/world/halloween_sync.h"
 #include "coop/world/prank_sync.h"
@@ -235,7 +236,6 @@
 #include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
 #include "coop/world/hexpillar_sync.h"    // the basalt pillars are the host's
 #include "coop/creatures/nisse_sync.h"    // the Nisse are the host's
-#include "coop/world/sleep_events.h"  // the eventer's sleep events
 #include "coop/creatures/furfur_haunt.h"  // the player each Furfur haunts
 #include "coop/creatures/furfur_sight.h"  // the Furfur's sightings
 #include "coop/props/snowball_scale.h"     // a rolling snowball's size
@@ -315,6 +315,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::dev::dev_lanes::EndSession();  // [dev] the probes' verdicts, before the prop seams reset below, then each drill back to its first step
     coop::rig_verdict::Rearm();  // a drill that restarts after this says its own verdict, after the probes said theirs
     coop::prop_drop_intent::Reset();  // clear the client park set + pending places
+    coop::self_end::OnDisconnect();  // the waiting contacts and the open impostor questions
     coop::prop_spawn_authoring::Reset();  // drop the menu bracket + the resolved spawn verbs
     coop::host_spawn_watcher::OnDisconnect();  // drop the queued births and the session pointer
     coop::kerfur_convert::OnDisconnect();  // clear the open conversion verbs
@@ -433,6 +434,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::sleep_sync::OnDisconnect();
     coop::nightmare_roll::OnDisconnect();
     coop::level_visit::OnDisconnect(edge);
+    coop::sleep_events::OnDisconnect();
     coop::puppet_hide::OnDisconnect();  // every copy hidden for a dream or a visit is shown
     coop::sleep_rest::OnDisconnect(edge);  // the session ended: a rest goes back; a host's last client left: its sleep is declared again
     coop::wisp_attack_sync::OnDisconnect(edge);  // the picks and the holds; on LastPeerLeft the open grab windows stay
@@ -509,7 +511,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::erie_hunt_sync::OnDisconnect();
     coop::world_relay_sync::OnDisconnect();
     coop::shared_scare_sync::OnDisconnect();
-    coop::kerfur_hold_sync::OnDisconnect();
     coop::building_ask::OnDisconnect();
     coop::wall_preview_sync::OnDisconnect();  // the previews shown
     coop::rdrone_sync::OnDisconnect();  // the drone states held and known, the sled ridden
@@ -529,7 +530,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::anomaly_ask::OnDisconnect();
     coop::hexpillar_sync::OnDisconnect();
     coop::nisse_sync::OnDisconnect();
-    coop::sleep_events::OnDisconnect();
     coop::furfur_sight::OnDisconnect();
     coop::velocity_stick::OnDisconnect();
     coop::snowball_scale::OnDisconnect();

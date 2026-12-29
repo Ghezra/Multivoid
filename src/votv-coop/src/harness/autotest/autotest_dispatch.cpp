@@ -32,7 +32,9 @@
 #include "coop/dev/own_skin_drill.h"
 #include "coop/dev/skin_import_drill.h"
 #include "coop/dev/skins_convert_drill.h"
+#include "coop/dev/data_place_drill.h"
 #include "coop/dev/skins_screen_drill.h"
+#include "coop/dev/catalog_drill.h"
 #include "coop/dev/server_skin_drill.h"
 #include "coop/dev/wisp_drill.h"
 #include "coop/dev/dish_server_drill.h"
@@ -325,6 +327,9 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     // on every dispatch route, with state observables and a negative arm.
     SpawnIfEnum(coop::config_registry::rows::script_gate_drill, "script-body gate drill",
                &ScriptGateDrillThread, role);
+    // The chosen folder's drill in a hosted boot: its arm of a start without the folder.
+    SpawnIfEnum(coop::config_registry::rows::data_place_drill, "data place drill", &coop::dev::data_place_drill::Thread,
+                role);
     // The Skins screen's drill in a hosted world: its pause arm (the menu arms are SpawnMenuDrills').
     SpawnIfEnum(coop::config_registry::rows::skins_screen_drill, "skins screen drill", &coop::dev::skins_screen_drill::Thread,
                 role);
@@ -477,11 +482,17 @@ void SpawnMenuDrills() {
     // A model file made into a skin of the player's folder, renamed and removed.
     SpawnIfEnum(coop::config_registry::rows::skin_import_drill, "skin import drill", &coop::dev::skin_import_drill::Thread,
                 coop::net::Role::Client);
+    // The chosen folder's drill: its arms at the main menu.
+    SpawnIfEnum(coop::config_registry::rows::data_place_drill, "data place drill", &coop::dev::data_place_drill::Thread,
+                coop::net::Role::Client);
     // The Skins screen's drill: its arms at the main menu.
     SpawnIfEnum(coop::config_registry::rows::skins_screen_drill, "skins screen drill", &coop::dev::skins_screen_drill::Thread,
                 coop::net::Role::Client);
     // The drill of that screen's tab "Convert a model", and of the Settings row that opens it.
     SpawnIfEnum(coop::config_registry::rows::skins_convert_drill, "skins convert drill", &coop::dev::skins_convert_drill::Thread,
+                coop::net::Role::Client);
+    // The drill of its tab "Model catalog", against a server on the loopback.
+    SpawnIfEnum(coop::config_registry::rows::catalog_drill, "catalog drill", &coop::dev::catalog_drill::Thread,
                 coop::net::Role::Client);
 }
 

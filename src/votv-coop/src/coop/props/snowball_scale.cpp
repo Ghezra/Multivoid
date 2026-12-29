@@ -12,6 +12,7 @@
 #include "coop/props/remote_prop.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
@@ -20,7 +21,6 @@
 #include <chrono>
 #include <cmath>
 #include <string>
-#include <unordered_map>
 
 namespace coop::snowball_scale {
 namespace {
@@ -47,7 +47,7 @@ struct Sent {
 N::Session* g_session = nullptr;
 bool g_installed = false;
 bool g_off = false;
-std::unordered_map<void*, Sent> g_sent;   // HOST: per snowball, the size last sent
+ue_wrap::ObjectMap<Sent> g_sent;   // HOST: per snowball, the size last sent
 ue_wrap::FVector g_before{};              // CLIENT: the size before this hit
 void* g_hitOn = nullptr;
 
@@ -110,15 +110,9 @@ void Install(N::Session* session) {
 }
 
 void Tick() {
-    if (g_off || !g_session || !g_session->connected() || !IsHost() || g_sent.empty()) return;
+    if (g_off || !g_session || !g_session->connected() || !IsHost() || g_sent.Empty()) return;
     const Clock::time_point now = Clock::now();
-    for (auto it = g_sent.begin(); it != g_sent.end();) {
-        void* const ball = it->first;
-        Sent& s = it->second;
-        if (!R::IsLive(ball)) {
-            it = g_sent.erase(it);
-            continue;
-        }
+    g_sent.ForEach([now](void* ball, Sent& s) {
         if (s.dirty && now - s.at >= kGap) {
             s.dirty = false;
             const ue_wrap::FVector scale = E::GetActorScale3D(ball);
@@ -129,8 +123,7 @@ void Tick() {
                 UE_LOGI("[SNOWSCALE] host: a snowball at %.3f -- the clients told", scale.X);
             }
         }
-        ++it;
-    }
+    });
 }
 
 void OnScale(const N::SnowballScalePayload& p) {
@@ -148,7 +141,7 @@ void OnScale(const N::SnowballScalePayload& p) {
 }
 
 void OnDisconnect() {
-    g_sent.clear();
+    g_sent.Clear();
     g_hitOn = nullptr;
 }
 

@@ -92,7 +92,7 @@ bool  g_installed     = false;    // InstallPostHook done (chain once, not per t
 
 struct PendingPlace {
     void*   actor = nullptr;
-    int32_t idx   = -1;
+    R::SlotId idx;
     int     tries = 0;   // net-pump ticks waited for the loadData Key restore
     // True when this entry is the actor a container extraction just materialised (the
     // extraction-in-flight latch was live at enqueue). Admitted at drain as a host-authoritative
@@ -231,7 +231,7 @@ void OnClientFinishSpawn(void* /*context*/, void* /*srcObj*/, void* result) {
             fromContainerExtract);
     }
     if (coop::dev::container_route_census::IsEnabled()) g_lastPlace.Set(actor);   // the census drill's read, armed by its row only
-    g_pending.push_back(PendingPlace{actor, R::InternalIndexOf(actor), 0, fromContainerExtract,
+    g_pending.push_back(PendingPlace{actor, R::SlotOf(actor), 0, fromContainerExtract,
                                      playerAuthored, coop::verb_birth::InVerb()});
     if (fromContainerExtract)
         UE_LOGI("[PROP-DROP] CLIENT enqueued container-EXTRACT birth actor=%p (admitted at drain)", actor);
@@ -467,7 +467,7 @@ void Tick(coop::net::Session* session) {
     std::vector<PendingPlace> keep;
     namespace probe = coop::dev::prop_birth_key_probe;
     for (PendingPlace& e : g_pending) {
-        if (!e.actor || !R::IsLiveByIndex(e.actor, e.idx)) {                          // died before drain
+        if (!e.actor || !R::IsLiveAt(e.actor, e.idx)) {                          // died before drain
             probe::NoteDrainExit(e.actor, "died-before-drain", e.tries, std::wstring());
             continue;
         }
@@ -667,6 +667,11 @@ void Tick(coop::net::Session* session) {
     g_pending.swap(keep);
 }
 
+bool DropWouldBeSuppressed() {
+    namespace WLE = coop::world_load_episode;
+    return WLE::InEpisode() || (WLE::InReconcileWindow() && WLE::ReconcileWindowIsLoadKind());
+}
+
 void NoteClientKeyedDestroy(const std::wstring& key) {
     UE_ASSERT_GAME_THREAD("prop_drop_intent::NoteClientKeyedDestroy");
     if (key.empty() || key == L"None") return;
@@ -684,7 +689,7 @@ ThrowState StateOf(void* actor) {
     UE_ASSERT_GAME_THREAD("prop_drop_intent::StateOf");
     if (!actor) return ThrowState::None;
     for (const PendingPlace& e : g_pending)
-        if (e.actor == actor && R::IsLiveByIndex(e.actor, e.idx)) return ThrowState::Queued;
+        if (e.actor == actor && R::IsLiveAt(e.actor, e.idx)) return ThrowState::Queued;
     for (ue_wrap::CachedObjRef& ref : g_sent) {
         if (!ref.Is(actor)) continue;   // a dead actor's entry matches nothing
         if (coop::element::Registry::Get().EidForActor(actor) == coop::element::kInvalidId) return ThrowState::Sent;

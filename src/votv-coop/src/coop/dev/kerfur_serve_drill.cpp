@@ -4,6 +4,7 @@
 
 #include "coop/config/config.h"
 #include "coop/dev/director/director.h"
+#include "coop/dev/director/routes.h"
 #include "coop/dev/kerfur_serve_drill_disc.h"
 #include "coop/dev/kerfur_serve_drill_internal.h"
 #include "coop/dev/kerfur_serve_drill_steps.h"
@@ -38,6 +39,7 @@
 #include <cwchar>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace coop::dev::kerfur_serve_drill {
 namespace {
@@ -54,16 +56,15 @@ using detail::kDisc;
 
 UE_FACT_FN(kRowActionName, "dev.kerfur_serve_drill", L"kerfurOmega_C", L"actionName", Declared);
 constexpr int      kTagVerb        = 0x4B535201;  // 'KSR' 1
-constexpr float    kAwayMinCm      = 1000.f;      // the client's pile, 10 to 30 m out
-constexpr float    kAwayMaxCm      = 3000.f;
-constexpr float    kApartCm        = 1000.f;      // and 10 m from the host, flat
-constexpr float    kNearHostCm     = 1000.f;      // the host's Omega spawns 2.5 m in front of it
+constexpr float    kAwayCm         = 1500.f;      // the client's place after follow: a ring about the host
+constexpr int      kAwayPoints     = 16;          // asked of that ring
+constexpr float    kNearHostCm    = 1000.f;      // the host's Omega spawns 2.5 m in front of it
 constexpr float    kHostReachCm    = 300.f;       // the client's walk to the host
 constexpr float    kReachCm        = 150.f;       // and up to the Omega's mirror, inside the use reach it commands from
 constexpr float    kFollowCm       = 200.f;       // settled by a player: the 100 uu MoveTo acceptance, the lag
 constexpr float    kDiscAsideCm    = 100.f;
 constexpr uint64_t kSettleMs       = 5000;        // one passing by leaves in under 2 s
-constexpr uint64_t kFollowWindowMs = 60000;       // from the client reaching its pile
+constexpr uint64_t kFollowWindowMs = 60000;       // from the client reaching its place
 constexpr uint64_t kVerbWindowMs   = 240000;      // a client verb reaching the host: the client's walks, aim and press
 constexpr uint64_t kQuietWindowMs  = 240000;      // the client's load tail
 constexpr uint64_t kMirrorWindowMs = 60000;       // the Omega's mirror, once the load tail quiesced
@@ -117,9 +118,9 @@ HostStep g_host = HostStep::WaitJoin;
 int g_joined = -1;
 bool g_watched = false;
 void* g_omega = nullptr;
-int32_t g_omegaIdx = -1;
+R::SlotId g_omegaIdx;
 void* g_hand = nullptr;
-int32_t g_handIdx = -1;
+R::SlotId g_handIdx;
 bool g_legB = false;
 uint64_t g_hostStepMs = 0;
 
@@ -149,7 +150,7 @@ bool TakeDisc() {
         HostInvalid("the host's hand did not come to hold the red disc");
         return false;
     }
-    g_handIdx = R::InternalIndexOf(g_hand);
+    g_handIdx = R::SlotOf(g_hand);
     return true;
 }
 
@@ -159,7 +160,7 @@ void JudgeReports() {
     bool has = true;
     const bool hasRead = K::ReadHasFloppy(g_omega, has);
     void* hand = HoldingActor(coop::players::Registry::Get().Local());
-    const bool kept = R::IsLiveByIndex(g_hand, g_handIdx) && hand == g_hand;
+    const bool kept = R::IsLiveAt(g_hand, g_handIdx) && hand == g_hand;
     uint8_t state = 0xFF, face = 0;
     K::ReadKerfurState(g_omega, state, face);
     g_legB = kept && hasRead && !has && state == kStateFollow;
@@ -178,7 +179,7 @@ void RunKill() {
     void* me = coop::players::Registry::Get().Local();
     coop::RemotePlayer* rp = coop::players::Registry::Get().Puppet(static_cast<uint8_t>(g_joined));
     void* client = (rp && rp->valid()) ? rp->GetActor() : nullptr;
-    if (!R::IsLiveByIndex(g_omega, g_omegaIdx) || !me) { HostInvalid("the Omega or my body is gone"); return; }
+    if (!R::IsLiveAt(g_omega, g_omegaIdx) || !me) { HostInvalid("the Omega or my body is gone"); return; }
     K::RunActionName(g_omega, me, L"kill");
     const bool killed = K::ReadKill(g_omega);
     void* target = K::ReadTargetActor(g_omega);
@@ -202,7 +203,7 @@ void OnVerbPost(const sg::Call& c) {
     if (!detail::VerbNameOf(c, name)) return;
     if (g_host == HostStep::WaitReports && _wcsicmp(name.c_str(), L"get_reports") == 0) {
         g_omega = c.object;
-        g_omegaIdx = R::InternalIndexOf(c.object);
+        g_omegaIdx = R::SlotOf(c.object);
         JudgeReports();
     } else if (g_host == HostStep::WaitIdle && _wcsicmp(name.c_str(), L"idle") == 0 && c.object == g_omega) {
         g_host = HostStep::Kill;
@@ -272,8 +273,8 @@ void* FindMirrorByHost() {
 // One command, as a player gives it: up to the mirror, the camera on it, then the radial dispatch itself
 // (setActionIndex, useSelectedAction), which the seat on the Omega's actionName cancels here and sends to the host.
 // No reflected call stands in for it: the drill measures what the host does for a command, not that route.
-bool Command(void* mirror, int32_t mirrorIdx, int32_t actionIndex, const char* verb) {
-    if (const char* bad = steps::WalkUpTo(mirror, kReachCm, kWalkDeadlineS)) {
+bool Command(void* mirror, R::SlotId mirrorIdx, int32_t actionIndex, const char* verb) {
+    if (const char* bad = steps::WalkUpTo(mirror, kReachCm, kWalkDeadlineS, /*carry=*/false)) {
         Invalid(bad);
         return false;
     }
@@ -284,7 +285,7 @@ bool Command(void* mirror, int32_t mirrorIdx, int32_t actionIndex, const char* v
     bool aimed = false, pressed = false;
     steps::Run([&] {
         void* me = coop::players::Registry::Get().Local();
-        aimed = steps::AimedAt(mirror) && R::IsLiveByIndex(mirror, mirrorIdx);
+        aimed = steps::AimedAt(mirror) && R::IsLiveAt(mirror, mirrorIdx);
         if (aimed)
             pressed = E::CallMainPlayerSetActionIndex(me, actionIndex) && E::CallMainPlayerUseSelectedAction(me);
         return true;
@@ -300,24 +301,31 @@ bool Command(void* mirror, int32_t mirrorIdx, int32_t actionIndex, const char* v
     return true;
 }
 
-// The client's pile 10 to 30 m from where it stands (beside the Omega) and 10 m from the host, walked to with the
-// director. Null on arrival, else the reason it did not.
-const char* WalkToPile(void* mirror) {
+// The client's place after follow, away from the host: the point of a ring about the host with the shortest route,
+// walked to with the director. Nothing the save holds is asked for there, so it is found wherever the game starts
+// the players. Null on arrival, else the reason it did not.
+const char* WalkAway(void* mirror) {
     std::shared_ptr<coop::director::BackgroundWalk> walk;
+    const char* bad = "the walk away was not started on the game thread";
     if (!steps::Run([&] {
             void* me = coop::players::Registry::Get().Local();
             ue_wrap::FVector host{};
-            coop::director::DirectorGoal goal;
-            if (!me || !BodyAt(0, host) ||
-                !coop::director::PickReachablePile(me, kAwayMinCm, kAwayMaxCm, goal, &host, kApartCm))
+            if (!me || !BodyAt(0, host)) {
+                bad = "this client's body or the host's place did not read";
                 return false;
-            UE_LOGI("[KERFUR-SERVE] client: Omega mirror %p commanded to follow -- walking to a pile at (%.0f,%.0f,%.0f), "
-                    "%.0f cm from the host", mirror, goal.targetPos.X, goal.targetPos.Y, goal.targetPos.Z,
-                    Dist(goal.targetPos, host));
-            walk = coop::director::StartBackgroundWalk(goal.targetPos, goal.reachCm, kWalkDeadlineS);
+            }
+            const std::vector<ue_wrap::FVector> ring =
+                coop::director::ReachableStandpoints(me, host, kAwayCm, kAwayPoints, kReachCm);
+            if (ring.empty()) {
+                bad = "no route reaches a point 15 m from the host";
+                return false;
+            }
+            UE_LOGI("[KERFUR-SERVE] client: Omega mirror %p commanded to follow -- walking to (%.0f,%.0f,%.0f), "
+                    "%.0f cm from the host", mirror, ring[0].X, ring[0].Y, ring[0].Z, Dist(ring[0], host));
+            walk = coop::director::StartBackgroundWalk(ring[0], kReachCm, kWalkDeadlineS);
             return true;
         }))
-        return "no nav-reachable pile 10 to 30 m away and 10 m from the host";
+        return bad;
     if (!walk || !steps::WaitGame([&] { return walk->state.load() != 0; }, (kWalkDeadlineS + 5) * 1000ull))
         return "the walk away did not end";
     return walk->state.load() == 1 ? nullptr : "the walk away did not arrive";
@@ -331,8 +339,8 @@ struct Watch {
 
 // Leg A, judged here from this client's own follow, which is the same moment on every build: where its mirror
 // settles on the host's pose stream, and the state the host's stream gives it there. Game thread.
-Judged JudgeFollow(void* mirror, int32_t mirrorIdx, Watch& w, uint64_t ms) {
-    if (!R::IsLiveByIndex(mirror, mirrorIdx)) return Judged::MirrorGone;
+Judged JudgeFollow(void* mirror, R::SlotId mirrorIdx, Watch& w, uint64_t ms) {
+    if (!R::IsLiveAt(mirror, mirrorIdx)) return Judged::MirrorGone;
     ue_wrap::FVector k{}, m{}, h{};
     const int me = coop::players::Registry::Get().LocalPeerId();
     if (!E::TryGetActorLocation(mirror, k) || !BodyAt(me, m) || !BodyAt(0, h)) return Judged::Unread;
@@ -346,7 +354,7 @@ Judged JudgeFollow(void* mirror, int32_t mirrorIdx, Watch& w, uint64_t ms) {
         uint8_t state = 0xFF, face = 0;
         K::ReadKerfurState(mirror, state, face);
         const bool pass = state == kStateFollow;
-        UE_LOGI("[KERFUR-SERVE] client: leg A %s -- the Omega settled %.0f cm from me, %.1f s after I reached my pile "
+        UE_LOGI("[KERFUR-SERVE] client: leg A %s -- the Omega settled %.0f cm from me, %.1f s after I reached my place "
                 "(%.0f cm from the host), in state %u%s", pass ? "PASS" : "FAIL", toMe, after, toHost,
                 static_cast<unsigned>(state), pass ? "" : ", not follow");
         if (!pass) coop::rig_verdict::Say(kVerdictTag, Outcome::Fail, "leg A: the Omega settled by me in state %u, "
@@ -355,13 +363,14 @@ Judged JudgeFollow(void* mirror, int32_t mirrorIdx, Watch& w, uint64_t ms) {
     }
     if (w.byHostSince && ms - w.byHostSince >= kSettleMs) {
         UE_LOGI("[KERFUR-SERVE] client: leg A FAIL -- the Omega I commanded settled %.0f cm from the host, %.1f s "
-                "after I reached my pile (%.0f cm from me)", toHost, after, toMe);
+                "after I reached my place (%.0f cm from me)", toHost, after, toMe);
         coop::rig_verdict::Say(kVerdictTag, Outcome::Fail, "leg A: the Omega settled %.0f cm from the host", toHost);
         return Judged::Over;
     }
     if (ms - w.startMs >= kFollowWindowMs) {
-        UE_LOGW("[KERFUR-SERVE] client: leg A UNDECIDED -- %llu s after I reached my pile the Omega is %.0f cm from me, "
-                "%.0f cm from the host", static_cast<unsigned long long>(kFollowWindowMs / 1000), toMe, toHost);
+        UE_LOGW("[KERFUR-SERVE] client: leg A UNDECIDED -- %llu s after I reached my place the Omega is %.0f cm "
+                "from me, %.0f cm from the host", static_cast<unsigned long long>(kFollowWindowMs / 1000), toMe,
+                toHost);
         coop::rig_verdict::Say(kVerdictTag, Outcome::Invalid, "leg A: undecided, the Omega is %.0f cm from me and "
                                "%.0f cm from the host", toMe, toHost);
         return Judged::Over;
@@ -384,10 +393,10 @@ DWORD WINAPI ClientThread(LPVOID) {
         return 0;
     }
     void* mirror = nullptr;
-    int32_t mirrorIdx = -1;
+    R::SlotId mirrorIdx;
     if (!WaitGame([&] {
             mirror = FindMirrorByHost();
-            if (mirror) mirrorIdx = R::InternalIndexOf(mirror);
+            if (mirror) mirrorIdx = R::SlotOf(mirror);
             return mirror != nullptr;
         }, kMirrorWindowMs)) {
         Invalid("no Omega mirror came by the host");
@@ -400,9 +409,9 @@ DWORD WINAPI ClientThread(LPVOID) {
 
     // The first command of this client to this Omega: its insert must read this client's hand, not the host's.
     if (!Command(mirror, mirrorIdx, kGetReportsIdx, "get_reports")) return 0;
-    // Follow is commanded within reach too, and the Omega then follows this client to its pile.
+    // Follow is commanded within reach too, and the Omega then follows this client to its place.
     if (!Command(mirror, mirrorIdx, kFollowIdx, "follow")) return 0;
-    if (const char* bad = WalkToPile(mirror)) {
+    if (const char* bad = WalkAway(mirror)) {
         Invalid(bad);
         return 0;
     }
@@ -485,7 +494,7 @@ void OnDisconnect() {
     g_host = HostStep::WaitJoin;
     g_joined = -1;
     g_omega = g_hand = nullptr;
-    g_omegaIdx = g_handIdx = -1;
+    g_omegaIdx = g_handIdx = {};
     g_legB = false;
     g_hostStepMs = 0;
     g_clientStarted.store(false);

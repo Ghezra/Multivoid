@@ -4,6 +4,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/mod_data/data_place.h"
 #include "coop/net/intent_bucket.h"
 #include "coop/net/protocol.h"
 #include "coop/net/refusal_tally.h"
@@ -12,7 +13,6 @@
 
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/core/paths.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
@@ -64,11 +64,11 @@ std::wstring Key(AW::Kind kind, const std::wstring& name) {
     return k;
 }
 
-// <mod data>/coop_awards/<slot>.txt, empty for a slot that is not one path component (or none: a New Game not saved yet,
+// coop_awards/<slot>.txt in the personal folder (coop/mod_data/data_place), empty for a slot that is not one path component (or none: a New Game not saved yet,
 // whose record is kept in memory only).
 fs::path RecordPath(const std::wstring& slot) {
     if (slot.empty() || slot == L"." || slot == L".." || slot.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos) return {};
-    const std::wstring base = ue_wrap::paths::ModDataDir();
+    const std::wstring& base = coop::data_place::PersonalDir();
     if (base.empty()) return {};
     return fs::path(base) / L"coop_awards" / (slot + L".txt");
 }

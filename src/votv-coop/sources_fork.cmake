@@ -12,7 +12,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/creatures/kerfur_reports_guard.cpp
     src/coop/creatures/scout_target.cpp
     src/coop/world/bed_fire.cpp
-    src/coop/world/sleep_events.cpp
     src/coop/world/skullzone_sync.cpp
     src/coop/world/argy_spawner.cpp
     src/coop/world/church_state_sync.cpp

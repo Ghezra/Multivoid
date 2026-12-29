@@ -76,7 +76,7 @@ N::Session* g_session = nullptr;
 // CLIENT: the drag this player carries, its last place and how it flew.
 ue_wrap::CachedObjRef g_drag;
 void* g_dragRaw = nullptr;              // the same, by address and slot: at its end the ref reads null
-int32_t g_dragIdx = -1;
+R::SlotId g_dragIdx;
 ue_wrap::FVector g_dragAt{};
 float g_dragYaw = 0.f;
 bool g_dragFollow = false;
@@ -88,7 +88,7 @@ struct Carry {
     std::wstring cls;
     ue_wrap::FVector at{};
     void* shown = nullptr;     // the drag shown in its puppet's hands, which every client mirrors
-    int32_t shownIdx = -1;
+    R::SlotId shownIdx;
 };
 uint64_t g_takeAskedMs = 0;   // CLIENT: when this player asked a pick-up: the host's shown drag born soon after is hidden
 Carry g_carry[N::kMaxPeers];
@@ -159,7 +159,7 @@ bool MakeErie(int slot, const ue_wrap::FVector& at, float yaw, bool follow) {
     }
     if (!E::FinishDeferredSpawn(erie, at, ue_wrap::FRotator{0.f, yaw, 0.f})) return false;
     // The living Erie is a creature: the spawn catch's drain (npc_world_enum) enrols this one and tells every client.
-    if (c.shown && R::IsLiveByIndex(c.shown, c.shownIdx)) E::DestroyActor(c.shown);
+    if (c.shown && R::IsLiveAt(c.shown, c.shownIdx)) E::DestroyActor(c.shown);
     c = Carry{};
     return true;
 }
@@ -188,7 +188,7 @@ void ShowCarried(int slot, uint8_t form, float rep) {
     coop::world_actor_sync::HostEnroll(drag);
     const bool held = E::AttachActorToActorKeepWorld(drag, body, false);
     g_carry[slot].shown = drag;
-    g_carry[slot].shownIdx = R::InternalIndexOf(drag);
+    g_carry[slot].shownIdx = R::SlotOf(drag);
     UE_LOGI("erie_carry_sync: HOST slot %d's carried Erie shown in its hands for every client (held=%d)", slot, held ? 1 : 0);
 }
 
@@ -252,10 +252,10 @@ void AskLand() {
 // CLIENT: this player's drag ended: it landed. The Erie it would make here is the host's to make (coop/world/shared_births
 // refuses it), so the landing is asked.
 void OnDragEnd(const coop::element::death_seam::ActorEnd& end) {
-    if (!g_dragRaw || end.actor != g_dragRaw || end.actorIndex != g_dragIdx || end.streamedOut || !IsClient()) return;
+    if (!g_dragRaw || end.actor != g_dragRaw || !(end.slot == g_dragIdx) || end.streamedOut || !IsClient()) return;
     g_drag.Set(nullptr);
     g_dragRaw = nullptr;
-    g_dragIdx = -1;
+    g_dragIdx = {};
     AskLand();
 }
 
@@ -381,7 +381,7 @@ void OnTakeAnswer(bool granted, uint8_t form) {
     if (held) {
         g_drag.Set(drag);
         g_dragRaw = drag;
-        g_dragIdx = R::InternalIndexOf(drag);
+        g_dragIdx = R::SlotOf(drag);
         E::TryGetActorLocation(drag, g_dragAt);
         ++g_held;
     } else {
@@ -415,7 +415,7 @@ void OnDisconnect() {
     g_takeAskedMs = 0;
     g_drag.Set(nullptr);
     g_dragRaw = nullptr;
-    g_dragIdx = -1;
+    g_dragIdx = {};
     for (Carry& c : g_carry) c = Carry{};
     g_session = nullptr;
 }

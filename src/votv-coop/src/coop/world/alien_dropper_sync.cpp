@@ -16,6 +16,8 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/cached_obj_ref.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
@@ -27,7 +29,6 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
-#include <unordered_map>
 
 namespace coop::alien_dropper_sync {
 namespace {
@@ -51,7 +52,7 @@ constexpr float kHealSeconds = 0.1f;
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
-std::unordered_map<void*, int> g_said;   // HOST: each dropper's hints so far
+ue_wrap::ObjectMap<int> g_said;   // HOST: each dropper's hints so far
 R::ParamOffset g_context{L"__WorldContext"};
 uint32_t g_taken = 0;
 bool g_healArmed = false;
@@ -62,9 +63,10 @@ bool Off() {
 }
 
 bool IsDropper(void* obj) {
-    static void* s_cls = nullptr;
-    if (!s_cls) s_cls = R::FindClass(kDropper);
-    return obj && s_cls && R::IsLive(obj) && R::IsDescendantOfAny(R::ClassOf(obj), &s_cls, 1);
+    static ue_wrap::CachedObjRef s_cls;
+    if (!s_cls.Alive()) s_cls.Set(R::FindClass(kDropper));
+    void* const cls = s_cls.Raw();
+    return obj && cls && R::IsLive(obj) && R::IsDescendantOfAny(R::ClassOf(obj), &cls, 1);
 }
 
 // HOST: a hint whose world context is a dropper is that dropper's next hint; its index goes to every client.
@@ -77,7 +79,7 @@ sg::Verdict OnAddHintPre(const sg::Call& c) {
     if (!s || !s->connected() || s->role() != N::Role::Host) return sg::Verdict::Run;
     const int n = ++g_said[ctx];
     if (n > 3) return sg::Verdict::Run;
-    if (n == 3) g_said.erase(ctx);
+    if (n == 3) g_said.Erase(ctx);
     N::EventCuePayload p{};
     p.cueId = kCueDropperHint;
     p.x = static_cast<float>(n);
@@ -142,7 +144,7 @@ bool OnCue(const N::EventCuePayload& p) {
 }
 
 void OnDisconnect() {
-    g_said.clear();
+    g_said.Clear();
     g_healArmed = false;
     g_session.store(nullptr, std::memory_order_release);
 }

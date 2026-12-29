@@ -157,8 +157,20 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/hostmove_probe.cpp
     src/coop/dev/rejoininv_probe.cpp
     src/coop/dev/atvspawn_probe.cpp
-    src/coop/dev/ragdoll_body_drill_outfit.cpp
     src/coop/dev/window_drill_hand.cpp
     src/coop/dev/camera_lane_drill.cpp
     src/coop/dev/photo_tape_drill.cpp
+    src/coop/dev/prop_act_port_drill.cpp
+    src/coop/dev/prop_act_port_drill_host.cpp
+    src/coop/dev/prop_act_port_drill_peers.cpp
+    src/coop/dev/prop_act_port_drill_consume.cpp
+    src/coop/dev/prop_act_port_drill_kitchen.cpp
+    src/coop/dev/prop_act_port_drill_stock.cpp
+    src/coop/dev/prop_act_port_drill_usedon.cpp
+    src/coop/dev/prop_act_port_drill_hostact.cpp
+    src/coop/dev/prop_act_port_drill_gadget.cpp
+    src/coop/dev/prop_act_port_drill_touch.cpp
+    src/coop/dev/prop_act_port_drill_self.cpp
+    src/coop/dev/prop_act_port_drill_curio.cpp
+    src/coop/dev/prop_act_port_drill_critter.cpp
 )

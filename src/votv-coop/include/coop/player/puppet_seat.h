@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include "ue_wrap/core/slot_id.h"
 #include "ue_wrap/core/types.h"
 
 #include <cstdint>
@@ -18,10 +19,10 @@
 
 namespace coop::puppet_seat {
 
-// Resolves seat `seatIndex` of the ATV filed under `key`: the live ATV, its object index and the seat's world transform.
+// Resolves seat `seatIndex` of the ATV filed under `key`: the live ATV, its SlotId and the seat's world transform.
 // False when there is no live ATV or no seat transform (atv_seat_table::ResolveSeat).
-using Resolver = bool (*)(const std::wstring& key, uint8_t seatIndex, void*& atv, int32_t& atvIdx, ue_wrap::FVector& loc,
-                          ue_wrap::FRotator& rot);
+using Resolver = bool (*)(const std::wstring& key, uint8_t seatIndex, void*& atv, ue_wrap::reflection::SlotId& atvIdx,
+                          ue_wrap::FVector& loc, ue_wrap::FRotator& rot);
 void SetResolver(Resolver fn);
 
 // A chair a peer sits on (coop/player/chair_seat) is filed under a key that starts with this, and resolved by the chair

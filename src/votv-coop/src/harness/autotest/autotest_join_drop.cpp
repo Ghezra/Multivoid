@@ -45,7 +45,7 @@ void Check(bool ok, const char* what) {
 
 struct Stick {
     void* actor = nullptr;
-    int32_t idx = -1;
+    R::SlotId slot;
 };
 
 // A stick 3 m up beside this player, given `life` seconds when above zero. The spawner calls the engine's spawn
@@ -61,7 +61,7 @@ Stick SpawnStick(float side, float life) {
         s.actor = E::SpawnActor(cls, {me.X + 200.f, me.Y + side, me.Z + 300.f});
     }
     if (!s.actor) return s;
-    s.idx = R::InternalIndexOf(s.actor);
+    s.slot = R::SlotOf(s.actor);
     if (life > 0.f) E::SetActorLifeSpan(s.actor, life);
     float left = 0.f;
     E::TryGetActorLifeSpan(s.actor, left);
@@ -70,7 +70,7 @@ Stick SpawnStick(float side, float life) {
     return s;
 }
 
-bool Live(const Stick& s) { return s.actor && R::IsLiveByIndex(s.actor, s.idx); }
+bool Live(const Stick& s) { return s.actor && R::IsLiveAt(s.actor, s.slot); }
 
 }  // namespace
 

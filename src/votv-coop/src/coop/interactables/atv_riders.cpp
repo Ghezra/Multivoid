@@ -53,13 +53,13 @@ void HostKerfurSteps(const coop::atv_seat_table::Change& c) {
     // it, gets off as the ATV's own dismount sends it.
     const bool passengerEdge = c.passengerAfter != 0xFF && c.passengerBefore != c.passengerAfter;
     const bool riderEdge = c.passengerAfter != 0xFF && c.riderAfter != 0 && c.riderBefore != c.riderAfter;
-    if ((passengerEdge || riderEdge) && R::IsLiveByIndex(c.actor, c.actorIdx) && ue_wrap::atv::GetSittingKerfur(c.actor) &&
+    if ((passengerEdge || riderEdge) && R::IsLiveAt(c.actor, c.actorIdx) && ue_wrap::atv::GetSittingKerfur(c.actor) &&
         ue_wrap::atv::ReleaseKerfurs(c.actor)) {
         ++g_bumps;
         UE_LOGI("atv_riders: a player rides behind the driver of %ls -- its kerfur is off", c.key->c_str());
     }
     if (c.occupantBefore == c.occupantAfter) return;
-    const bool live = R::IsLiveByIndex(c.actor, c.actorIdx);
+    const bool live = R::IsLiveAt(c.actor, c.actorIdx);
     if (IsClientSlot(c.occupantBefore)) {
         if (live) {
             if (ue_wrap::atv::ReleaseKerfurs(c.actor)) {

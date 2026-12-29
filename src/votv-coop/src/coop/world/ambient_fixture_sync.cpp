@@ -83,7 +83,7 @@ bool IsHost() {
 
 // HOST: each fixture by its actor: its number and place, the key a branch's nest was born with, and what still has to go out.
 struct Known {
-    int32_t  index = -1;
+    R::SlotId  index;
     Payload  wire{};
     bool     placed = false;
     bool     keyKnown = false;     // a branch: wire.birthKey holds the key
@@ -103,7 +103,7 @@ bool g_keylessSaid = false;
 
 // ---- HOST ----
 
-Known& Ensure(void* obj, int32_t index, uint8_t family) {
+Known& Ensure(void* obj, R::SlotId index, uint8_t family) {
     auto it = g_known.find(obj);
     if (it != g_known.end() && it->second.index != index) {
         g_known.erase(it);  // the slot was taken by another actor at this address; the old one's death is dropped by its index
@@ -146,8 +146,8 @@ void OnGetBeePost(const SG::Call& call) {
         }
         return;
     }
-    const int32_t index = R::InternalIndexOf(call.object);
-    if (index < 0) return;
+    const R::SlotId index = R::SlotOf(call.object);
+    if (!index.Valid()) return;
     Known& k = Ensure(call.object, index, fam::kBranch);
     RecordKey(k, key);
     k.holdUntil = 0;  // the load's own getBee has come
@@ -158,8 +158,8 @@ void OnLoadDataPost(const SG::Call& call) {
     std::wstring key;
     void* hive = nullptr;
     if (!AC::ReadBranch(call.object, key, hive) || key.empty()) return;
-    const int32_t index = R::InternalIndexOf(call.object);
-    if (index < 0) return;
+    const R::SlotId index = R::SlotOf(call.object);
+    if (!index.Valid()) return;
     Known& k = Ensure(call.object, index, fam::kBranch);
     if (!k.keyKnown) k.holdUntil = g_tick + 1;
     RecordKey(k, key);
@@ -232,7 +232,7 @@ void DrainHost() {
             g_known.erase(it);
             continue;
         }
-        if (!R::IsLiveByIndex(e.obj, e.index)) continue;
+        if (!R::IsLiveAt(e.obj, e.index)) continue;
         if (family == fam::kGrave && RED::Is(RED::Red::Grave)) continue;
         const bool fresh = !g_known.count(e.obj);
         Known& k = Ensure(e.obj, e.index, family);
@@ -369,9 +369,9 @@ void HostTick(coop::net::Session& s) {
 
 struct Ref {
     void*   obj = nullptr;
-    int32_t index = -1;
+    R::SlotId index;
 };
-bool Live(const Ref& r) { return r.obj && R::IsLiveByIndex(r.obj, r.index); }
+bool Live(const Ref& r) { return r.obj && R::IsLiveAt(r.obj, r.index); }
 
 // A copy of a host fixture, or a loaded branch bound to it, and the nest a branch still waits for.
 struct Copy {
@@ -383,7 +383,7 @@ struct Copy {
 
 std::vector<Payload> g_inbox;
 std::unordered_map<uint32_t, Copy> g_copies;     // by the host's number; bound branches too
-std::unordered_map<void*, int32_t> g_spawned;    // the copies this lane made, with their slots
+std::unordered_map<void*, R::SlotId> g_spawned;  // the copies this lane made, with their slots
 std::vector<Ref> g_loadCandidates;               // the branches born before the load edge
 std::unordered_map<std::wstring, Ref> g_loaded;  // the loaded branches by the key their save gave them, until bound
 std::vector<Ref> g_shipCandidates;               // the warp arrows born before the load edge
@@ -395,9 +395,8 @@ bool g_retryNest = false;                        // a nest was born: ask for the
 uint64_t g_keyVersionSeen = 0;
 bool g_anyWant = false;
 
-// A copy, or a loaded branch bound to one, that ended: IsLiveByIndex compares a slot's pointer and flags and no serial, so a
-// slot taken again at the same address would pass for it. No reference to it outlives its end.
-void ForgetEnded(void* obj, int32_t index) {
+// A copy, or a loaded branch bound to one, that ended. No reference to it outlives its end.
+void ForgetEnded(void* obj, R::SlotId index) {
     const auto sp = g_spawned.find(obj);
     if (sp != g_spawned.end() && sp->second == index) g_spawned.erase(sp);
     for (auto it = g_copies.begin(); it != g_copies.end();) {
@@ -628,7 +627,7 @@ void ApplyInbox() {
                 UE_LOGW("ambient_fixture_sync: fixture %u family=%u did not spawn", p.id, p.family);
                 continue;
             }
-            c.actor = Ref{copy, R::InternalIndexOf(copy)};
+            c.actor = Ref{copy, R::SlotOf(copy)};
             g_spawned[copy] = c.actor.index;
             if (grave) UE_LOGI("ambient_fixture_sync: grave %u copy spawned", p.id);
             else ++(ship ? g_counters.shipCopies : branch ? g_counters.branchCopies : g_counters.holeCopies);
@@ -686,7 +685,7 @@ void* ActorOf(uint32_t number) {
     const bool any = RED::Is(RED::Red::Kind);  // [dev] red: the number is not checked to name a grave
     for (const auto& [obj, k] : g_known)
         if (k.wire.id == number && (any || k.wire.family == fam::kGrave))
-            return R::IsLiveByIndex(obj, k.index) ? obj : nullptr;
+            return R::IsLiveAt(obj, k.index) ? obj : nullptr;
     return nullptr;
 }
 
@@ -757,7 +756,7 @@ void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
     g_counters = Counters{};
     if (g_session.load() && g_session.load()->role() == coop::net::Role::Client) {
         for (const auto& kv : g_spawned)
-            if (R::IsLiveByIndex(kv.first, kv.second)) AC::Destroy(kv.first);
+            if (R::IsLiveAt(kv.first, kv.second)) AC::Destroy(kv.first);
     }
     g_known.clear();
     g_nextId = 1;

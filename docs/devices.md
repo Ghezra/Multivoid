@@ -220,7 +220,7 @@ spends its author's arrival budget like an edit and, past it, waits in the pen r
 once. The pen holds eight per author (a ninth evicts the oldest, said), each author has at most 64 transfers in flight (its
 own oldest given up past that), and the wait ends after thirty seconds or when the thrower leaves: the empty copy is then
 published. A peer that joins during a transfer gets the container from the fan-out that completes it. A container the host
-throws publishes its contents at the express, since the mirrors are born empty, retrying while its slot is not readable.
+throws publishes its contents at the express, since the mirrors are born empty, retrying while its slot is not readable. A guest's ask to pocket or hold a container waits while its contents have not gone to that guest, or it would file the container empty (`container_contents_sync::OwedToSlot`; `kerfur_colour_drill` held, red `omega_red=box`) `[V]`; for a box another guest has just thrown the same `[?]`.
 
 Applying a slice raw-writes the receiver's own array slot and then re-derives everything a setter owns through the game's own
 verbs (the volume and mass recalculation, the display-name rebuild). The add verb cannot be the apply verb: it takes a live
@@ -497,7 +497,7 @@ above and the drone's host-only sale.
 | a spilled liquid's decal | the host | a client's spill from its hand and its wipe are requests |
 | the drone | the host | a timed transform stream; the client's tick and physics off |
 | a car battery charger's clips, a loose ATV battery's charge | the host | a row when the clips change, and a charge every 2 s while it moves; a client's clip move is asked |
-| a battery charger's four slots | the host | a row when a slot fills or empties and every 2 s while a charge moves; a client's put is told, its take asked |
+| a battery charger's four slots | the host | told at a put, a take and to a joiner; a client's put and take are asked ([props-switches.md](props-switches.md)) |
 | a woodchipper's fuel and on/off | the host | a client's pour and press are intents the host judges; the host's state when it changes and every second while its fuel moves |
 | the robot cleaner (`prop_roomba_C`, and the MX cleaner `prop_roomba_mx_C`, which runs its graph) | the host | it drives by physics, so a client refuses its tick and pickup at the script gate; the host watches `use` (the switch's press and the save's load both end in it), sends each change of `active` as `RoombaState` and claims the drive while it runs, so copies follow the pose stream; a client's press is a `RoombaIntent` the host judges by reach; a state that outruns its copy is held until the bind, and a joiner gets every cleaner's state at its ready edge (`coop/props/roomba_sync`) `[?]` (`harness/autotest/autotest_roomba.cpp`, `roomba_drill`) |
 

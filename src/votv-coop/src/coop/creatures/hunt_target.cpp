@@ -152,7 +152,7 @@ bool g_listening = false;
 bool g_met = false;   // the hunters that stood when this link came up are enrolled
 struct Born {
     void* actor;
-    int32_t idx;
+    R::SlotId idx;
     const Hunter* h;
 };
 std::vector<Born> g_born;                                // born since the last tick, or their seam not ready yet
@@ -297,23 +297,23 @@ void OnClassAppeared(void*, void* cls, void*) {
     if (const Hunter* const h = HunterOfClass(cls)) g_hunterOf[cls] = h;
 }
 void OnClassUnlisted(void*, void* cls, uint64_t) { g_hunterOf.erase(cls); }
-void OnCreated(void*, void* obj, void* cls, int32_t index) {
+void OnCreated(void*, void* obj, void* cls, int32_t) {
     if (!g_met || g_hunterOf.empty()) return;
     const auto it = g_hunterOf.find(cls);
-    if (it != g_hunterOf.end()) g_born.push_back({obj, index, it->second});
+    if (it != g_hunterOf.end()) g_born.push_back({obj, R::SlotOf(obj), it->second});
 }
 
 void MeetStanding() {
     for (const auto& [cls, h] : g_hunterOf)
         ue_wrap::object_index::ForEachInstance(
-            cls, [](void* ctx, void* o, int32_t i) { g_born.push_back({o, i, static_cast<const Hunter*>(ctx)}); },
+            cls, [](void* ctx, void* o, int32_t) { g_born.push_back({o, R::SlotOf(o), static_cast<const Hunter*>(ctx)}); },
             const_cast<Hunter*>(h));
 }
 
 void EnrolBorn() {
     std::vector<Born> wait;
     for (const Born& b : g_born) {
-        if (!R::IsLiveByIndex(b.actor, b.idx) || R::NameStartsWith(R::NameOf(b.actor), L"Default__") || Off(*b.h)) continue;
+        if (!R::IsLiveAt(b.actor, b.idx) || R::NameStartsWith(R::NameOf(b.actor), L"Default__") || Off(*b.h)) continue;
         const uint8_t seams = SeamsOf(*b.h);
         if (SP::ServePicked(b.actor, b.h->pick ? b.h->pick : &Pick, seams)) continue;
         if (!SP::SeamsReady(seams) && !SP::SeamsRefused(seams)) wait.push_back(b);

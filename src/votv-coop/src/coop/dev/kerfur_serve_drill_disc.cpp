@@ -10,6 +10,7 @@
 #include "coop/dev/kerfur_serve_drill_internal.h"
 #include "coop/dev/kerfur_serve_drill_disc_judge.h"
 #include "coop/dev/kerfur_serve_drill_steps.h"
+#include "coop/dev/kerfur_serve_drill_task.h"
 #include "coop/dev/spawn_npc.h"
 #include "coop/dispatch/event_feed.h"
 #include "coop/net/protocol.h"
@@ -25,6 +26,7 @@
 #include "ue_wrap/actors/inventory.h"
 #include "ue_wrap/actors/kerfur.h"
 #include "ue_wrap/actors/prop.h"
+#include "ue_wrap/actors/puppet.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
@@ -151,12 +153,13 @@ enum class HostStep { WaitJoin, WaitOmega, WaitBefore, WaitAfter, WaitSecond, Do
 HostStep g_host = HostStep::WaitJoin;
 int g_joined = -1;
 void* g_omega = nullptr;
-int32_t g_omegaIdx = -1;
+R::SlotId g_omegaIdx;
 uint64_t g_hostStepMs = 0;
 // The client's before line.
 std::string g_clientCls, g_clientKey, g_clientDiscs;
 Side g_before;
 bool g_verbRan = false, g_verbHas = false, g_verbHasRead = false;
+bool g_heldStill = false;  // busy: the Omega's movement is off since it took its job
 uint8_t g_verbState = 0xFF;
 std::string g_afterRest, g_secondRest;
 uint32_t g_carries0 = 0, g_pub0 = 0;   // the carry's counts at the snapshot: the press is judged against them
@@ -300,12 +303,28 @@ void HostFinishSecond() {
                            "leg D: the carried disc was consumed once and the second press was refused, its disc kept");
 }
 
+// busy: the second press is sent along the first press's aim, and an Omega on its job walks off to the task's dish.
+// Its movement is stopped once it is on the job; the job, and the refusal it brings, stay.
+void HoldStill() {
+    uint8_t state = 0xFF, face = 0;
+    if (!K::ReadKerfurState(g_omega, state, face) || state < 3 || state > 5) return;
+    ue_wrap::puppet::DisableMovementTick(g_omega);
+    g_heldStill = true;
+    UE_LOGI("[KERFUR-SERVE] host: my Omega is on its job (state %u) -- its movement is off, so it stays in the "
+            "client's aim", static_cast<unsigned>(state));
+}
+
 void TickHost(coop::net::Session* s, uint64_t ms) {
     if (g_host == HostStep::Done) return;
     if (g_host == HostStep::WaitJoin) {
         for (int i = 1; i < static_cast<int>(coop::players::kMaxPeers); ++i)
             if (s->IsSlotWorldReady(i) && coop::prop_snapshot::IsBracketClosed(i)) {
                 g_joined = i;
+                if (const char* bad = GiveTaskOfDay()) {  // before the Omega is born
+                    detail::HostInvalid(bad, kVerdictTag);
+                    g_host = HostStep::Done;
+                    return;
+                }
                 coop::dev::spawn_npc::SpawnKerfurOmega();
                 UE_LOGI("[KERFUR-SERVE] host: slot %d's join is over -- spawned an Omega in front of me, staying here", i);
                 g_hostStepMs = ms;
@@ -316,7 +335,7 @@ void TickHost(coop::net::Session* s, uint64_t ms) {
     }
     if (g_host == HostStep::WaitOmega) {
         if ((g_omega = FindOwnOmega())) {
-            g_omegaIdx = R::InternalIndexOf(g_omega);
+            g_omegaIdx = R::SlotOf(g_omega);
             UE_LOGI("[KERFUR-SERVE] host: my Omega is %p", g_omega);
             g_hostStepMs = ms;
             g_host = HostStep::WaitBefore;
@@ -326,11 +345,12 @@ void TickHost(coop::net::Session* s, uint64_t ms) {
         }
         return;
     }
-    if (!R::IsLiveByIndex(g_omega, g_omegaIdx)) {
+    if (!R::IsLiveAt(g_omega, g_omegaIdx)) {
         detail::HostInvalid("my Omega is gone", kVerdictTag);
         g_host = HostStep::Done;
         return;
     }
+    if (V() == Variant::Busy && g_verbRan && !g_heldStill) HoldStill();
     if (g_host == HostStep::WaitBefore) {
         std::string rest;
         if (DC::SeenRestOf(kBeforeLine, &rest)) {
@@ -388,7 +408,7 @@ struct Before {
     std::string per;
     uint8_t state = 0xFF;
     void* held = nullptr;   // the hand's disc, and its slot: the press is measured against this one, not its class
-    int32_t heldIdx = -1;
+    R::SlotId heldIdx;
 };
 
 // What this client's own machine did with the host's answers, counted before a press and read after it: the hints the
@@ -405,9 +425,9 @@ Counted CountNow() {
 
 // The busy variant: right after the consumed press the Omega is on its job, so a second press with another disc in hand
 // is refused by the host before anything is built. The second disc must be kept, a refusal shown, nothing consumed.
-void SecondPress(void* mirror, int32_t mirrorIdx) {
+void SecondPress(void* mirror, R::SlotId mirrorIdx) {
     void* second = nullptr;
-    int32_t secondIdx = -1;
+    R::SlotId secondIdx;
     if (!Run([&] {
             void* me = coop::players::Registry::Get().Local();
             void* cls = R::FindClass(DiscClass());
@@ -417,7 +437,7 @@ void SecondPress(void* mirror, int32_t mirrorIdx) {
             bool collected = false;
             if (!(disc && E::CallMainPlayerHoldObject(me, disc, collected) && collected)) return false;
             second = detail::HoldingActor(me);
-            secondIdx = second ? R::InternalIndexOf(second) : -1;
+            secondIdx = second ? R::SlotOf(second) : R::SlotId{};
             return second != nullptr;
         })) {
         Invalid("the client's second disc did not come into the hand");
@@ -431,7 +451,7 @@ void SecondPress(void* mirror, int32_t mirrorIdx) {
     Counted c2;
     Run([&] {
         void* me = coop::players::Registry::Get().Local();
-        aimed = AimedAt(mirror) && R::IsLiveByIndex(mirror, mirrorIdx);
+        aimed = AimedAt(mirror) && R::IsLiveAt(mirror, mirrorIdx);
         if (!aimed) return true;
         c2 = CountNow();
         pressed = E::CallMainPlayerSetActionIndex(me, kGetReportsIdx) && E::CallMainPlayerUseSelectedAction(me);
@@ -441,17 +461,17 @@ void SecondPress(void* mirror, int32_t mirrorIdx) {
         Invalid(!aimed ? "the aim was lost before the second press" : "the second press did not dispatch");
         return;
     }
-    const bool answered = WaitGame([&] {
-        const Counted now = CountNow();
-        return g_localBodyRan.load(std::memory_order_acquire) ||
-               now.consumed + now.misses + now.refusals > c2.consumed + c2.misses + c2.refusals;
-    }, kAnswerWindowMs);
-    if (!answered && Alive())
-        UE_LOGW("[KERFUR-SERVE] client: the host's answer to the second press did not come in %llu s",
-                static_cast<unsigned long long>(kAnswerWindowMs / 1000));
+    if (!WaitGame([&] {
+            const Counted now = CountNow();
+            return g_localBodyRan.load(std::memory_order_acquire) ||
+                   now.consumed + now.misses + now.refusals > c2.consumed + c2.misses + c2.refusals;
+        }, kAnswerWindowMs)) {
+        Invalid("the host's answer to the second press (a refusal, or a disc consumed) did not come in 30 s");
+        return;
+    }
     Run([&] {
         const Counted c3 = CountNow();
-        const bool kept = R::IsLiveByIndex(second, secondIdx);
+        const bool kept = R::IsLiveAt(second, secondIdx);
         const uint64_t refusals = c3.refusals - c2.refusals, consumed = c3.consumed - c2.consumed;
         UE_LOGI("[KERFUR-SERVE] client: second press -- my second disc is %s, refusals shown=%llu, discs consumed=%llu",
                 kept ? "still here" : "GONE", static_cast<unsigned long long>(refusals),
@@ -463,7 +483,7 @@ void SecondPress(void* mirror, int32_t mirrorIdx) {
 
 DWORD WINAPI ClientThread(LPVOID) {
     void* mirror = nullptr;
-    int32_t mirrorIdx = -1;
+    R::SlotId mirrorIdx;
     Run([] { DC::SeenHas(kSnapLine); return true; });  // starts the chat history's recording
     if (!WaitGame([] { return coop::join_membership_sweep::HasLoadTailQuiesced(); }, kQuietWindowMs)) {
         Invalid("the load tail never quiesced");
@@ -475,19 +495,13 @@ DWORD WINAPI ClientThread(LPVOID) {
     }
     if (!WaitGame([&] {
             mirror = detail::FindMirrorByHost();
-            if (mirror) mirrorIdx = R::InternalIndexOf(mirror);
+            if (mirror) mirrorIdx = R::SlotOf(mirror);
             return mirror != nullptr;
         }, kMirrorWindowMs)) {
         Invalid("no Omega mirror came by the host");
         return 0;
     }
     g_clientMirror.store(mirror, std::memory_order_release);
-
-    // Within reach of the mirror, before the disc: the director's walk clears the hand first.
-    if (const char* bad = steps::WalkUpTo(mirror, kReachCm, kWalkDeadlineS)) {
-        Invalid(bad);
-        return 0;
-    }
 
     // The client's own red disc in hand, by the game's own pickup, as the host's drill takes its own.
     Before b;
@@ -511,6 +525,11 @@ DWORD WINAPI ClientThread(LPVOID) {
         return 0;
     }
 
+    // Within reach of the mirror, the disc carried there.
+    if (const char* bad = steps::WalkUpTo(mirror, kReachCm, kWalkDeadlineS, /*carry=*/true)) {
+        Invalid(bad);
+        return 0;
+    }
     if (!AimFan(mirror, mirrorIdx)) {
         if (Alive()) Invalid("no aim of the fan put the trace and the look-at on the Omega's mirror");
         return 0;
@@ -522,7 +541,7 @@ DWORD WINAPI ClientThread(LPVOID) {
         void* hand = detail::HoldingActor(me);
         b.cls = hand ? Narrow(R::ClassNameOf(hand)) : "";
         b.held = hand;
-        b.heldIdx = hand ? R::InternalIndexOf(hand) : -1;
+        b.heldIdx = hand ? R::SlotOf(hand) : R::SlotId{};
         b.key = hand ? Narrow(ue_wrap::prop::GetKeyString(hand)) : "";
         b.item = Narrow(ue_wrap::inventory::ReadHeldItemName());
         const Discs d = CountDiscs();
@@ -585,21 +604,24 @@ DWORD WINAPI ClientThread(LPVOID) {
     // The host's answer, on a signal the client's own machine raises: the answer acted on (a disc destroyed, or a
     // consume-miss), a refusal shown, or for a disc the game refuses the hint the host routed back. A press the
     // client's own copy ran sends nothing, so that ends the wait as well.
-    const bool answered = WaitGame([&] {
-        const Counted now = CountNow();
-        return g_localBodyRan.load(std::memory_order_acquire) ||
-               (V() == Variant::Wh ? now.feedback > c0.feedback
-                                   : now.consumed + now.misses + now.refusals > c0.consumed + c0.misses + c0.refusals);
-    }, kAnswerWindowMs);
-    if (!answered && Alive())
-        UE_LOGW("[KERFUR-SERVE] client: the host's answer to the press did not come in %llu s",
-                static_cast<unsigned long long>(kAnswerWindowMs / 1000));
+    if (!WaitGame([&] {
+            const Counted now = CountNow();
+            return g_localBodyRan.load(std::memory_order_acquire) ||
+                   (V() == Variant::Wh
+                        ? now.feedback > c0.feedback
+                        : now.consumed + now.misses + now.refusals > c0.consumed + c0.misses + c0.refusals);
+        }, kAnswerWindowMs)) {
+        Invalid(V() == Variant::Wh ? "the host's answer to the press (the game's hint) did not come in 30 s"
+                                   : "the host's answer to the press (a disc consumed or missed, or a refusal) did not "
+                                     "come in 30 s");
+        return 0;
+    }
     // The disc pressed with is gone when its slot no longer holds the live actor: a destroyed actor still named by
     // holding_actor reads dead by its slot.
     bool gone = false;
     Counted c1;
     Run([&] {
-        gone = !R::IsLiveByIndex(b.held, b.heldIdx);
+        gone = !R::IsLiveAt(b.held, b.heldIdx);
         c1 = CountNow();
         return true;
     });
@@ -659,13 +681,14 @@ void OnDisconnect() {
     g_host = HostStep::WaitJoin;
     g_joined = -1;
     g_omega = nullptr;
-    g_omegaIdx = -1;
+    g_omegaIdx = {};
     g_hostStepMs = g_afterMs = 0;
     g_clientCls.clear();
     g_clientKey.clear();
     g_clientDiscs.clear();
     g_before = Side{};
     g_verbRan = g_verbHas = g_verbHasRead = false;
+    g_heldStill = false;
     g_verbState = 0xFF;
     g_afterRest.clear();
     g_secondRest.clear();

@@ -5,10 +5,12 @@
 
 #include "ue_wrap/core/types.h"
 
+#include <cstdint>
+#include <string>
+
 namespace ue_wrap::sleep_event_actors {
 
-// The first live bedEvent_C, or null; its place is where a wake takes the bed and the player. One object walk: at a
-// wake edge only. Game thread.
+// The first live bedEvent_C, or null; its place is where a wake takes the bed and the player. Game thread.
 void* FirstBedEvent();
 // The first live event_arirTreehouseSleep_C, or null. Game thread.
 void* FirstTreehouseSleep();
@@ -21,8 +23,14 @@ bool TreehousePillowAt(FVector& out);
 // woken). False when a step did not run. Game thread.
 bool MoveBed(void* bed, const FVector& at, const FRotator& rot);
 
-// The gamemode's `dreamers`: how many live ones it holds, and the first. Game thread.
-int DreamerCount();
-void* FirstDreamer();
+// The gamemode's first live dreamer (`dreamers`, in the order processDream reads them): the actor, the class name of
+// its `dream` and its `day` (the day number from which a nightmare dreams it). False when none waits or its dream does
+// not read. Game thread.
+struct Dreamer {
+    void* actor = nullptr;
+    std::wstring dream;
+    int32_t day = 0;
+};
+bool FirstDreamer(Dreamer& out);
 
 }  // namespace ue_wrap::sleep_event_actors

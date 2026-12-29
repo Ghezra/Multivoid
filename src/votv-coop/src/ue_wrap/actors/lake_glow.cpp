@@ -4,6 +4,7 @@
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 
@@ -12,7 +13,7 @@ namespace {
 
 namespace R = reflection;
 
-void* g_cls = nullptr;
+CachedObjRef g_cls;   // a level reload can make the class anew
 int32_t g_offActive = -1;
 void* g_setActiveFn = nullptr;
 bool g_failSaid = false;
@@ -20,7 +21,7 @@ bool g_failSaid = false;
 }  // namespace
 
 bool EnsureResolved() {
-    if (g_cls && g_offActive >= 0 && g_setActiveFn) return true;
+    if (g_cls.Alive() && g_offActive >= 0 && g_setActiveFn) return true;
     void* const cls = object_index::ClassByName(L"lakeglow_C");
     if (!cls) return false;
     g_offActive = R::FindPropertyOffset(cls, L"isActive");
@@ -33,17 +34,18 @@ bool EnsureResolved() {
         }
         return false;
     }
-    g_cls = cls;
+    g_cls.Set(cls);
     UE_LOGI("lake_glow: resolved lakeglow_C=%p isActive@0x%04X SetActive=%p", cls, g_offActive, g_setActiveFn);
     return true;
 }
 
-uint64_t ResolvedCount() { return g_cls ? 1u : 0u; }
+uint64_t ResolvedCount() { return g_cls.Alive() ? 1u : 0u; }
 
 bool IsLakeGlow(void* obj) {
-    if (!obj || !g_cls) return false;
+    if (!obj || !g_cls.Alive()) return false;
     void* const cls = R::ClassOf(obj);
-    return cls && R::IsDescendantOfAny(cls, &g_cls, 1);
+    void* const kind = g_cls.Raw();
+    return cls && R::IsDescendantOfAny(cls, &kind, 1);
 }
 
 std::wstring GetNameKey(void* actor) { return actor ? R::ToString(R::NameOf(actor)) : std::wstring(); }

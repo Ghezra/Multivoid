@@ -22,6 +22,7 @@
 #include "coop/dev/gameover_drill.h"  // [dev] a revive after a Bad Sun's death leaves no game-over sequence
 #include "coop/dev/dead_body_drill.h"  // [dev] a dead player's body lies on the other screens
 #include "coop/dev/end_drill.h"  // [dev] the ends the engine tells four lanes
+#include "coop/dev/self_end_drill.h"  // [dev] the drill of the props that end themselves
 #include "coop/dev/clump_probe.h"  // [dev] a garbage clump's birth and launch
 #include "coop/dev/clump_drill.h"  // [dev] the clump birth drill
 #include "coop/dev/cremator_probe.h"  // [dev] the cremator's own burn on the local player
@@ -114,6 +115,7 @@
 #include "coop/dev/hand_drop_selftest.h"  // [dev] a prop through a hand and back out, driven
 #include "coop/dev/hookdrag_selftest.h"  // [dev] a prop dragged by a hook, driven
 #include "coop/dev/kerfur_colour_drill.h"  // [dev] a guest sees the host's coloured kerfur and Omega
+#include "coop/dev/charger_drill.h"  // [dev] one battery charger for two players
 #include "coop/dev/kerfur_convert_drill.h"  // [dev] a kerfur turned off and on, by a client and by the host
 #include "coop/dev/kerfur_serve_drill.h"  // [dev] the host runs a client's Omega commands for that client
 #include "coop/dev/kerfus_drill.h"  // [dev] a client turns the plain kerfur on and off through the host
@@ -128,6 +130,7 @@
 #include "coop/dev/meadow_selftest.h"  // [dev] a row into the host's signal database and out, the client's copy following
 #include "coop/dev/midnight_drill.h"  // [dev] the host's midnight on demand, awake or inside the host's own sleep
 #include "coop/dev/sleep_drill.h"  // [dev] a host's native sleep and a client's rest at the native rate, measured
+#include "coop/dev/sleep_events_drill.h"
 #include "coop/dev/badsun_drill.h"  // [dev] a peer's own Bad Sun copy against its own clock, measured
 #include "coop/dev/event_relay_drill.h"  // [dev] the host's creature event in a client's count, read through the relay
 #include "coop/dev/creature_hit_drill.h"  // [dev] a parked creature's hit delivered to a client, a client's hit on it judged by the host
@@ -235,6 +238,7 @@ void EndSession() {
     coop::dev::midnight_drill::OnDisconnect();  // [dev] back to the first phase
     coop::dev::away_drill::OnDisconnect();  // [dev] INVALID if the session ended under it, its seams and window back
     coop::dev::sleep_drill::OnDisconnect();  // [dev] back to the first phase, the host's nightmare chance restored
+    coop::dev::sleep_events_drill::OnDisconnect();  // [dev] a host whose last guest left before the verdict says so
     coop::dev::sleep_speedup_drill::OnDisconnect();  // [dev] back to the first phase, the host's nightmare chance restored
     coop::dev::badsun_drill::OnDisconnect();  // [dev] back to the first phase
     coop::dev::event_relay_drill::OnDisconnect();  // [dev] the client's steps back to the first; the host keeps its krampus
@@ -319,6 +323,7 @@ void EndSession() {
     coop::dev::server_upgrade_drill::OnDisconnect();  // [dev] the box and the legs belong to one world
     coop::dev::server_drill::OnDisconnect();  // [dev] the same for the server break drill
     coop::dev::camera_drill::OnDisconnect();  // [dev] a rejoin's client walks to the camera again
+    coop::dev::charger_drill::OnDisconnect();  // [dev] back to the first step, unless the host's session lives on
     coop::dev::sleepingbag_drill::OnDisconnect();  // [dev] a rejoin's peers run their legs again
     coop::dev::notebook_drill::OnDisconnect();  // [dev] a rejoin's peers run their legs again
     coop::dev::camera_state_drill::OnDisconnect();  // [dev] a rejoin's client reads the camera again
@@ -332,6 +337,7 @@ void EndSession() {
     coop::dev::gameover_drill::OnDisconnect();  // [dev] a rejoin's peers run the drill again
     coop::dev::dead_body_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::end_drill::OnDisconnect();  // [dev] back to the first leg, its reds disarmed
+    coop::dev::self_end_drill::OnDisconnect();  // [dev] back to the first leg, its guard, red and calendar put back
     coop::dev::cremator_probe::OnDisconnect();  // [dev] a rejoin's client runs the probe again
     coop::dev::settings_drill::OnDisconnect();  // [dev] the steps start over
     coop::dev::mannequin_drill::OnDisconnect();  // [dev] the client's samples belong to one session

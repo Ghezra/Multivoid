@@ -16,6 +16,7 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/sdk_profile.h"
@@ -24,7 +25,6 @@
 #include "ue_wrap/facts/function_row.h"
 
 #include <atomic>
-#include <unordered_map>
 
 namespace coop::boar_war_sync {
 namespace {
@@ -41,7 +41,7 @@ constexpr float kShakeRadius = 10000.f;
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
-std::unordered_map<void*, int> g_entries;   // HOST: each live event's graph entries so far
+ue_wrap::ObjectMap<int> g_entries;   // HOST: each live event's graph entries so far
 std::atomic<uint32_t> g_rumbles{0};
 
 bool Off() {
@@ -52,7 +52,7 @@ bool Off() {
 // HOST: the graph's resumed entry is the spawn and the rumble after it; its place goes to every client.
 sg::Verdict OnGraphPre(const sg::Call& c) {
     const int n = ++g_entries[c.object];
-    if (n >= 3) g_entries.erase(c.object);   // the second delay's resume: the event's end
+    if (n >= 3) g_entries.Erase(c.object);   // the second delay's resume: the event's end
     if (n != 2) return sg::Verdict::Run;
     N::Session* const s = g_session.load(std::memory_order_acquire);
     if (!s || !s->connected() || s->role() != N::Role::Host) return sg::Verdict::Run;
@@ -111,7 +111,7 @@ bool OnCue(const N::EventCuePayload& p) {
 }
 
 void OnDisconnect() {
-    g_entries.clear();
+    g_entries.Clear();
     g_session.store(nullptr, std::memory_order_release);
 }
 

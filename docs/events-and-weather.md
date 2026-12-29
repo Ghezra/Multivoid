@@ -177,6 +177,18 @@ last ends (`EventCue` 104, `x` 1 or 0), and a joiner while one runs; a client re
 classes are listed there as each is measured: the vent knocker so far. `[V]` (`coop/dev/week2_drill`, arm `knock`, red
 `week2_red=no_host_event`: slot 1 counted one event more from the knocker's spawn to the host's end; before, none.)
 
+### The sleep events
+
+Three of the eventer's events wait for a sleeper: the bed event (`bedEvent_C`) moves the slept-in bed and its sleeper on the
+next wake, the treehouse sleep (`event_arirTreehouseSleep_C`) sends the next waker to the treehouse's pillow, and a dreamer
+(`dreamer_C` and its child) waits in the gamemode's `dreamers` until a nightmare dreams it. Each stands on the host alone: a
+client's game bears none of them, its save's own included (`coop/world/shared_births`). The first player to take one has it
+(`coop/world/sleep_events`): a client that wakes from its rest alive is ordered to the event's place, the bed of its rest's
+class within 4 m of it moves there and is streamed until it rests, and the event ends. A death or a leave asleep is no wake,
+and a client seated or in a visited map is passed over; the event waits on. The bed the host's own wake moved is streamed too.
+Every client is told the host's first dreamer (`DreamerState`) after each one's begin or end. A client's nightmare dreams
+it and claims it (`DreamerClaim`); the host judges the sender's life and rest, the dream and its day, and ends its dreamer.
+
 ### The actors an event flies in
 
 The saucers, the mothership, the jellyfish and their kin are not characters, so the character lane cannot drive them.
@@ -318,21 +330,6 @@ cookies. The game hides the whole actor and never shows it, so nobody sees it wa
 on the host alone, so a client had the cookies without the steps. The host's Cookier is on the world-actor lane while it
 walks (`coop/world/cookier_sync`): a client's copy, a joiner's too, goes the host's path with its steps, and ends with the walk. The save keeps a walk in progress and its load runs it on, so a mid-walk joiner's own
 Cookier walked too, its cookies its own; a client's own run is refused. `[V]` (`coop/dev/cookier_drill`; red `cookier_red=walk`: no Cookier on a client).
-
-### The basement fridge and the skeleton chair
-
-The basement fridge (`fridgeGlow_C`) rolls its own knocks on each machine: past day 14 its `timer_3knock` may run
-`startKnocking` once a session (three knocks with a world camera shake each, then the figure), and its
-`timer_removeObscurity` may run `knockObscurity` (a quieter knock). A client refuses both timers; the host's fridge is the
-one, and `coop/world/fridge_knock_sync` sends a knock that started (`knocked` set: EventCue 133; `knockamount` spent: 134,
-its volume and pitch), which the client plays on its own fridge. A joiner whose world-ready finds the host's fridge
-mid-knock (`knocking` set) is sent 133 and runs the knock from its start; the quiet knock is one sound with no state
-that stands, so a joiner is sent none `[?]`. The centre chair's skeleton (`triggerBase_skeleChair_C::runTrigger`, a level
-box touched once) is the host's too (`coop/world/skele_chair_sync`, EventCue 141): a client's own run is refused, the host's
-run is sent at the trigger's place and run once on each client unless a skeleton already sits there, and a joiner is sent
-it while the host's skeleton stands. The skeleton is a plain actor the game does not save, so the cue is its only carrier
-`[?]`. The drill is `coop/dev/event_cue_drill` (arms `fridge`, `fridge_quiet`, `skeleton`, `join_fridge`, `join_skeleton`;
-red: the client's `event_cue_send_off`); its rig proof is owed `[?]`.
 
 ### The ambient UFOs
 
@@ -511,6 +508,7 @@ other peer plays the plant's own `harvestSound`: a bush's berries going to none,
 | the picnic's warp arrows | the host | each by its place and its end, on the fixture lane; a loaded one bound by place |
 | the Arirals' shrimp eater | the host | a client's `eat` refused; the host's refused near or in view of a client's player |
 | the Arirals' reputation | the host | sent as it moves and to a joiner; a client's own `addAriralRep` refused |
+| the sleep events: a wake event run for a client, the waiting dreamer, a claim of its dream | the host | a client's wake and nightmare take them; the host runs the event and judges the claim |
 | a host-only event's count | the host | its first begin and last end sent; a client registers one stand-in event |
 | the Ariral's float | the host | the bodies its trigger lifts and drops sent as each switches; a client's copy switched the same way and put where the host's rests |
 | emails, the daily task | the host | one reflected append; a change-hash poll |
@@ -533,6 +531,7 @@ other peer plays the plant's own `harvestSound`: a bush's berries going to none,
 | `AgravState` | the host to all | the props the Ariral's float lifted or dropped, by host element id |
 | `ArirRepIntent` | a client to the host | a change to the Arirals' reputation its own player made: the amount and its cause |
 | `EventCue` 143 | the host to the fed client | the hunting Ariral ate the food this player held: its hand empties |
+| `DreamerState`, `DreamerClaim` | the host to all; a client to the host | the first dreamer's dream and day, or none; the dream a client's nightmare took |
 | `SoundAt` | either role; the host judges a client's and sends it to the other clients | a sound's index in the sound table, place, volume and pitch, and the sender's table digest |
 
 ## Late join
@@ -542,7 +541,7 @@ and day number; the sky (its eye included), the weather state, the red sky's sta
 clear, and whether a Bad Sun exists are seeded at the joiner's world-ready; the join blob already
 carries a saved Bad Sun copy, and the seed settles it against the host's state.
 The in-flight events arrive as snapshot entries and replay with the override; the live cues are
-re-sent; every tracked event actor is re-spawned on the joiner, an ambient UFO with its rolled path, and the Midas UFO's
+re-sent; the host's waiting dreamer is sent at the ready edge; every tracked event actor is re-spawned on the joiner, an ambient UFO with its rolled path, and the Midas UFO's
 run is re-sent while it flies; the pyramid's gather in flight
 is re-sent after its mirrors exist; the alarm's current flag is sent unconditionally, and the
 joiner runs the native trigger, which is idempotent against a save that already carried it.
@@ -594,6 +593,7 @@ bit and the flood's level are sent to the joiner at its ready edge, and the host
 | the radio tower's ship, the lantern prank | `coop/world/arir_tower_ship_sync`; `coop/props/prop_act_host`, `coop/props/prop_act_request`, `coop/creatures/npc_world_enum`; `coop/dev/week3_drill` |
 | the Cookier | `coop/world/cookier_sync` |
 | sounds played at a place | `coop/world/sound_relay`, `coop/world/sound_catalog`, `coop/world/sound_judge`, `ue_wrap/world/physsound_table`, `ue_wrap/core/object_path`; `coop/dev/sound_drill` |
+| the sleep events | `coop/world/sleep_events`, `ue_wrap/actors/sleep_event_actors`; `coop/dev/sleep_events_drill` |
 | a host-only event's count | `coop/world/host_event_presence` (fed by `coop/world/event_active_sync`) |
 | the Ariral's float | `coop/world/agrav_sync`, `ue_wrap/engine/engine_physics` (the gravity switch); `coop/dev/event_probe` |
 | sounds played at a place | `coop/world/sound_relay`, `coop/world/sound_catalog`, `coop/world/sound_judge`, `ue_wrap/world/physsound_table`, `ue_wrap/core/object_path`; `coop/dev/sound_drill`, `coop/dev/cleansound_drill` |

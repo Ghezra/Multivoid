@@ -3,12 +3,14 @@
 #include "coop/net/peer_identity.h"
 
 #include "identity_crypto.h"     // co-located: Sha256, hex, the key file's access list
+#include "coop/atomic_file/private_acl.h"
 #include "identity_key_file.h"   // co-located: where the key is found, read and written
 #include "identity_seal.h"       // co-located: the seal's boot checks
 
 #include "coop/atomic_file/atomic_file.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/mod_data/data_place.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/paths.h"
 
@@ -58,8 +60,8 @@ std::string g_identityString;
 KeyHealth   g_health;                     // written before g_loaded is set
 std::atomic<bool> g_loaded{false};
 
+using coop::private_acl::KeyFileAcl;
 using identity_crypto::FromHex;
-using identity_crypto::KeyFileAcl;
 using identity_crypto::kScratchKeyPrefix;
 using identity_crypto::ReadKeyDacl;
 using identity_crypto::Sha256;
@@ -302,10 +304,10 @@ static bool RunSelftestBody() {
         // answer (the SYSTEM SID), since two accounts on one install are two players only while
         // the name is derived from the account and from nothing else.
         const std::wstring a = AccountKeyFilePath();
-        check((KeyFileAcl().userSid.empty() || ue_wrap::paths::ModDataDir().empty()) == a.empty(),
+        check((KeyFileAcl().userSid.empty() || coop::data_place::PersonalDir().empty()) == a.empty(),
               "the account key path does not resolve exactly when the SID and the data folder do");
         if (!a.empty()) {
-            const std::wstring dir = ue_wrap::paths::ModDataDir();
+            const std::wstring& dir = coop::data_place::PersonalDir();
             check(a == AccountKeyFilePath() && a != KeyFilePath() &&
                   a == dir + L"\\" + AccountKeyFileName(KeyFileAcl().userSid.data(),
                                                       KeyFileAcl().userSid.size()) &&

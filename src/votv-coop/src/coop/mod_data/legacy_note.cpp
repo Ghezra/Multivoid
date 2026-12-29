@@ -2,6 +2,9 @@
 
 #include "coop/mod_data/legacy_note.h"
 
+#include "coop/mod_data/data_place.h"
+#include "coop/mod_data/place_move.h"
+#include "coop/mod_data/place_rules.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/paths.h"
 
@@ -62,12 +65,14 @@ void Once(LegacyFile file, const wchar_t* name) {
                 "the mod's folder", path.c_str());
         return;
     }
-    const std::wstring data = ue_wrap::paths::ModDataDir();
+    const bool remade = file == LegacyFile::IniExample || file == LegacyFile::Thanks;
+    const std::wstring data = remade ? ue_wrap::paths::ModDataDir() : coop::data_place::PersonalDir();
     if (data.empty()) {
         UE_LOGI("legacy %ls beside the exe -- ignoring; the mod has no data folder to hold it", name);
         return;
     }
-    UE_LOGI("legacy %ls beside the exe -- ignoring; this data now lives in %ls", name, data.c_str());
+    UE_LOGI("legacy %ls beside the exe -- ignoring; this data now lives in %s", name,
+            coop::place_rules::ForLog(data).c_str());
 }
 
 void NoteSavesFolder(const std::wstring& savesDir) {
@@ -75,16 +80,26 @@ void NoteSavesFolder(const std::wstring& savesDir) {
     const std::wstring left = savesDir + L"multivoid";
     std::error_code ec;
     if (!std::filesystem::is_directory(left, ec)) return;
-    const std::wstring data = ue_wrap::paths::ModDataDir();
-    UE_LOGW("data: the folder %ls is not read; copy what you want into %ls", left.c_str(),
-            data.empty() ? L"the mod's folder" : data.c_str());
+    // A folder the player chose is read, or will be: there is nothing to tell him.
+    const coop::data_place::State& place = coop::data_place::Now();
+    for (const std::wstring* chosen : {&place.personal, &place.downloaded, &place.folder})
+        if (coop::place_move::SameFolder(left, *chosen)) return;
+    const std::wstring& data = place.personal;
+    UE_LOGW("data: the folder %ls is not read; copy what you want into %s", left.c_str(),
+            data.empty() ? "the mod's folder" : coop::place_rules::ForLog(data).c_str());
 }
 
 void WarnIfNoDataFolder() {
     static std::atomic<bool> warned{false};
-    if (!ue_wrap::paths::ModDataDir().empty() || warned.exchange(true)) return;
-    UE_LOGW("data: the mod's data folder is missing (the identity line names the folder) -- every "
-            "setting at its default, nothing saved this session");
+    if (!coop::data_place::PersonalDir().empty() || warned.exchange(true)) return;
+    const coop::data_place::Trouble trouble = coop::data_place::Now().trouble;
+    if (trouble == coop::data_place::Trouble::None) {
+        UE_LOGW("data: the mod's data folder is missing (the identity line names the folder) -- every "
+                "setting at its default, nothing saved this session");
+    } else {
+        UE_LOGW("data: your files' folder is not in use (%s) -- every setting at its default, nothing saved "
+                "this session", coop::data_place::Named(trouble));
+    }
 }
 
 }  // namespace coop::legacy_note

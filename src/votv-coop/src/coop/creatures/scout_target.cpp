@@ -19,6 +19,7 @@
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
@@ -27,7 +28,6 @@
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/world_instances.h"
 
-#include <unordered_set>
 #include <windows.h>
 
 #include <atomic>
@@ -46,7 +46,7 @@ constexpr int kTag = 0x53434F55;   // 'SCOU'
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
 // The balls whose player was picked while they chased: such a ball keeps that player until its chase and pin are over.
-std::unordered_set<void*> g_onto;
+ue_wrap::ObjectMap<bool> g_onto;
 unsigned g_pinsSent = 0;
 
 // [dev] week5_red=scouts_host, the week five drill's red arm: the balls hunt and pin the host alone, as before.
@@ -127,11 +127,11 @@ void Install(N::Session* session) {
 // first read of a chase is where the nearest is taken; a target that died lets go of it.
 uint8_t Pick(void* ball, uint8_t had) {
     const bool onto = ReadBool(ball, L"chasing") == 1 || ReadBool(ball, L"isAnim") == 1;
-    if (!onto) g_onto.erase(ball);
-    else if (g_onto.count(ball) && coop::players::Registry::Get().SlotAlive(had)) return had;
+    if (!onto) g_onto.Erase(ball);
+    else if (g_onto.Find(ball) && coop::players::Registry::Get().SlotAlive(had)) return had;
     ue_wrap::FVector at{};
     if (!ue_wrap::engine::TryGetActorLocation(ball, at)) return had;
-    if (onto) g_onto.insert(ball);
+    if (onto) g_onto.Emplace(ball, true);
     const uint8_t want = NearestPlayer(at);
     if (want != had)
         UE_LOGI("scout: ball %ls hunts %s%u", R::ToString(R::NameOf(ball)).c_str(), want ? "slot " : "the host ",
@@ -158,7 +158,7 @@ bool OnCue(const N::EventCuePayload& p) {
 }
 
 void OnDisconnect() {
-    g_onto.clear();
+    g_onto.Clear();
     g_session.store(nullptr, std::memory_order_release);
 }
 

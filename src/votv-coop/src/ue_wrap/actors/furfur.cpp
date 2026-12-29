@@ -4,6 +4,7 @@
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
@@ -21,7 +22,7 @@ namespace {
 
 namespace R = reflection;
 
-void* g_cls = nullptr;
+CachedObjRef g_cls;   // a level reload can make the class anew
 int32_t g_offVis = -1;
 int32_t g_offHidden = -1;
 int32_t g_offMesh = -1, g_offAudio = -1, g_offRadar = -1, g_offNoRifle = -1;
@@ -38,7 +39,7 @@ bool RunNoArgs(void* obj, const wchar_t* fn) {
 }  // namespace
 
 bool EnsureResolved() {
-    if (g_cls) return true;
+    if (g_cls.Alive()) return true;
     void* const cls = object_index::ClassByName(L"wendussy_C");
     if (!cls) return false;
     g_offVis = R::FindPropertyOffset(cls, L"vis");
@@ -54,7 +55,7 @@ bool EnsureResolved() {
     g_offAudio = R::FindPropertyOffset(cls, L"audio");
     g_offRadar = R::FindPropertyOffset(cls, L"radarPoint");
     if (!R::FindBoolProperty(cls, L"noNeedRifle", g_offNoRifle, g_maskNoRifle)) g_offNoRifle = -1;
-    g_cls = cls;
+    g_cls.Set(cls);
     UE_LOGI("furfur: resolved wendussy_C=%p vis@0x%04X mesh@0x%04X audio@0x%04X radar@0x%04X noNeedRifle@0x%04X", cls,
             g_offVis, g_offMesh, g_offAudio, g_offRadar, g_offNoRifle);
     return true;
@@ -63,7 +64,8 @@ bool EnsureResolved() {
 bool IsFurfur(void* obj) {
     if (!obj || !EnsureResolved()) return false;
     void* const cls = R::ClassOf(obj);
-    return cls && R::IsDescendantOfAny(cls, &g_cls, 1);
+    void* const kind = g_cls.Raw();
+    return cls && R::IsDescendantOfAny(cls, &kind, 1);
 }
 
 bool WasSeen(void* actor) {

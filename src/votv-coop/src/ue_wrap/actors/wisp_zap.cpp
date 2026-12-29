@@ -3,6 +3,7 @@
 #include "ue_wrap/actors/wisp_zap.h"
 
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
@@ -14,13 +15,13 @@ namespace {
 
 namespace R = reflection;
 
-void* g_cls = nullptr;
+CachedObjRef g_cls;   // a level reload can make the class anew
 void* g_pointCls = nullptr;
 int32_t g_offTarget = -1;
 bool g_failSaid = false;
 
 bool Resolve() {
-    if (g_cls) return true;
+    if (g_cls.Alive()) return true;
     void* const cls = object_index::ClassByName(kZapClass);
     void* const point = object_index::ClassByName(L"TargetPoint");
     if (!cls || !point) return false;
@@ -33,7 +34,7 @@ bool Resolve() {
         return false;
     }
     g_pointCls = point;
-    g_cls = cls;
+    g_cls.Set(cls);
     return true;
 }
 
@@ -42,7 +43,8 @@ bool Resolve() {
 bool IsZap(void* obj) {
     if (!obj || !Resolve()) return false;
     void* const cls = R::ClassOf(obj);
-    return cls && R::IsDescendantOfAny(cls, &g_cls, 1);
+    void* const kind = g_cls.Raw();
+    return cls && R::IsDescendantOfAny(cls, &kind, 1);
 }
 
 void* SpawnShow(const FVector& from, const FVector& to) {
@@ -50,7 +52,7 @@ void* SpawnShow(const FVector& from, const FVector& to) {
     void* const point = engine::SpawnActor(g_pointCls, to);
     if (!point) return nullptr;
     engine::SetActorLifeSpan(point, 3.f);
-    void* const zap = engine::BeginDeferredSpawn(g_cls, from, FRotator{});
+    void* const zap = engine::BeginDeferredSpawn(g_cls.Raw(), from, FRotator{});
     if (!zap) return nullptr;
     std::memcpy(static_cast<char*>(zap) + g_offTarget, &point, sizeof(point));
     return engine::FinishDeferredSpawn(zap, from, FRotator{}) ? zap : nullptr;

@@ -87,7 +87,7 @@ void Tick(coop::net::Session* session) {
     coop::prop_key_index::DebugCollect(g_entries);
     int rows = 0;
     for (const auto& e : g_entries) {
-        if (!e.actor || !R::IsLiveByIndex(e.actor, e.idx)) continue;
+        if (!e.actor || !R::IsLiveAt(e.actor, e.idx)) continue;
         ue_wrap::FVector at{};
         if (!E::TryGetActorLocation(e.actor, at)) continue;
         const float dx = at.X - c.X, dy = at.Y - c.Y, dz = at.Z - c.Z;

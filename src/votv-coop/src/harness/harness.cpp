@@ -7,6 +7,7 @@
 #include "harness/hint_feed_wiring.h"
 #include "harness/language_wiring.h"
 #include "harness/browser_click_arm.h"
+#include "harness/boot_selftests.h"
 
 #include "harness/play_tick.h"
 #include "harness/pump.h"
@@ -74,7 +75,6 @@
 #include "coop/mod_data/legacy_note.h"      // the old-place notices, the empty-folder warning
 #include "coop/net/master_slots.h"         // the master list and the chosen slot
 #include "coop/net/peer_identity.h"        // the durable Ed25519 identity
-#include "coop/player/player_profile_store.h"  // RunSetSelftest: the stored inventories
 #include "coop/net/announce_facts.h"       // the facts the host tells the master, wired at boot
 #include "coop/net/player_limit.h"         // the host's player-limit row, mirrored for the net thread
 #include "coop/player/local_body.h"         // SetInitialSkin
@@ -86,13 +86,13 @@
 #include "coop/player/plate_right.h"
 #include "coop/cheats/world_cheats.h"  // Install: whether cheats are on, followed from boot
 #include "coop/comms/ping.h"
+#include "coop/catalog_cache/catalog_cache.h"
 #include "coop/content_fetch/content_fetch.h"
 #include "coop/content_policy/policy.h"
 #include "coop/content_store/content_store.h"
 #include "coop/player/roster.h"
 #include "coop/voice/voice_chat.h"
 #include "coop/net/session.h"
-#include "coop/net/sha256.h"      // the hash handed to the store of kept files
 #include "coop/player/puppet_drive.h"
 #include "coop/player/remote_player.h"
 #include "coop/session/host_code.h"  // Install: the host's join code state follows the announcer's list
@@ -115,6 +115,7 @@
 #include "coop/session/session_ended.h"
 #include "ui/mod_settings/mod_settings.h"
 #include "ui/identity_notice.h"
+#include "ui/data_place_dialogs.h"
 #include "ui/multiplayer_menu.h"
 #include "ui/event_binds.h"
 #include "ui/mod_keys.h"
@@ -133,6 +134,7 @@
 #include "coop/dev/menu_proceed.h"
 #include "coop/dev/save_probe.h"
 #include "coop/dev/native_ui_probe.h"
+#include "coop/model_catalog/model_catalog.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/core/game_thread.h"
@@ -227,12 +229,7 @@ DWORD WINAPI TimelineThread(LPVOID param) {
         // had not worked.
         coop::session_manager::SetNickname(coop::text::ToUtf8(cfg::ReadNickname()));
     }
-    // The binding that decides whether a key file is this machine's, checked on pinned vectors before
-    // the key is read (coop/net/peer_identity.h): pure, microseconds, impossible to switch off.
-    coop::net::peer_identity::RunBindingSelftest();
-    // The store of downloaded files, on a store of its own in a scratch folder.
-    coop::content_store::RunSelftest(&coop::net::Sha256);
-    coop::player_profile_store::RunSetSelftest();  // a set meeting a save name again, on scratch folders
+    boot_selftests::Run();  // before the key is read
     // Which data layout these bytes keep and where the mod's data folder is: the line a rig run reads
     // to know the bytes it is measuring (dl2: everything the mod keeps for itself is in the mod folder;
     // beside the exe stay the logs, the reports and what a player authors).
@@ -663,6 +660,8 @@ void Start() {
     coop::nameplate::SubscribeRow();
     coop::nick_color::SubscribeRow();
     coop::content_policy::Init();  // the servers this client answered for, and the row that decides what it takes of their content
+    coop::shutdown::AtShutdown(&coop::model_catalog::Stop);
+    coop::content_store::AlsoEmpty(&coop::catalog_cache::DeleteOwn);  // before the Init that empties a folder left behind
     coop::content_fetch::Init();   // the files kept of what servers sent: the scan begins
     ui::net_stats_panel::SubscribeRow();
     coop::voice_chat::SubscribeRows(session_runtime::Session());
@@ -729,6 +728,7 @@ void Start() {
     ui::bug_report_window::Install();   // follows the report's status from before the first one
     ui::game_build_dialog::Init();
     ui::settings_check_dialog::Init();   // after the game build popup, which the kit then shows first
+    ui::data_place_dialogs::Init();    // what the start of the player's folders has to tell him, at the main menu
     ui::content_offer_dialog::Init();
 
     // The Players page of the pause menu: its two pause-menu watches, its session-end surface and its observers. Once, before

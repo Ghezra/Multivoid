@@ -17,6 +17,7 @@
 #pragma once
 
 #include "coop/session/disconnect_edge.h"
+#include "ue_wrap/core/slot_id.h"
 
 #include <cstdint>
 #include <vector>
@@ -41,7 +42,7 @@ constexpr Mask kWolfgang = Bit(Class::WolfHead) | Bit(Class::WolfJr) | Bit(Class
 
 struct Event {
     void*   obj;    // a death's object may be freed: compare it, never read through it
-    int32_t index;  // its slot in the object array
+    ue_wrap::reflection::SlotId index;  // its slot in the object array
     Kind    kind;
     Class   cls;
 };

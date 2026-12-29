@@ -36,7 +36,6 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace coop::prop_element_tracker {
@@ -59,18 +58,18 @@ std::atomic<HostPropExpressedFn> g_hostSubscribers[kMaxHostPropSubscribers];
 // It holds the actors this peer has expressed a birth for, or must not express one for, added at
 // those seams and removed by the destroy seam; the cap is a backstop, and on overflow inserts stop but
 // the set is not cleared (clearing would let every tracked actor's next express re-broadcast it).
+// Each entry holds the actor's SlotId, so a mark left by a dead actor never reads as a new one's.
 // Mutexed; no engine call under the lock.
 std::mutex g_processedInitMutex;
-std::unordered_set<void*> g_processedInitActors;
+std::unordered_map<void*, R::SlotId> g_processedInitActors;
 constexpr size_t kProcessedInitCap = 16384;
 std::atomic<bool> g_processedInitOverflowLogged{false};
 
 // ---- the known-keyed set ----
 // The live keyed interactables: filled by the census walks (the seed at Install, the re-seeds) and by
-// every express of a birth (insert), emptied by the destroy seam (evict). Engine state, not session
+// every express of a birth (insert), emptied by the destroy seam (evict), each with its SlotId. Engine state, not session
 // state: not cleared at disconnect, since actors outlive sessions (MTA's per-type managers keep the
-// same live list). The set itself lives at namespace scope (prop_element_tracker_detail.h) so the
-// census shares it.
+// same live list). The census marks it through NoteKnownKeyed (prop_element_tracker_detail.h).
 std::atomic<bool> g_knownKeyedPropsOverflowLogged{false};
 
 // ---- the Prop Element ----
@@ -92,9 +91,50 @@ using coop::element::PropMirrors;   // canonical accessor (coop/element/mirror_m
 
 }  // namespace
 
-// The known set, shared with the census walk (prop_element_tracker_detail.h).
+// Shared with the census walk (prop_element_tracker_detail.h).
 std::mutex g_knownKeyedPropsMutex;
-std::unordered_set<void*> g_knownKeyedProps;
+bool g_marksAlone = false;
+
+namespace {
+
+// Each known actor with the SlotId it was marked under: the address alone is the next prop's too.
+std::unordered_map<void*, R::SlotId> g_knownKeyedProps;
+
+// The known mark of the object `slot` names, and no other's at its address.
+void EraseKnownKeyedOf_(void* actor, R::SlotId slot) {
+    std::lock_guard<std::mutex> lk(g_knownKeyedPropsMutex);
+    const auto it = g_knownKeyedProps.find(actor);
+    if (it != g_knownKeyedProps.end() && it->second == slot) g_knownKeyedProps.erase(it);
+}
+
+// The local Element of `actor`, taken out of the manager and routed through the ElementDeleter: a destroy can come under
+// code still holding a raw pointer to it, which an instant ~Prop would free. The deferred eid stays allocated until the
+// flush, so an AllocAndInstall before it cannot re-pop it. The reverse entry clears in ~Element at the flush, and
+// IsBeingDeleted gates a second drain of the same actor. A mirror is not ours to drain. With `only`, the element must
+// name that object.
+void TakeLocalElement_(void* actor, const R::SlotId* only) {
+    const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(actor);
+    if (eid == coop::element::kInvalidId) return;
+    coop::element::Element* el = coop::element::Registry::Get().Get(eid);
+    if (!el || el->IsMirror() || el->IsBeingDeleted()) return;
+    if (only && !el->Names(actor, *only)) return;
+    if (auto taken = PropMirrors().Take(eid))
+        coop::element::ElementDeleter::Get().Enqueue(std::move(taken));
+}
+
+}  // namespace
+
+bool NoteKnownKeyed(void* actor, R::SlotId slot) {
+    const auto it = g_knownKeyedProps.find(actor);
+    if (it != g_knownKeyedProps.end()) {
+        if (g_marksAlone || it->second == slot) return false;
+        it->second = slot;
+        return true;
+    }
+    if (g_knownKeyedProps.size() >= kKnownKeyedPropsCap) return false;
+    g_knownKeyedProps.emplace(actor, slot);
+    return true;
+}
 
 // ---- setters and role reads ----
 
@@ -116,7 +156,17 @@ bool SessionIsClient() {
 
 void MarkProcessedInit(void* actor) {
     if (!actor) return;
+    MarkProcessedInit(actor, R::SlotOf(actor));
+}
+
+void MarkProcessedInit(void* actor, R::SlotId slot) {
+    if (!actor) return;
     std::lock_guard<std::mutex> lk(g_processedInitMutex);
+    const auto it = g_processedInitActors.find(actor);
+    if (it != g_processedInitActors.end()) {
+        it->second = slot;  // a dead actor's mark at this address is taken over
+        return;
+    }
     if (g_processedInitActors.size() >= kProcessedInitCap) {
         if (!g_processedInitOverflowLogged.exchange(true)) {
             UE_LOGW("prop_element_tracker: g_processedInitActors hit %zu cap; stopping inserts (Destroy-pruned in steady state -- if this fires we have an Init/Destroy imbalance)",
@@ -124,19 +174,32 @@ void MarkProcessedInit(void* actor) {
         }
         return;
     }
-    g_processedInitActors.insert(actor);
+    g_processedInitActors.emplace(actor, slot);
 }
 
 bool HasProcessedInit(void* actor) {
     if (!actor) return false;
-    std::lock_guard<std::mutex> lk(g_processedInitMutex);
-    return g_processedInitActors.count(actor) > 0;
+    R::SlotId slot;
+    {
+        std::lock_guard<std::mutex> lk(g_processedInitMutex);
+        const auto it = g_processedInitActors.find(actor);
+        if (it == g_processedInitActors.end()) return false;
+        slot = it->second;
+    }
+    return g_marksAlone || R::IsSlotStill(actor, slot);  // a mark of the object that was here before reads unmarked
 }
 
 void UnmarkProcessedInit(void* actor) {
     if (!actor) return;
     std::lock_guard<std::mutex> lk(g_processedInitMutex);
     g_processedInitActors.erase(actor);
+}
+
+void UnmarkProcessedInit(void* actor, R::SlotId slot) {
+    if (!actor) return;
+    std::lock_guard<std::mutex> lk(g_processedInitMutex);
+    const auto it = g_processedInitActors.find(actor);
+    if (it != g_processedInitActors.end() && it->second == slot) g_processedInitActors.erase(it);
 }
 
 size_t ClearProcessedInit() {
@@ -151,15 +214,18 @@ size_t ClearProcessedInit() {
 
 void MarkKnownKeyedProp(void* actor) {
     if (!actor) return;
+    MarkKnownKeyedProp(actor, R::SlotOf(actor));
+}
+
+void MarkKnownKeyedProp(void* actor, R::SlotId slot) {
+    if (!actor) return;
     std::lock_guard<std::mutex> lk(g_knownKeyedPropsMutex);
-    if (g_knownKeyedProps.size() >= kKnownKeyedPropsCap) {
-        if (!g_knownKeyedPropsOverflowLogged.exchange(true)) {
-            UE_LOGW("prop_element_tracker: g_knownKeyedProps hit %zu cap; stopping inserts (snapshot will under-report -- Init/Destroy imbalance bug?)",
-                    kKnownKeyedPropsCap);
-        }
-        return;
+    // Not noted and not there: the cap refused a new address.
+    if (!NoteKnownKeyed(actor, slot) && !g_knownKeyedProps.count(actor) && !g_knownKeyedPropsOverflowLogged.exchange(true)) {
+        UE_LOGW("prop_element_tracker: g_knownKeyedProps hit %zu cap; stopping inserts (snapshot will under-report -- "
+                "Init/Destroy imbalance bug?)",
+                kKnownKeyedPropsCap);
     }
-    g_knownKeyedProps.insert(actor);
 }
 
 void UnmarkKnownKeyedProp(void* actor) {
@@ -171,18 +237,14 @@ void UnmarkKnownKeyedProp(void* actor) {
     // Drop the tracked key first, under its own leaf mutex, only if it still points at this actor
     // (an address recycle that re-tracked a newer prop is left intact).
     EraseTrackedKeyForActor_(actor);
-    // Resolve the local eid through the Registry reverse (locals only: a mirror actor is not ours
-    // to drain), then Take the Element and route it through the ElementDeleter: a destroy can come
-    // under code still holding a raw pointer to it, which an instant ~Prop would free. The deferred
-    // eid stays allocated until the flush, so an AllocAndInstall before it cannot re-pop it. The
-    // reverse entry clears in ~Element at the flush, and IsBeingDeleted gates a second Unmark on the
-    // same actor.
-    const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(actor);
-    if (eid == coop::element::kInvalidId) return;
-    coop::element::Element* el = coop::element::Registry::Get().Get(eid);
-    if (!el || el->IsMirror() || el->IsBeingDeleted()) return;
-    if (auto taken = PropMirrors().Take(eid))
-        coop::element::ElementDeleter::Get().Enqueue(std::move(taken));
+    TakeLocalElement_(actor, nullptr);
+}
+
+void UnmarkKnownKeyedProp(void* actor, R::SlotId slot) {
+    if (!actor) return;
+    EraseKnownKeyedOf_(actor, slot);
+    EraseTrackedKeyForActor_(actor, slot);
+    TakeLocalElement_(actor, &slot);
 }
 
 // True iff `actor` is a save-loaded native bound as a host-range mirror (the IsSaveNative flag)
@@ -322,7 +384,7 @@ std::wstring MarkPropElement(void* actor, const std::wstring& key, const std::ws
         return key;
     if (src == EnrollSource::kPassiveCensus && s != nullptr &&
         s->role() == coop::net::Role::Client && !key.empty() && key != L"None") {
-        TrackKeyForActor_(actor, key, R::InternalIndexOf(actor));
+        TrackKeyForActor_(actor, key, R::SlotOf(actor));
         return key;
     }
     // A client never re-keys: the host is the key-uniqueness authority (EnsureUniqueKey).
@@ -336,10 +398,9 @@ std::wstring MarkPropElement(void* actor, const std::wstring& key, const std::ws
     };
     if (!enrollKey.empty()) el->SetName(toStr(enrollKey));
     if (!cls.empty()) el->SetTypeName(toStr(cls));
-    // Capture the GUObjectArray index while the actor is live, so the late-joiner snapshot can
-    // validate the pointer with IsLiveByIndex without dereferencing it after a purge; reused for
-    // the tracked keys.
-    const int32_t internalIdx = R::InternalIndexOf(actor);
+    // Capture the SlotId while the actor is live, so the late-joiner snapshot can validate the
+    // pointer with IsLiveAt without dereferencing it after a purge; reused for the tracked keys.
+    const R::SlotId internalIdx = R::SlotOf(actor);
     el->SetActor(actor, internalIdx);
     // AllocAndInstall into the one manager (the host range when host, the peer range when client;
     // not a mirror). On failure the Element is dropped inside.
@@ -412,7 +473,7 @@ void RebindLocalElementActor(coop::element::ElementId eid, void* newActor) {
     if (el->HoldsLive(newActor)) return;  // idempotent; another object at the old address is not
     // Re-point the Element and its cached liveness index so ResolveLiveActorByEid resolves the new
     // rendering; SetActor maintains the Registry reverse.
-    el->SetActor(newActor, R::InternalIndexOf(newActor));
+    el->SetActor(newActor, R::SlotOf(newActor));
     UE_LOGI("prop_element_tracker::RebindLocalElementActor: eid=%u re-pointed %p -> %p (morph re-skin)",
             eid, oldActor, newActor);
 }
@@ -527,25 +588,16 @@ void CollectTrackedKerfurTransforms(
 // ---- the dead-Element retire and reaper ----
 // Both go by eid, not by actor pointer, so a recycled actor address cannot fool them.
 
-Retired RetireDeadLocal(coop::element::ElementId eid, void* actor, int32_t internalIdx, int32_t slotSerial) {
+Retired RetireDeadLocal(coop::element::ElementId eid, void* actor, R::SlotId slot) {
     // Only the element that still names this actor: the destroy seam may have taken it first, and a rebind
     // moves it onto a successor.
     coop::element::Prop* const el = PropMirrors().Get(eid);
-    if (!el || !el->Names(actor, internalIdx, slotSerial)) return {};
-    // The actor-keyed bookkeeping is cleared only where the Registry reverse still maps this actor to this
-    // eid: a recycled address now naming a newer eid must not be disturbed. The reverse entry itself clears
-    // in ~Element at the flush.
-    if (coop::element::Registry::Get().EidForActor(actor) == eid) {
-        {
-            std::lock_guard<std::mutex> lk(g_knownKeyedPropsMutex);
-            g_knownKeyedProps.erase(actor);
-        }
-        UnmarkProcessedInit(actor);
-        // Drop the tracked key too, under the same ownership gate; a rare stale entry under an unused key
-        // is harmless (a reader that resolves its actor validates it by index, the key diff only counts
-        // keys, and the dead-entry drain at the purge edge collects it).
-        EraseTrackedKeyForActor_(actor);
-    }
+    if (!el || !el->Names(actor, slot)) return {};
+    // The marks and the tracked key of the retired object die with it, each only while it still holds that object's
+    // SlotId: a new prop born at the address keeps its own. The reverse entry clears in ~Element at the flush.
+    EraseKnownKeyedOf_(actor, slot);
+    UnmarkProcessedInit(actor, slot);
+    EraseTrackedKeyForActor_(actor, slot);
     // Take the dead Element out of the manager by eid and defer its destruction to the game-thread flush,
     // UnmarkKnownKeyedProp's drain.
     auto taken = PropMirrors().Take(eid);
@@ -562,7 +614,7 @@ Retired RetireDeadLocal(coop::element::ElementId eid, void* actor, int32_t inter
 size_t ReapDeadLocalPropElements(size_t maxEvictions,
                                  std::vector<coop::element::ElementId>* outReapedEids) {
     if (maxEvictions == 0) return 0;
-    // One mutex-guarded copy of (actor, eid, internalIdx, mirror) per Prop Element; no Element*
+    // One mutex-guarded copy of (actor, eid, SlotId, mirror) per Prop Element; no Element*
     // deref after the Registry mutex releases, and the cached index validates each actor without
     // dereferencing a possibly purged pointer.
     std::vector<coop::element::Registry::ActorIdPair> pairs;
@@ -573,7 +625,7 @@ size_t ReapDeadLocalPropElements(size_t maxEvictions,
         if (evicted >= maxEvictions) break;
         if (pr.mirror) continue;                                   // wire mirror -> host's PropDestroy owns it
         if (pr.Live()) continue;  // actor alive -> keep
-        const Retired retired = RetireDeadLocal(pr.id, pr.actor, pr.internalIdx, pr.slotSerial);
+        const Retired retired = RetireDeadLocal(pr.id, pr.actor, pr.slot);
         if (!retired.taken) continue;  // already taken, its end told by whoever took it
         if (outReapedEids && retired.tellable) outReapedEids->push_back(pr.id);
         ++evicted;
@@ -589,8 +641,8 @@ size_t ReapDeadLocalPropElements(size_t maxEvictions,
 // ---- the reaper self-test ----
 
 bool DebugCheckPropElementReap() {
-    // A sentinel actor address never dereferenced: IsLiveByIndex rejects it on the negative-index
-    // fast path, the processed-Init set keys on the pointer value, and ~Prop does not own the actor.
+    // A sentinel actor address never dereferenced: IsLiveAt rejects it on the negative-index
+    // fast path, its marks are made with no slot, and ~Prop does not own the actor.
     // The registry's actor reverse holds a slot and serial, so it never resolves this address: a
     // purged actor's address is unbound by definition, and registration is asked of the element.
     void* deadActor = reinterpret_cast<void*>(static_cast<uintptr_t>(0xDEAD0001));
@@ -598,11 +650,11 @@ bool DebugCheckPropElementReap() {
     const bool isHost = (s != nullptr && s->role() == coop::net::Role::Host);
 
     // A synthetic dead local Element wired as a real one (the manager and the actor-keyed sets),
-    // with internalIdx -1 so the reaper classifies it dead: an actor the engine mass-purged without
+    // with no slot so the reaper classifies it dead: an actor the engine mass-purged without
     // a K2_DestroyActor.
     auto deadEl = std::make_unique<coop::element::Prop>();
     deadEl->SetName("synth-reap-dead");
-    deadEl->SetActor(deadActor, -1);
+    deadEl->SetActor(deadActor, {});
     const coop::element::ElementId deadEid =
         PropMirrors().AllocAndInstall(std::move(deadEl), isHost);
     if (deadEid == coop::element::kInvalidId) {
@@ -610,14 +662,19 @@ bool DebugCheckPropElementReap() {
         return false;
     }
     // AllocAndInstall wrote the reverse entry at id assignment.
-    MarkKnownKeyedProp(deadActor);
-    MarkProcessedInit(deadActor);
+    MarkKnownKeyedProp(deadActor, R::SlotId{});
+    MarkProcessedInit(deadActor, R::SlotId{});
+    // The mark is read straight from the set: no object stands at the sentinel, so HasProcessedInit answers no for it.
+    const auto initMarked = [deadActor] {
+        std::lock_guard<std::mutex> lk(g_processedInitMutex);
+        return g_processedInitActors.count(deadActor) > 0;
+    };
 
     // The live control: a second synthetic local Element bound to a real live UObject (the first
     // live object that is not already a tracked prop), which the reaper must preserve; it is only
-    // IsLiveByIndex-checked, never dereferenced, and cleaned up below.
+    // IsLiveAt-checked, never dereferenced, and cleaned up below.
     void* liveActor = nullptr;
-    int32_t liveIdx = -1;
+    R::SlotId liveIdx;
     {
         const int32_t n = R::NumObjects();
         for (int32_t i = 0; i < n; ++i) {
@@ -625,7 +682,7 @@ bool DebugCheckPropElementReap() {
             if (o && R::IsLive(o) &&
                 GetPropElementIdForActor(o) == coop::element::kInvalidId) {
                 liveActor = o;
-                liveIdx = R::InternalIndexOf(o);
+                liveIdx = R::SlotOf(o);
                 break;
             }
         }
@@ -640,7 +697,7 @@ bool DebugCheckPropElementReap() {
     }
 
     const coop::element::Element* deadNow = coop::element::Registry::Get().Get(deadEid);
-    const bool preRegistered = deadNow && deadNow->GetActor() == deadActor && HasProcessedInit(deadActor);
+    const bool preRegistered = deadNow && deadNow->GetActor() == deadActor && initMarked();
     if (!preRegistered) {
         UE_LOGW("propreap_test: FAIL -- synthetic dead Element not fully registered pre-reap");
         return false;
@@ -650,7 +707,7 @@ bool DebugCheckPropElementReap() {
 
     // The processed-Init entry is cleared synchronously by the reaper; the reverse entry clears at
     // the deferred flush (checked below with eidFreed).
-    const bool initCleared = !HasProcessedInit(deadActor);
+    const bool initCleared = !initMarked();
     // The live control must survive; read before the cleanup below. Vacuously true only if no live
     // object was found (impossible in a live process).
     const bool livePreserved =

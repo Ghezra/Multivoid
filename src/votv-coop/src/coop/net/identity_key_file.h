@@ -17,12 +17,13 @@
 #include <vector>
 
 #include "coop/atomic_file/atomic_file.h"
+#include "coop/mod_data/this_pc.h"
 #include "coop/net/peer_identity.h"
 #include "identity_seal.h"  // co-located: the sealed form's size
 
 namespace coop::net::identity_key_file {
 
-// The file is `multivoid_identity.key` in the mod's folder (ue_wrap::paths::ModDataDir). A second
+// The file is `multivoid_identity.key` in the personal folder (coop/mod_data/data_place). A second
 // Windows account that cannot read it keeps its own beside it (`multivoid_identity_<account>.key`).
 // The file is under a private access list (this account and the system, nothing inherited),
 // re-applied at every load. Never in the ini: inis get pasted into bug reports.
@@ -81,9 +82,8 @@ std::wstring KeyFilePath();
 // a hash of this account's SID. Empty when nothing resolves.
 std::wstring AccountKeyFilePath();
 
-// The file name of an account's own key: a hash of the account's SID bytes and nothing else, so two
-// accounts on one install stay two players. Empty when the SID is empty or the hash fails.
-std::wstring AccountKeyFileName(const uint8_t* sid, size_t n);
+// The file name of an account's own key (coop/mod_data/this_pc.h; the folder move names keys by it too).
+using coop::this_pc::AccountKeyFileName;
 
 // The file's text to what it holds: the first `key=` or `sealed=` line decides the form, the first
 // `bound=` line is `out.bound`. False when neither key line gives a usable value. Pure.

@@ -25,6 +25,7 @@
 #include "coop/dev/show_red.h"                  // [dev] the drill's red arm
 #include "coop/creatures/npc_adoption.h"
 #include "coop/creatures/kerfur_dress_sync.h"  // OnMirrorBound / OnMirrorEnded: an Omega's outfit the host said before the bind
+#include "coop/creatures/kerfur_held.h"  // Tick: the hands of the kerfur copies
 #include "coop/creatures/npc_ride.h"
 #include "coop/interactables/camera_arrival.h"  // a stored ride is applied to the new mirror
 #include "coop/creatures/kerfur_prop_adoption.h"  // the deferred prop-form kerfur adoption
@@ -477,7 +478,7 @@ void DrainClientMirrors() {
         if (!mirror->IsMirror()) { ++nHostElems; continue; }
         ++nMirrorElems;
         void* actor = mirror->GetActor();
-        // IsLiveByIndex, not IsLive: this drain also runs on the quit-to-menu teardown, where the
+        // IsLiveAt, not IsLive: this drain also runs on the quit-to-menu teardown, where the
         // world is already dying and a recycled slot passes IsLive; destroying the foreign occupant
         // is fatal.
         if (actor && g_k2DestroyFn && mirror->HoldsLive(actor)) {
@@ -640,6 +641,7 @@ void StepMirrors() {
         ue_wrap::walk_sum::Add(name.c_str(), std::chrono::duration_cast<std::chrono::microseconds>(
                                                  std::chrono::steady_clock::now() - t0).count());
     }
+    coop::kerfur_held::Tick();  // after the drive: the hands of the kerfur copies that hold something
 }
 
 void TickClientNpcs() {

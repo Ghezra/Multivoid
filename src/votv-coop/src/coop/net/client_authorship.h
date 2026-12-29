@@ -75,7 +75,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::AtmAsk:
     case ReliableKind::AwardClaim:
     case ReliableKind::FireAsk:
-    case ReliableKind::DreamerClaim:
     case ReliableKind::FurfurSeen:
     case ReliableKind::VelocityStickAsk:
     case ReliableKind::NestFeedAsk:
@@ -191,6 +190,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::WindowWant:    // a client asks for the window's picture
     case ReliableKind::PingAsk:       // a client asks the host to mark a spot
     case ReliableKind::WispTouchAnswer:  // whether a wisp's scene began for the player it touched
+    case ReliableKind::DreamerClaim:  // a client's nightmare took the host's waiting dream
     case ReliableKind::DoorVerbIntent:
     case ReliableKind::SleepingbagIntent:
     case ReliableKind::KeypadIntent:
@@ -221,7 +221,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GarbageShot:
     case ReliableKind::DollPose:  // a client's drag of a doll; the host's handler takes the client role's only
     case ReliableKind::BuildingAsk:  // a client's building act, asked of the host
-    case ReliableKind::KerfurHoldAsk:  // a client's take_object on an Omega
     case ReliableKind::EasterEggGive:  // a client's egg for the ominous bunny
     case ReliableKind::AtvExplodeRequest:
     case ReliableKind::PropIgniteIntent:
@@ -241,6 +240,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::DevDrillMarker:
     case ReliableKind::PropPropsIntent:
     case ReliableKind::WalkerSeen:
+    case ReliableKind::PropSelfEnd:   // a client's contact and answer; the client checks the host's question itself
     case ReliableKind::CheatRequest:
     case ReliableKind::AtvPartIntent:
     case ReliableKind::AtvWash:  // and the host's, to the ATV's syncer (atv_wash)
@@ -284,8 +284,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GeneratorState:
     case ReliableKind::FloodState:
     case ReliableKind::KerfurDressState:
-    case ReliableKind::KerfurHoldState:
-    case ReliableKind::KerfurHoldAnswer:
     case ReliableKind::HalloweenPumpkins:
     case ReliableKind::CaveRockState:
     case ReliableKind::ChairSeatState:
@@ -352,7 +350,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraActiveState:
     case ReliableKind::CameraLightState:
     case ReliableKind::LakeGlowState:
-    case ReliableKind::DreamerState:
     case ReliableKind::FurfurState:
     case ReliableKind::VelocityStick:
     case ReliableKind::SkullzoneState:
@@ -389,6 +386,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::SkinRow:       // the skin file the host gives out: no client authors a row
     case ReliableKind::WindowDraw:    // the host's numbered draw of its window: no client authors one
     case ReliableKind::Ping:          // the host's mark for everybody: a client's copy is a forged ping
+    case ReliableKind::DreamerState:  // the host's waiting dreamer
     case ReliableKind::CraftRecipe:
     case ReliableKind::CrematorFuel:
     case ReliableKind::WireBorn:

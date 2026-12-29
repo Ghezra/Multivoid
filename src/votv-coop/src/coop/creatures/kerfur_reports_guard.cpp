@@ -33,7 +33,7 @@ constexpr uint8_t kStateReports = 4;
 
 N::Session* g_session = nullptr;
 bool g_watched = false;
-std::unordered_map<void*, int32_t> g_running;  // HOST: an Omega whose get-reports chain runs, by its object index
+std::unordered_map<void*, R::SlotId> g_running;  // HOST: an Omega whose get-reports chain runs, by its slot
 uint32_t g_restartsRefused = 0;
 
 bool Running(N::Role role) { return g_session && g_session->running() && g_session->role() == role; }
@@ -48,7 +48,7 @@ bool ReadField(void* o, const wchar_t* name, T& out) {
 
 bool Tracked(void* o) {
     const auto it = g_running.find(o);
-    return it != g_running.end() && it->second == R::InternalIndexOf(o);
+    return it != g_running.end() && R::IsSlotStill(o, it->second);
 }
 
 sg::Verdict OnMovePre(const sg::Call& c) {
@@ -70,7 +70,7 @@ sg::Verdict OnMovePre(const sg::Call& c) {
 
 sg::Verdict OnDoTaskPre(const sg::Call& c) {
     if (c.tag != kTagDoTask || !c.object) return sg::Verdict::Run;
-    if (Running(N::Role::Host)) g_running[c.object] = R::InternalIndexOf(c.object);
+    if (Running(N::Role::Host)) g_running[c.object] = R::SlotOf(c.object);
     return sg::Verdict::Run;
 }
 

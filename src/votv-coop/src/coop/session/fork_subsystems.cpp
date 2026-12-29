@@ -20,7 +20,6 @@
 #include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
 #include "coop/creatures/hunt_target.h"
 #include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
-#include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/creatures/kerfur_reports_guard.h"  // an Omega's get-reports walks the dishes once, on the host
 #include "coop/creatures/nisse_sync.h"    // the Nisse are the host's
 #include "coop/creatures/scout_target.h"   // the Rozital scouts hunt and pin any player
@@ -53,7 +52,6 @@
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
 #include "coop/world/agrav_sync.h"
-#include "coop/world/sleep_events.h"  // the eventer's sleep events reach the first player they find
 #include "coop/creatures/furfur_haunt.h"  // each Furfur haunts one player, seen by it alone
 #include "coop/creatures/furfur_sight.h"  // a client's sighting of the Furfur makes it vanish
 #include "coop/props/snowball_scale.h"     // a rolling snowball's size, the host's
@@ -98,7 +96,6 @@ void InstallLoadWatchers(coop::net::Session& session) {
     coop::prank_sync::Install(&session);       // the hidden flag of the jumping alien and the ominous bunny
     coop::easter_sync::Install(&session);      // a client's Easter egg for the ominous bunny
     coop::hunt_target::Install(&session);      // the host's hunters go for the nearest player
-    coop::kerfur_hold_sync::Install(&session);  // an Omega's carried object and murder mode, a client's take_object
 }
 
 void Install(coop::net::Session& session) {
@@ -129,7 +126,6 @@ void Install(coop::net::Session& session) {
     coop::anomaly_ask::Install(&session);    // a client asks the host to run an Anomalous act
     coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's
     coop::nisse_sync::Install(&session);     // the Nisse are the host's
-    coop::sleep_events::Install(&session);   // the eventer's sleep events, the first waker's or dreamer's
     coop::furfur_sight::Install(&session);   // a client's sighting of the Furfur
     coop::velocity_stick::Install(&session);  // a thrown blade's stick, the host's
     coop::snowball_scale::Install(&session);  // a rolling snowball's size, the host's
@@ -171,7 +167,6 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::wall_preview_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's preview goes
     coop::chair_seat::OnPeerLeft(slot);  // the chair it sat on is free
     coop::building_ask::OnPeerLeftSlot(slot);  // and its half-sent asks
-    coop::kerfur_hold_sync::OnPeerLeftSlot(slot);
     coop::furfur_haunt::OnPeerGone(static_cast<uint8_t>(slot));  // the Furfur that haunted it takes another
     coop::erie_carry_sync::OnPeerLeftSlot(slot);
     coop::camera_watch_sync::OnPeerLeftSlot(slot);  // the leaver watches nothing
@@ -182,14 +177,12 @@ void ConnectReplayForSlot(int slot) {
     coop::flesh_rain_sync::OnPeerWorldReady(slot);    // a rain falling as it joins
     coop::world_relay_sync::OnPeerWorldReady(slot);   // the sky UFOs where the host's are
     coop::screen_visit_sync::SendJoin(slot);          // a standing TARDIS and Duende
-    coop::kerfur_hold_sync::OnPeerWorldReady(slot);   // every Omega's carried object, murder mode and ATV seat
     coop::halloween_sync::OnPeerWorldReady(slot);     // the pumpkins and the master's count
     coop::prank_sync::OnPeerWorldReady(slot);         // the pranks' hidden flags and places, told again
     coop::flame_sync::OnPeerWorldReady(slot);         // every flamethrower lit now
     coop::church_state_sync::OnPeerWorldReady(slot);  // the church's anger and harvests
     coop::world_speed_sync::OnPeerWorldReady(slot);   // a time clock's world speed
     coop::skullzone_sync::OnPeerWorldReady(slot);     // the skull ritual's state
-    coop::sleep_events::QueueConnectBroadcastForSlot(slot);  // the host's waiting dreamer
     coop::madness_sync::OnPeerWorldReady(slot);       // the madness combat, joined
 }
 
@@ -230,9 +223,7 @@ void Tick(coop::net::Session& session) {
     coop::hole_sync::Tick();
     coop::hunt_target::Tick();
     coop::kerfur_camera::Tick(session);
-    coop::kerfur_hold_sync::Tick();
     coop::nisse_sync::Tick();
-    coop::sleep_events::Tick();
     coop::snowball_scale::Tick();
     coop::furfur_sight::Tick();
     coop::furfur_haunt::Tick();

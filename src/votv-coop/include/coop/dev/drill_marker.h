@@ -62,6 +62,9 @@ enum class Tag : uint16_t {
     kEnds = 45,          // the end drill: each step's word in the low byte, its value (an id, a number or flags) above it
     kKerfurConvert = 46,  // the kerfur conversion drill: a step's word in the low byte, its id or reason above it
     kKerfurColour = 47,  // the kerfur colour drill: each step's word in the low byte, its value (a look, an element id) above it
+    kSleepEvents = 48,   // the sleep events drill: the host's ready and rest words, slot 1's sleep, wake, dream and forged words
+    kSelfEnd = 49,       // the self-ending props' drill: a step's word, the sender's slot and a value
+    kCharger = 50,       // the battery charger's drill: a step's word in the top byte, its value below it
     // Ghezra/Multivoid's drills, above upstream's tags:
     kWire = 64,        // the wire drill: a client's verb sent, the host's words behind its own
     kJoint = 65,       // the joint drill: a client's weld or strut sent, the host's words behind its own

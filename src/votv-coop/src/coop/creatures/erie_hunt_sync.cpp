@@ -70,7 +70,7 @@ void* g_angerCls = nullptr;              // CLIENT: the angry flesh's class, onc
 uint8_t g_target = 0;                    // CLIENT: the slot the host's angry flesh hunts
 struct Ending {
     void* flesh;
-    int32_t idx;
+    R::SlotId idx;
 };
 std::vector<Ending> g_end;               // HOST: flesh that killed a client's body, ended next tick
 uint32_t g_risesSent = 0, g_risesPlayed = 0, g_kills = 0, g_answers = 0;
@@ -121,7 +121,7 @@ sg::Verdict OnPunchPre(const sg::Call& c) {
     if (c.tag != kTagPunch || !IsHost() || !Is(c.callerObject, kAngerClass)) return sg::Verdict::Run;
     auto& reg = coop::players::Registry::Get();
     if (!reg.IsPuppet(c.object)) return sg::Verdict::Run;
-    g_end.push_back(Ending{c.callerObject, R::InternalIndexOf(c.callerObject)});
+    g_end.push_back(Ending{c.callerObject, R::SlotOf(c.callerObject)});
     ++g_kills;
     UE_LOGI("erie_hunt: the host's angry flesh caught slot %u's body -- its punch delivered to that player; the flesh ends "
             "here before its black screen", static_cast<unsigned>(reg.PeerIdOfActor(c.object)));
@@ -262,7 +262,7 @@ void Tick() {
     if (!s || !Active()) return;
     if (s->role() == N::Role::Host) {
         for (const Ending& e : g_end)
-            if (R::IsLiveByIndex(e.flesh, e.idx)) {
+            if (R::IsLiveAt(e.flesh, e.idx)) {
                 SP::Unserve(e.flesh);
                 UE_LOGI("erie_hunt: the angry flesh that killed a client ended on the host (ok=%d)",
                         E::DestroyActor(e.flesh) ? 1 : 0);

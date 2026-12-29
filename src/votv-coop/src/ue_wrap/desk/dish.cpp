@@ -176,19 +176,19 @@ bool SetRelRot(void* comp, const ue_wrap::FRotator& rot) {
 }
 
 // One live instance of a singleton ticker class, CACHED like Gamemode(): pointer plus
-// InternalIndexOf fast path, with the object index asked only on a cache miss (boot, or a
+// SlotOf fast path, with the object index asked only on a cache miss (boot, or a
 // level reload that killed the old instance), so the 1 Hz park latch asks for nothing.
-struct SingletonCache { void* obj = nullptr; int32_t idx = -1; };
+struct SingletonCache { void* obj = nullptr; R::SlotId idx; };
 
 void* SingletonOf(void* cls, const wchar_t* clsName, SingletonCache& cache) {
-    if (cache.obj && R::IsLiveByIndex(cache.obj, cache.idx)) return cache.obj;
+    if (cache.obj && R::IsLiveAt(cache.obj, cache.idx)) return cache.obj;
     cache = {};
     if (!cls) return nullptr;
     for (void* obj : object_index::InstancesOf(clsName)) {
         if (obj && R::IsLive(obj) &&
             !R::NameStartsWith(R::NameOf(obj), L"Default__")) {
             cache.obj = obj;
-            cache.idx = R::InternalIndexOf(obj);
+            cache.idx = R::SlotOf(obj);
             return obj;
         }
     }

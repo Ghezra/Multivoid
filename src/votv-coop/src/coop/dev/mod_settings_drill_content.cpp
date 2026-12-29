@@ -1,12 +1,14 @@
 // coop/dev/mod_settings_drill_content.cpp -- the headers arm's leg of the Custom content section's act [Forget]. One server with
 // an answer is added to what is remembered, then: the act's press opens a dialog that asks about the servers remembered now and
 // stages nothing; "Keep them" leaves them; the dialog opened again stays up under a posted Enter; "Forget" leaves none, and
-// the act pressed once more says none is remembered. What was remembered before the leg is put back when it ends, however it
+// the act pressed once more says none is remembered. Then [Clear] is pressed and its question, which waits for a count of the
+// kept files, comes up and is closed with nothing deleted. What was remembered before the leg is put back when it ends, however it
 // ends. Its red (mod_settings_drill_red=red_forget_nothing) makes the Forget answer clear nothing: FAIL at that step. See
 // mod_settings_drill_detail.h.
 
 #include "mod_settings_drill_detail.h"
 
+#include "coop/catalog_cache/catalog_cache.h"
 #include "coop/content_policy/content_kind.h"
 #include "coop/content_policy/server_memory.h"
 #include "coop/dev/game_window.h"
@@ -37,14 +39,15 @@ namespace PC = coop::dev::posted_click;
 namespace SM = coop::content_policy::server_memory;
 
 constexpr const char* kDialog = "content_forget";   // the dialog's tag
+constexpr const char* kClear = "content_clear";     // [Clear]'s identifier in the table and its dialog's tag
 // The msgids of the dialog's line, marked where the dialog is made.
 constexpr const char* kNone = "No server is remembered.";
 constexpr const char* kOne = "Forget your answer for %d server? It will ask you again.";
 constexpr const char* kMany = "Forget your answers for %d servers? Each will ask you again.";
 
 // Where the leg stands, named by what was done last: the act pressed (the dialog is to show), "Keep them" pressed, the act
-// pressed again, Enter posted, "Forget" pressed, the act pressed with nothing left to forget.
-enum class At { Open, Keep, OpenAgain, Enter, Forget, OpenEmpty };
+// pressed again, Enter posted, "Forget" pressed, the act pressed with nothing left to forget, [Clear] pressed.
+enum class At { Open, Keep, OpenAgain, Enter, Forget, OpenEmpty, Clear };
 
 At          g_at = At::Open;
 size_t      g_held = 0;        // the servers remembered once the drill's own is among them
@@ -53,6 +56,7 @@ std::string g_before;
 uint32_t    g_keysBefore = 0;  // the posted Enter: the window's count before it, then the drain it was seen at
 bool        g_keySeen = false;
 uint64_t    g_seenSerial = 0;
+int         g_counts = 0;      // the leg's own counts after the press of [Clear]: 1 asked, 2 answered
 
 void PutBack() {
     if (!g_taken) return;
@@ -125,24 +129,27 @@ void Begin() {
     const bool written = SM::Store("gen:" + std::string(64, 'd'), "Drill server", answers, true);
     g_held = SM::Count();
     g_at = At::Open;
+    g_counts = 0;
     if (RedNow() == RedArm::ForgetNothing) MS::DevForgetNothing(true);
     UE_LOGI("%s: headers: content: %zu servers were remembered, %zu with the drill's one%s", kTag, was, g_held,
             written ? "" : " (not written to the file)");
 }
 
 void* Target() {
+    if (g_at == At::Clear) return MS::NamedControl(kClear);
     if (g_at == At::Open || g_at == At::OpenAgain || g_at == At::OpenEmpty) return MS::NamedControl(kForget);
     if (g_at == At::Enter || !ND::IsOpen(kDialog) || !ND::TakesClicks()) return nullptr;
     return ND::ButtonWidget(g_at == At::Keep ? ND::Role::Back : ND::Role::Confirm);
 }
 
-bool InScroll() { return g_at == At::Open || g_at == At::OpenAgain || g_at == At::OpenEmpty; }
+bool InScroll() { return g_at == At::Open || g_at == At::OpenAgain || g_at == At::OpenEmpty || g_at == At::Clear; }
 
 const char* TargetName() {
     switch (g_at) {
     case At::Keep:   return "the Forget dialog's Keep them";
     case At::Enter:  return "the posted Enter";
     case At::Forget: return "the Forget dialog's Forget";
+    case At::Clear:  return "the [Clear] button";
     default:         return "the [Forget] button";
     }
 }
@@ -175,6 +182,22 @@ Leg Judge(bool handled, std::string& why) {
         }
         ND::Close(kDialog);
         PutBack();
+        g_at = At::Clear;
+        return Leg::Press;
+    case At::Clear:
+        if (!ND::IsOpen(kClear)) {
+            // The question comes with the answer to a count of its own: one asked after the press, and one after that, are later.
+            if (handled && g_counts == 0) {
+                g_counts = 1;
+                coop::catalog_cache::AskTotals([](coop::catalog_cache::Totals) {
+                    coop::catalog_cache::AskTotals([](coop::catalog_cache::Totals) { g_counts = 2; });
+                });
+            }
+            return g_counts == 2 ? Missing("the press of [Clear] asked nothing once the files were counted", why) : Leg::Wait;
+        }
+        if (!ND::IsShown()) return Leg::Wait;
+        UE_LOGI("%s: headers: content: [Clear] asked its question after the count", kTag);
+        ND::Close(kClear);
         return Leg::Holds;
     case At::Keep:
         if (ND::IsOpen(kDialog)) return handled ? Missing("a click on Keep them left the dialog open", why) : Leg::Wait;
@@ -211,6 +234,7 @@ Leg Judge(bool handled, std::string& why) {
 void End() {
     MS::DevForgetNothing(false);
     ND::Close(kDialog);
+    ND::Close(kClear);
     PutBack();
 }
 

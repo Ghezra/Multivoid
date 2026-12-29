@@ -3,6 +3,7 @@
 #include "ue_wrap/devices/printed_model.h"
 
 #include "ue_wrap/core/asset_load.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/field_io.h"
 #include "ue_wrap/core/ftext_utils.h"
@@ -70,9 +71,9 @@ std::wstring BlockText(void* block) {
 }  // namespace
 
 void* LoadedClass() {
-    static void* s_class = nullptr;
-    if (!s_class || !R::IsLive(s_class)) s_class = ue_wrap::object_index::ClassByName(L"printedObject_C");
-    return s_class;
+    static CachedObjRef s_class;
+    if (!s_class.Alive()) s_class.Set(ue_wrap::object_index::ClassByName(L"printedObject_C"));
+    return s_class.Get();
 }
 
 bool IsObject(void* actor) {
@@ -234,7 +235,7 @@ ScreenAt::ScreenAt(void* printer, bool keep) {
     if (!ScreenModel(name_)) return;
     was_ = ScreenPrinter();
     if (was_ && !R::IsLive(was_)) was_ = nullptr;
-    wasIdx_ = was_ ? R::InternalIndexOf(was_) : -1;
+    wasIdx_ = was_ ? R::SlotOf(was_) : R::SlotId{};
     set_ = was_ != printer && SetScreenPrinter(printer) && !keep;
     for (size_t i = 0; set_ && i < std::size(kScreenTexts); ++i)
         texts_[i] = BlockText(Get<void*>(Screen(), kScreenTexts[i]));
@@ -242,7 +243,7 @@ ScreenAt::ScreenAt(void* printer, bool keep) {
 
 ScreenAt::~ScreenAt() {
     if (!set_) return;
-    if (was_ && !R::IsLiveByIndex(was_, wasIdx_)) was_ = nullptr;
+    if (was_ && !R::IsLiveAt(was_, wasIdx_)) was_ = nullptr;
     SetScreenPrinter(was_);
     SetScreenModel(name_);
     // The screen's own `info` writes the name and the counts of its printer's model, and the model's properties.cfg when

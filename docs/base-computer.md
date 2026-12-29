@@ -38,8 +38,8 @@ An achievement or an advancement pays its award into the balance once per save, 
 (`coop/world/award_share`). Its pay runs `lib_C::addPoints` on the machine that completes it, which a client's own mirror
 lost. A watch on that call finds the award's frame up the caller chain. The host pays an award this save has not paid and
 cancels one it has; a client cancels its pay and claims it, and the host pays its own table's award for that name unless
-the save paid it, or its own copy completed that advancement. The record is `coop_awards/<slot>.txt` in the mod's data
-folder, so a reload or a rejoin pays nothing twice. A client's claim is believed as an honest client's: a modified one can
+the save paid it, or its own copy completed that advancement. The record is `coop_awards/<slot>.txt` with the player's
+files (`coop/mod_data`), so a reload or a rejoin pays nothing twice. A client's claim is believed as an honest client's: a modified one can
 claim each award once. `[V]` `coop/dev/entity_probe`, `award`; red `award_share_off`.
 
 ### The upgrades

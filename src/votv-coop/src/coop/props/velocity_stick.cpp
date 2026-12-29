@@ -18,6 +18,7 @@
 #include "coop/props/prop_syncer.h"
 #include "coop/props/remote_prop.h"
 #include "ue_wrap/core/cached_obj_ref.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/actors/prop_events.h"
@@ -34,7 +35,6 @@
 #include <cmath>
 #include <cstring>
 #include <string>
-#include <unordered_set>
 
 namespace coop::velocity_stick {
 namespace {
@@ -60,10 +60,10 @@ constexpr float kAskNearCm = 600.f;
 N::Session* g_session = nullptr;
 bool g_installed = false;
 bool g_applying = false;                  // our own apply runs the game's verbs: their watches pass it through
-std::unordered_set<void*> g_stuck;        // props stuck by velocityStuck, as this peer last saw or made them
+ue_wrap::ObjectMap<bool> g_stuck;         // props stuck by velocityStuck, as this peer last saw or made them
 // Components whose Hit ran here and has not committed yet: only their ubergraph's frozen prop is a stick made here. A
 // prop loaded stuck from the save is frozen too (measured: the host told nine sticks at load, a client asked of them).
-std::unordered_set<void*> g_hitRan;
+ue_wrap::ObjectMap<bool> g_hitRan;
 ue_wrap::CachedObjRef g_stickCue;               // the component's stick_cue, found once
 
 bool IsHost() { return g_session && g_session->role() == N::Role::Host; }
@@ -125,10 +125,10 @@ void Apply(void* prop, const N::VelocityStickPayload& p) {
             E::AttachActorToActorKeepWorld(prop, struck, false);
         if (void* const cue = StickCue()) E::PlaySoundAtLocation(prop, cue, ue_wrap::FVector{p.x, p.y, p.z},
                                                                  coop::prop_sound::NearFieldAttenuation());
-        g_stuck.insert(prop);
+        g_stuck.Emplace(prop, true);
     } else {
         if (ue_wrap::prop::IsFrozen(prop)) ue_wrap::prop::CallAwakeUnfreeze(prop);
-        g_stuck.erase(prop);
+        g_stuck.Erase(prop);
     }
     g_applying = false;
 }
@@ -150,7 +150,7 @@ SG::Verdict OnHitPre(const SG::Call& c) {
     const bool runs = IsHost() ? ClientDriverOf(prop) == 0
                                : coop::prop_syncer::AuthorsActorHere(prop) || coop::remote_prop::IsOwnedHere(prop);
     if (!runs) return SG::Verdict::Cancel;
-    g_hitRan.insert(c.object);
+    g_hitRan.Emplace(c.object, true);
     return SG::Verdict::Run;
 }
 
@@ -161,13 +161,14 @@ void OnUberPost(const SG::Call& c) {
     void* const prop = ObjectField(c.object, L"prop");
     if (!prop) return;
     const bool frozen = ue_wrap::prop::IsFrozen(prop);
-    const bool known = g_stuck.count(prop) != 0;
+    const bool known = g_stuck.Find(prop) != nullptr;
     if (frozen == known) return;
-    if (frozen && !g_hitRan.erase(c.object)) return;   // frozen, but by no Hit of this peer's: loaded stuck
+    if (frozen && !g_hitRan.Find(c.object)) return;   // frozen, but by no Hit of this peer's: loaded stuck
+    if (frozen) g_hitRan.Erase(c.object);
     void* const struck = frozen ? ObjectField(c.object, L"oac") : nullptr;
     const N::VelocityStickPayload p = Build(prop, frozen, struck);
-    if (frozen) g_stuck.insert(prop);
-    else g_stuck.erase(prop);
+    if (frozen) g_stuck.Emplace(prop, true);
+    else g_stuck.Erase(prop);
     if (IsHost()) {
         g_session->SendReliable(N::ReliableKind::VelocityStick, &p, sizeof(p));
         UE_LOGI("[VSTICK] host: eid=%u %s at (%.0f,%.0f,%.0f)%s", p.eid, frozen ? "stuck" : "freed", p.x, p.y, p.z,
@@ -180,8 +181,8 @@ void OnUberPost(const SG::Call& c) {
 
 // awakeUnfreeze's post on the host: a grab freed a stuck prop; every copy is told.
 void OnAwakePost(const SG::Call& c) {
-    if (!IsHost() || g_applying || !c.object || !g_stuck.count(c.object)) return;
-    g_stuck.erase(c.object);
+    if (!IsHost() || g_applying || !c.object || !g_stuck.Find(c.object)) return;
+    g_stuck.Erase(c.object);
     const N::VelocityStickPayload p = Build(c.object, false, nullptr);
     g_session->SendReliable(N::ReliableKind::VelocityStick, &p, sizeof(p));
     UE_LOGI("[VSTICK] host: eid=%u freed (awakeUnfreeze)", p.eid);
@@ -243,8 +244,8 @@ void OnStick(const N::VelocityStickPayload& p, uint8_t senderSlot, bool ask) {
 void OnDisconnect() {
     for (N::IntentBucket& b : g_bucket) b.Reset();
     g_refusals.Clear();
-    g_stuck.clear();
-    g_hitRan.clear();
+    g_stuck.Clear();
+    g_hitRan.Clear();
     g_stickCue.Reset();
 }
 

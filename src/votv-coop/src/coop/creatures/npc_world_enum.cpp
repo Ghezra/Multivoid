@@ -104,7 +104,7 @@ coop::element::ElementId EnrollUntrackedNpcActor(void* obj, const std::wstring& 
         coop::element::ElementDeleter::Get().Enqueue(NpcMirrors().Take(eid));
         return coop::element::kInvalidId;
     }
-    el->SetActor(obj, R::InternalIndexOf(obj));
+    el->SetActor(obj, R::SlotOf(obj));
     if (coop::npc_mirror_brain::MeshTurns(R::ClassOf(obj))) el->MarkMeshTurns();
     coop::npc_sync::MapActorToNpcId(obj, eid);
     // A kerfur NPC also gets a stable host-range kerfur id reserved in the kerfur entity table;
@@ -205,13 +205,13 @@ bool SourceLeftOutByRed(void* source) {
 // Queue entries carry the internal index captured at catch time, so the drain validates with
 // the index-paired liveness check; a raw pointer cached across a tick boundary is the recycle
 // hazard. Cleared on disconnect.
-struct PendingExSpawn { void* actor; int32_t internalIdx; };
+struct PendingExSpawn { void* actor; R::SlotId internalIdx; };
 std::mutex g_pendingMx;
 std::vector<PendingExSpawn> g_pendingExSpawns;        // queued actors awaiting the GT drain
 constexpr size_t kMaxPendingExSpawns = 256;           // sanity cap (a swarm is 32)
 
 // A guest's own spawn the host makes too (kClientEnds), queued for the drain to end. Integers only, while connected.
-struct PendingEnd { void* actor; int32_t internalIdx; bool (*beforeEnd)(void*); };
+struct PendingEnd { void* actor; R::SlotId internalIdx; bool (*beforeEnd)(void*); };
 std::vector<PendingEnd> g_clientEnds;
 void NoteClientEnd(void* srcObj, void* spawned) {
     auto* s = coop::npc_sync::GetSession();
@@ -225,7 +225,7 @@ void NoteClientEnd(void* srcObj, void* spawned) {
         if (s_keepClumps && !e.beforeEnd) return;
         std::lock_guard<std::mutex> lk(g_pendingMx);
         if (g_clientEnds.size() < kMaxPendingExSpawns)
-            g_clientEnds.push_back({spawned, R::InternalIndexOf(spawned), e.beforeEnd});
+            g_clientEnds.push_back({spawned, R::SlotOf(spawned), e.beforeEnd});
         return;
     }
 }
@@ -252,7 +252,7 @@ bool IsOwnBirth(void* actor) {
 
 // Queues a caught spawn for the next pump's drain.
 void Queue(void* spawned) {
-    const int32_t idx = R::InternalIndexOf(spawned);
+    const R::SlotId idx = R::SlotOf(spawned);
     std::lock_guard<std::mutex> lk(g_pendingMx);
     if (g_pendingExSpawns.size() >= kMaxPendingExSpawns) {
         // The cap exists so a stalled drain cannot grow the queue unbounded; a full queue then
@@ -339,7 +339,7 @@ void DrainPendingExSpawns() {
         void* obj = e.actor;
         // Index-paired liveness: the catch-time internal index makes a recycled slot read dead
         // instead of validating a different object at the same address.
-        if (!obj || !R::IsLiveByIndex(obj, e.internalIdx)) continue;  // died before Finish / recycled
+        if (!obj || !R::IsLiveAt(obj, e.internalIdx)) continue;  // died before Finish / recycled
         void* cls = R::ClassOf(obj);
         if (!cls) continue;
         // A visited map's birth is the visitor's alone. The actor is asked, placed by now.
@@ -377,7 +377,7 @@ void DrainClientEnds() {
     }
     static int s_ended = 0;
     for (const PendingEnd& e : ends) {
-        if (!e.actor || !R::IsLiveByIndex(e.actor, e.internalIdx)) continue;
+        if (!e.actor || !R::IsLiveAt(e.actor, e.internalIdx)) continue;
         if (coop::npc_sync::GetNpcIdForActor(e.actor) != coop::element::kInvalidId) continue;  // a mirror: never ours
         if (coop::world_actor_sync::IsMirroredActor(e.actor)) continue;
         if (e.beforeEnd && !e.beforeEnd(e.actor)) continue;  // kept: its ask did not go
@@ -395,7 +395,7 @@ size_t PendingExSpawnCount() {
 bool BirthWaits(void* actor) {
     std::lock_guard<std::mutex> lk(g_pendingMx);
     for (const PendingExSpawn& e : g_pendingExSpawns)
-        if (e.actor == actor) return R::IsLiveByIndex(actor, e.internalIdx);
+        if (e.actor == actor) return R::IsLiveAt(actor, e.internalIdx);
     return false;
 }
 

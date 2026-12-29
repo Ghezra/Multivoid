@@ -35,13 +35,15 @@ namespace {
 constexpr const char* kNoProductRule = "the kind's check gave no product";
 
 struct Job {
-    enum class What : uint8_t { Scan, Trim, Clear, Read, Write };
+    enum class What : uint8_t { Scan, Trim, Clear, Empty, Read, Write };
     What                 what = What::Trim;
     uint64_t             ticket = 0;
     Id                   id{};
     uint32_t             bytes = 0;
     CheckFn              check;
     std::vector<uint8_t> data;
+    std::wstring         folder;               // Empty: the other store's mod data folder
+    void (*emptied)() = nullptr;               // Empty: said when none of its files is left
 };
 
 }  // namespace
@@ -58,6 +60,8 @@ public:
     bool TakeDone(Done& out);
     void Keep(const Id& id, std::vector<uint8_t> bytes);
     void Clear();
+    void Empty(const std::filesystem::path& modData, void (*emptied)());
+    void AlsoEmpty(bool (*also)(const std::wstring&));
     Now Current() const;
     uint32_t Revision() const;
     void Stop();
@@ -86,6 +90,7 @@ private:
     uint32_t                dropped = 0;
     uint32_t                hashMisses = 0;
     uint32_t                revision = 0;
+    bool (*alsoEmpty)(const std::wstring&) = nullptr;
 
     std::wstring      root;   // the content folder, set before the thread runs
     std::atomic<bool> stop{false}, blind{false}, skipHash{false};
@@ -111,6 +116,7 @@ private:
     void Scan();
     void Trim();
     void DeleteAll();
+    void EmptyOther(const Job& job);
     Done ReadKept(const Job& job);
     void WriteKept(const Job& job);
     void NotKept(const char* why);
@@ -174,6 +180,7 @@ void Store::Shared::Do(Job& job) {
         case Job::What::Scan:  Scan(); break;
         case Job::What::Trim:  Trim(); break;
         case Job::What::Clear: DeleteAll(); break;
+        case Job::What::Empty: EmptyOther(job); break;
         case Job::What::Read:  answer = ReadKept(job); break;
         case Job::What::Write: WriteKept(job); break;
         }
@@ -295,29 +302,18 @@ void Store::Shared::Trim() {
     }
 }
 
-// Every kept file and every temporary of one, in the two-hex folders and nowhere else.
+// Every kept file and every temporary of one.
 void Store::Shared::DeleteAll() {
     if (state == State::Off) return;
-    if (files::IsLink(root)) return TurnOff("the content folder is a link");
     std::vector<Id> standing;
-    std::vector<files::Listed> folders, entries;
-    files::List(root, folders);
-    for (const files::Listed& folder : folders) {
-        if (!files::IsFolderName(folder.name)) continue;
-        if (folder.link) return TurnOff("a folder inside the content folder is a link");
-        if (!folder.folder) continue;
-        const std::wstring path = root + L"\\" + folder.name;
-        files::List(path, entries);
-        for (const files::Listed& entry : entries) {
-            if (!entry.plain) continue;
-            Id id{};
-            unsigned long pid = 0;
-            const bool kept = files::ParseName(entry.name, id);
-            if (!kept && !files::ParseTempName(entry.name, pid)) continue;
-            if (stop.load() || !LinksClear(path)) return;
-            if (!files::Delete(path + L"\\" + entry.name).ok() && kept) standing.push_back(id);
-        }
-    }
+    files::Result first;
+    std::wstring firstPath;
+    const files::Swept swept = files::DeleteOwn(root, stop, standing, first, firstPath);
+    if (swept == files::Swept::Link) return TurnOff("the content folder, or one inside it, is a link");
+    if (swept == files::Swept::Stopped) return;
+    if (swept == files::Swept::Left && says)
+        UE_LOGW("content_store: '%s' was not deleted (%s)", ue_wrap::log::Text(firstPath).c_str(),
+                files::Describe(first).c_str());
     // What stays in the index is chosen off the lock (this thread alone writes it); the old one is freed after it.
     Index next;
     if (!standing.empty()) {
@@ -440,6 +436,28 @@ void Store::Shared::WriteKept(const Job& job) {
     ++revision;
 }
 
+// Another folder's files, the download folder the player left. What does not go is asked again at the next start.
+void Store::Shared::EmptyOther(const Job& job) {
+    std::vector<Id> standing;
+    files::Result first;
+    std::wstring firstPath;
+    const files::Swept swept = files::DeleteOwn(job.folder + L"\\content", stop, standing, first, firstPath);
+    if (swept == files::Swept::All) {
+        bool (*also)(const std::wstring&) = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            also = alsoEmpty;
+        }
+        if (!also || also(job.folder)) job.emptied();
+        return;
+    }
+    if (swept == files::Swept::Left && says)
+        UE_LOGW("content_store: '%s' was not deleted (%s)", ue_wrap::log::Text(firstPath).c_str(),
+                files::Describe(first).c_str());
+    if (swept == files::Swept::Link && says)
+        UE_LOGW("content_store: the download folder left behind holds a link, so it is not emptied");
+}
+
 // ---- what the store is asked, from any thread ----
 
 void Store::Shared::Start(const std::filesystem::path& modData, std::optional<uint64_t> bytes, HashFn hashOf) {
@@ -552,6 +570,25 @@ void Store::Shared::Clear() {
     wake.notify_one();
 }
 
+void Store::Shared::Empty(const std::filesystem::path& modData, void (*emptied)()) {
+    Job job;
+    job.what = Job::What::Empty;
+    if (!modData.empty()) job.folder = files::LongPath(modData);
+    job.emptied = emptied;
+    if (job.folder.empty() || !emptied) return;
+    {
+        std::lock_guard<std::mutex> lk(mu);
+        if (state == State::Off || stop.load()) return;
+        jobs.push_back(std::move(job));
+    }
+    wake.notify_one();
+}
+
+void Store::Shared::AlsoEmpty(bool (*also)(const std::wstring&)) {
+    std::lock_guard<std::mutex> lk(mu);
+    alsoEmpty = also;
+}
+
 Now Store::Shared::Current() const {
     std::lock_guard<std::mutex> lk(mu);
     Now now;
@@ -618,6 +655,8 @@ void Store::Read(uint64_t ticket, const Id& id, uint32_t bytes, CheckFn check) {
 bool Store::TakeDone(Done& out) { return s_->TakeDone(out); }
 void Store::Keep(const Id& id, std::vector<uint8_t> bytes) { s_->Keep(id, std::move(bytes)); }
 void Store::Clear() { s_->Clear(); }
+void Store::Empty(const std::filesystem::path& modData, void (*emptied)()) { s_->Empty(modData, emptied); }
+void Store::AlsoEmpty(bool (*also)(const std::wstring& modData)) { s_->AlsoEmpty(also); }
 Now Store::Current() const { return s_->Current(); }
 uint32_t Store::Revision() const { return s_->Revision(); }
 void Store::Stop() { s_->Stop(); }

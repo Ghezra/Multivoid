@@ -20,6 +20,7 @@
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/game_thread.h"
@@ -34,7 +35,6 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
-#include <unordered_map>
 
 namespace coop::birch_sync {
 namespace {
@@ -60,7 +60,7 @@ constexpr int kTagBegin = 0x42525042;   // 'BRPB'
 
 std::atomic<N::Session*> g_session{nullptr};
 bool g_watched = false;
-std::unordered_map<void*, bool> g_hostKill;   // HOST: a birch that punched the host's own player
+ue_wrap::ObjectMap<bool> g_hostKill;   // HOST: a birch that punched the host's own player
 bool g_screenHooked = false;
 
 bool IsHost() {
@@ -89,8 +89,7 @@ sg::Verdict OnKillStepPre(const sg::Call& call) {
     if (call.tag != kTagKill || !IsHost()) return sg::Verdict::Run;
     void* const birch = IsBirch(call.object) ? call.object : (IsBirch(call.callerObject) ? call.callerObject : nullptr);
     if (!birch) return sg::Verdict::Run;
-    auto it = g_hostKill.find(birch);
-    if (it != g_hostKill.end() && it->second) return sg::Verdict::Run;
+    if (g_hostKill.Find(birch)) return sg::Verdict::Run;
     static int s_refused = 0;
     if (++s_refused == 1 || (s_refused & (s_refused - 1)) == 0)
         UE_LOGI("birch: a kill step of a birch that caught no host player -- refused on the host (%d)", s_refused);
@@ -102,8 +101,7 @@ sg::Verdict OnKillStepPre(const sg::Call& call) {
 ue_wrap::script_gate::Verdict OnAddToViewportPre(void* widget, void* source, const uint8_t* /*parms*/) {
     if (!widget || !IsBirch(source) || !IsHost() || !R::NameEquals(R::NameOf(R::ClassOf(widget)), L"blackscreen_C"))
         return sg::Verdict::Run;
-    auto it = g_hostKill.find(source);
-    if (it != g_hostKill.end() && it->second) return sg::Verdict::Run;
+    if (g_hostKill.Find(source)) return sg::Verdict::Run;
     UE_LOGI("birch: the black screen of a body's kill kept off the host");
     return sg::Verdict::Cancel;
 }
@@ -120,7 +118,7 @@ struct Sight {
     uint64_t at = 0;
     bool     seen = false;
 };
-std::unordered_map<void*, Sight> g_sight;   // HOST: a birch part (the actor or a component) and its last answer
+ue_wrap::ObjectMap<Sight> g_sight;   // HOST: a birch part (the actor or a component) and its last answer
 std::atomic<void*> g_birchClass{nullptr};  // HOST: what the hooks compare the calling frame's object's class with
 bool g_gazeHooked = false;
 uint32_t g_clientSeen = 0;                 // [dev] reads a client's sight turned true
@@ -231,12 +229,11 @@ void Tick() {
         if (!UH::InstallPreHook(fn, &OnAddToViewportPre, true))
             UE_LOGE("birch: AddToViewport could not be hooked -- a body's kill puts its black screen on the host");
     }
-    if (g_sight.size() > 64) g_sight.clear();
 }
 
 void OnDisconnect() {
-    g_hostKill.clear();
-    g_sight.clear();
+    g_hostKill.Clear();
+    g_sight.Clear();
     g_birchClass.store(nullptr, std::memory_order_relaxed);   // the hooks stay on, answering nothing
     g_gazeHooked = false;
     g_session.store(nullptr, std::memory_order_release);

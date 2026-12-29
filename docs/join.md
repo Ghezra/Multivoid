@@ -24,7 +24,8 @@ The server list is asked only with Master server and relay on (Settings > Multip
 it off the Public tab says so, offers a Turn on button (so does the Join by code window) and asks nothing, a join that needs our relay is refused (`MV-J34`), and
 Join by IP still dials the address typed, and a host with Port forwarding (UDP) still starts with Show in the server browser
 unticked (`coop/net/online_services`, `coop/session/host_start`). Join by code also uses the server list, so it needs Master
-server and relay.
+server and relay. The Skins screen's tab "Model catalog" is not governed by that switch: opening it asks
+GitHub for the list, and the tab says who sees your address `[?]`.
 
 The browser or a typed address produces a session config (`coop/session/session_manager`) and the
 transport connects. Before a seat is spent, the two ends run the admission exchange: the client
@@ -440,6 +441,7 @@ travel, the player is told so (`MV-J31`), unless the reason the session ended is
 | `MV-H41` | This client proved the key the host itself runs on: two games that use one mod folder are one player; a mod folder of its own (in a mod manager, another profile) makes the second game a second player ([install.md](install.md#your-player-key)). A joiner from the server list ends with it before it dials, a direct one at the host |
 | `MV-H42` | A white or black wisp had this player: the game left for the menu where the single-player game would have quit; joining again is possible |
 | `MV-H43` | A white or black wisp ended the host's game |
+| `MV-H44` | This game's own Multivoid files are not there this start: the folder the player chose is away, was moved, or cannot be read ([install.md](install.md#choosing-the-folder)). Said on this machine and never sent; it refuses a join as well as hosting. Single player is unaffected |
 | `MV-T01` | No answer from the host, at the dial or later |
 | `MV-T02` | No route to the host through its firewall or router |
 | `MV-T03` | The signaling server could not reach the host |

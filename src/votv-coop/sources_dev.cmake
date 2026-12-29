@@ -1,9 +1,8 @@
 # votv-coop/sources_dev.cmake -- the developer drills and probes (src/coop/dev/), one per line.
 # Split from sources.cmake when that list passed the 800-line cap: these are the instruments a
 # run arms by a [dev] row or a drill name, not the mod's own lanes, and they grow with every
-# drill. sources.cmake includes this and appends VOTVCOOP_DEV_SOURCES to VOTVCOOP_SOURCES. The drills of the mod's own
-# screens are in sources_dev_ui.cmake, those of custom content in sources_dev_content.cmake, the creatures' in
-# sources_dev_creatures.cmake, the building pieces' in sources_dev_building.cmake.
+# drill. sources.cmake includes this and appends VOTVCOOP_DEV_SOURCES to VOTVCOOP_SOURCES. The lists included at its end
+# hold the drills of the mod's screens, custom content, creatures, building pieces, sleep events and props' lanes.
 
 set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/force_overdestroy_test.cpp
@@ -774,19 +773,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/prop_health_drill.cpp
     src/coop/dev/prop_health_drill_kit.cpp
     src/coop/dev/prop_tape_drill.cpp
-    src/coop/dev/prop_act_port_drill.cpp
-    src/coop/dev/prop_act_port_drill_host.cpp
-    src/coop/dev/prop_act_port_drill_peers.cpp
-    src/coop/dev/prop_act_port_drill_consume.cpp
-    src/coop/dev/prop_act_port_drill_kitchen.cpp
-    src/coop/dev/prop_act_port_drill_stock.cpp
-    src/coop/dev/prop_act_port_drill_usedon.cpp
-    src/coop/dev/prop_act_port_drill_hostact.cpp
-    src/coop/dev/prop_act_port_drill_gadget.cpp
-    src/coop/dev/prop_act_port_drill_touch.cpp
-    src/coop/dev/prop_act_port_drill_self.cpp
-    src/coop/dev/prop_act_port_drill_curio.cpp
-    src/coop/dev/prop_act_port_drill_critter.cpp
     src/coop/dev/pd_measure.cpp
 )
 # The list past the 800-line cap goes on in its sibling.
@@ -795,6 +781,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_ui.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_content.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_creatures.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_building.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_sleep.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_props.cmake)
 # Per-developer local sources: a gitignored file on this box may append its own entries to
 # VOTVCOOP_DEV_SOURCES and add its own include root. Absent from the public tree; a no-op without it.
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../ignore_folder/local_dev/local/sources.local.cmake OPTIONAL)

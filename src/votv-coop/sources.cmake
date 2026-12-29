@@ -138,6 +138,7 @@ set(VOTVCOOP_SOURCES
     src/coop/comms/mute_notice.cpp
     src/coop/comms/ping.cpp
     src/coop/comms/chat_rate.cpp
+    src/coop/comms/novelty_ledger.cpp
     src/coop/interactables/turbine_sync.cpp
     src/coop/interactables/woodchipper_sync.cpp
     src/coop/creatures/kerfur_dress_sync.cpp
@@ -160,11 +161,13 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/kerfur_command.cpp
     src/coop/creatures/kerfur_command_answer.cpp
     src/coop/creatures/kerfur_command_seat.cpp
+    src/coop/creatures/kerfur_command_take.cpp
     src/coop/creatures/kerfur_command_wire.cpp
     src/coop/creatures/kerfur_command_wire_selftest.cpp
     src/coop/creatures/kerfur_disc_carry.cpp
     src/coop/creatures/kerfur_entity.cpp
     src/coop/creatures/kerfur_form_assembler.cpp
+    src/coop/creatures/kerfur_held.cpp
     src/coop/creatures/kerfur_inline_turn_on.cpp
     src/coop/creatures/kerfur_prop_adoption.cpp
     src/coop/creatures/kerfur_reconcile.cpp
@@ -373,6 +376,19 @@ set(VOTVCOOP_SOURCES
     src/coop/save/slot_file_read.cpp
     src/coop/save/save_indicator_suppress.cpp
     src/coop/content_budget/content_budget.cpp
+    src/coop/catalog_cache/cache.cpp
+    src/coop/catalog_cache/cache_files.cpp
+    src/coop/catalog_cache/catalog_cache.cpp
+    src/coop/catalog_cache/catalog_cache_selftest.cpp
+    src/coop/model_catalog/catalog_address.cpp
+    src/coop/model_catalog/catalog_fetch.cpp
+    src/coop/model_catalog/catalog_job.cpp
+    src/coop/model_catalog/catalog_list.cpp
+    src/coop/model_catalog/catalog_pictures.cpp
+    src/coop/model_catalog/catalog_selftest.cpp
+    src/coop/model_catalog/catalog_set.cpp
+    src/coop/model_catalog/catalog_tab.cpp
+    src/coop/model_catalog/model_catalog.cpp
     src/coop/content_fetch/content_fetch.cpp
     src/coop/content_fetch/fetch_selftest.cpp
     src/coop/content_fetch/fetch_selftest_book.cpp
@@ -405,6 +421,7 @@ set(VOTVCOOP_SOURCES
     src/coop/content_policy/offer_prompt.cpp
     src/coop/content_policy/policy.cpp
     src/coop/content_policy/server_memory.cpp
+    src/coop/content_policy/server_memory_selftest.cpp
     src/coop/content_policy/transfer_hud.cpp
     src/coop/session/session_join.cpp
     src/coop/session/code_join_end.cpp
@@ -552,7 +569,6 @@ set(VOTVCOOP_SOURCES
     src/coop/input/key_message.cpp
     src/coop/input/key_token.cpp
     src/coop/session/teleport_client.cpp
-    src/coop/text/novelty_ledger.cpp
     src/coop/thanks/thanks_list.cpp
     src/ui/thanks_roll.cpp
     resources/thanks.rc
@@ -567,6 +583,7 @@ set(VOTVCOOP_SOURCES
     src/coop/server_profile/server_profile_selftest.cpp
     src/coop/language/language_choice.cpp
     src/harness/harness.cpp
+    src/harness/boot_selftests.cpp
     src/harness/session_runtime.cpp
     src/harness/session_selftests.cpp
     src/harness/join_leave.cpp

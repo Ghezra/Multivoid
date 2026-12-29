@@ -27,8 +27,7 @@ struct Look {
     // ActorHidden and ActorSolid are the actor's own flags, its hidden one and whether its collision is on.
     // Timeline crosses as where the member timeline the property names stands while it runs, in ms, or -1 at rest;
     // it is told again when it starts or stops, as the copy's own timeline runs on by itself.
-    // Player crosses as the slot of the player whose body the property holds, or -1 for none and for any other body; the
-    // copy's holds that player's body here.
+    // Player is the slot of the player whose body the property holds, -1 for any other; the copy's holds that body here.
     // PropMesh is a static mesh component the property names: it crosses as a hash of the name of the list_props row
     // whose mesh it shows (ue_wrap/actors/prop_gather), 0 for nothing shown.
     // Aim is the relative turn of the component the property names, as the yaw step 0..89 plus 90 times the pitch step
@@ -36,8 +35,10 @@ struct Look {
     // when it is reversed or never started; the copy plays or reverses its own. Pitch is the pitch multiplier of the
     // audio component the property names, in tenths, held inside min and max. Hue is the property's HSV vector in one
     // number (creature_look's HueValue); it takes every int32, so its min and max are INT32_MIN and INT32_MAX.
+    // Held is the object the property holds, as its element id, 0 for none; the copy shows its mirror of that prop in the
+    // hand (coop/creatures/kerfur_held).
     enum class Kind : uint8_t {
-        Bool, Int, ActorHidden, Float, Asset, ActorSolid, Timeline, PropMesh, Aim, Fade, Pitch, Hue, Player
+        Bool, Int, ActorHidden, Float, Asset, ActorSolid, Timeline, PropMesh, Aim, Fade, Pitch, Hue, Held, Player
     };
     Where where;
     const wchar_t* property;  // unused for ActorHidden and ActorSolid

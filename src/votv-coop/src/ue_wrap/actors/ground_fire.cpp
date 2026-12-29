@@ -3,6 +3,7 @@
 #include "ue_wrap/actors/ground_fire.h"
 
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
@@ -14,13 +15,13 @@ namespace {
 
 namespace R = reflection;
 
-void* g_cls = nullptr;
+CachedObjRef g_cls;   // a level reload can make the class anew
 int32_t g_offFuel = -1;
 int32_t g_offExtent = -1;
 bool g_failSaid = false;
 
 bool Resolve() {
-    if (g_cls) return true;
+    if (g_cls.Alive()) return true;
     void* const cls = object_index::ClassByName(L"fire_C");
     if (!cls) return false;
     g_offFuel = R::FindPropertyOffset(cls, L"fuel");
@@ -32,7 +33,7 @@ bool Resolve() {
         }
         return false;
     }
-    g_cls = cls;
+    g_cls.Set(cls);
     return true;
 }
 
@@ -41,7 +42,8 @@ bool Resolve() {
 bool IsGroundFire(void* obj) {
     if (!obj || !Resolve()) return false;
     void* const cls = R::ClassOf(obj);
-    return cls && R::IsDescendantOfAny(cls, &g_cls, 1);
+    void* const kind = g_cls.Raw();
+    return cls && R::IsDescendantOfAny(cls, &kind, 1);
 }
 
 bool Read(void* fire, FVector& location, float& fuel, FVector& extent) {
@@ -53,7 +55,7 @@ bool Read(void* fire, FVector& location, float& fuel, FVector& extent) {
 
 void* Spawn(const FVector& location, float fuel, const FVector& extent) {
     if (!Resolve()) return nullptr;
-    void* const a = engine::BeginDeferredSpawn(g_cls, location, FRotator{});
+    void* const a = engine::BeginDeferredSpawn(g_cls.Raw(), location, FRotator{});
     if (!a) return nullptr;
     std::memcpy(static_cast<char*>(a) + g_offFuel, &fuel, sizeof(fuel));
     std::memcpy(static_cast<char*>(a) + g_offExtent, &extent, sizeof(extent));

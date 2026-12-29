@@ -509,7 +509,7 @@ bool GlueHere(const N::GlueBornPayload& p) {
 // bound, is what stands. One whose level was streamed out is kept: it comes back. Client and host.
 void OnJointEnd(const EL::death_seam::ActorEnd& e) {
     if (e.streamedOut) return;
-    const auto ended = [&e](const ue_wrap::CachedObjRef& r) { return r.Raw() == e.actor && r.Idx() == e.actorIndex; };
+    const auto ended = [&e](const ue_wrap::CachedObjRef& r) { return r.Raw() == e.actor && r.Slot() == e.slot; };
     std::erase_if(g_hostWelds, [&](const Weld& w) { return ended(w.weld); });
     std::erase_if(g_hostTies, [&](const Tie& t) { return ended(t.gst); });
     std::erase_if(g_unsent, [&](const Tie& t) { return ended(t.gst); });

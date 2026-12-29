@@ -1,11 +1,13 @@
 // ue_wrap/actors/sleep_event_actors.cpp -- see ue_wrap/actors/sleep_event_actors.h.
 
-#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/actors/sleep_event_actors.h"
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/reflection.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/engine/engine.h"
+#include "ue_wrap/engine/engine_component.h"
+#include "ue_wrap/world/world_instances.h"
 #include "ue_wrap/world/world_singleton.h"
 
 #include <cstdint>
@@ -15,34 +17,36 @@ namespace {
 
 namespace R = reflection;
 
-void* FirstLive(const wchar_t* cls) {
-    for (void* o : ue_wrap::object_index::InstancesOf(cls))
-        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
-    return nullptr;
+void* FirstOf(const wchar_t* cls) {
+    void* found[1] = {};
+    return world_instances::Find(cls, found, 1) > 0 ? found[0] : nullptr;
+}
+
+template <class T>
+const T* FieldOf(void* obj, const wchar_t* prop) {
+    const int32_t off = obj ? R::FindPropertyOffset(R::ClassOf(obj), prop) : -1;
+    return off >= 0 ? reinterpret_cast<const T*>(static_cast<const char*>(obj) + off) : nullptr;
 }
 
 void* ObjectAt(void* obj, const wchar_t* prop) {
-    const int32_t off = obj ? R::FindPropertyOffset(R::ClassOf(obj), prop) : -1;
-    void* const v = off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const char*>(obj) + off) : nullptr;
+    void* const* const at = FieldOf<void*>(obj, prop);
+    void* const v = at ? *at : nullptr;
     return v && R::IsLive(v) ? v : nullptr;
 }
 
-struct FArrayRaw { void* Data; int32_t Num; int32_t Max; };
-
-const FArrayRaw* Dreamers() {
-    void* const gm = world_singleton::Gamemode();
-    const int32_t off = gm ? R::FindPropertyOffset(R::ClassOf(gm), L"dreamers") : -1;
-    return off >= 0 ? reinterpret_cast<const FArrayRaw*>(static_cast<const char*>(gm) + off) : nullptr;
-}
+struct FArrayRaw {
+    void* Data;
+    int32_t Num;
+    int32_t Max;
+};
 
 }  // namespace
 
-void* FirstBedEvent() { return FirstLive(L"bedEvent_C"); }
-void* FirstTreehouseSleep() { return FirstLive(L"event_arirTreehouseSleep_C"); }
+void* FirstBedEvent() { return FirstOf(L"bedEvent_C"); }
+void* FirstTreehouseSleep() { return FirstOf(L"event_arirTreehouseSleep_C"); }
 
 bool TreehousePillowAt(FVector& out) {
-    void* const th = FirstLive(L"treehouse_C");
-    void* const pillow = ObjectAt(th, L"spawnPillow4_5");
+    void* const pillow = ObjectAt(FirstOf(L"treehouse_C"), L"spawnPillow4_5");
     if (!pillow || !engine::TryGetComponentLocation(pillow, out)) return false;
     out.Z += 100.f;
     return true;
@@ -58,25 +62,21 @@ bool MoveBed(void* bed, const FVector& at, const FRotator& rot) {
     return Call(bed, f);
 }
 
-int DreamerCount() {
-    const FArrayRaw* const a = Dreamers();
-    if (!a || !a->Data || a->Num <= 0) return 0;
-    int n = 0;
+bool FirstDreamer(Dreamer& out) {
+    const FArrayRaw* const a = FieldOf<FArrayRaw>(world_singleton::Gamemode(), L"dreamers");
+    if (!a || !a->Data) return false;
     for (int32_t i = 0; i < a->Num; ++i) {
         void* const d = static_cast<void* const*>(a->Data)[i];
-        n += d && R::IsLive(d);
+        if (!d || !R::IsLive(d)) continue;
+        void* const dream = ObjectAt(d, L"dream");
+        const int32_t* const day = FieldOf<int32_t>(d, L"day");
+        if (!dream || !day) return false;
+        out.actor = d;
+        out.dream = R::ToString(R::NameOf(dream));
+        out.day = *day;
+        return true;
     }
-    return n;
-}
-
-void* FirstDreamer() {
-    const FArrayRaw* const a = Dreamers();
-    if (!a || !a->Data) return nullptr;
-    for (int32_t i = 0; i < a->Num; ++i) {
-        void* const d = static_cast<void* const*>(a->Data)[i];
-        if (d && R::IsLive(d)) return d;
-    }
-    return nullptr;
+    return false;
 }
 
 }  // namespace ue_wrap::sleep_event_actors

@@ -9,7 +9,6 @@
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
 #include "coop/building/building_ask.h"
-#include "coop/creatures/kerfur_hold_sync.h"
 #include "coop/world/halloween_sync.h"
 #include "coop/world/easter_sync.h"
 #include "coop/world/arir_rep_sync.h"
@@ -152,29 +151,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
         net::BlobChunkPayload chunk{};
         std::memcpy(&chunk, msg.payload, sizeof(chunk));
         ::coop::halloween_sync::OnPumpkinsChunk(chunk);
-        break;
-    }
-    case net::ReliableKind::KerfurHoldState: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL an Omega's held prop and murder mode (coop/creatures/kerfur_hold_sync); the handler takes a client's.
-        if (msg.payloadLen != sizeof(net::KerfurHoldStatePayload)) break;
-        net::KerfurHoldStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::kerfur_hold_sync::OnState(p);
-        break;
-    }
-    case net::ReliableKind::KerfurHoldAsk:
-    case net::ReliableKind::KerfurHoldAnswer: {
-        if (msg.kind == net::ReliableKind::KerfurHoldAsk ? !ToHost(session, msg) : !ToClient(session, msg)) {
-            DropWay(msg);
-            break;
-        }
-        // CLIENT->HOST a take_object, HOST->CLIENT its answer; chunked. Each handler takes its own role's.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        if (msg.kind == net::ReliableKind::KerfurHoldAsk) ::coop::kerfur_hold_sync::OnAskChunk(chunk, msg.senderPeerSlot);
-        else ::coop::kerfur_hold_sync::OnAnswerChunk(chunk);
         break;
     }
     case net::ReliableKind::BuildingAsk: {

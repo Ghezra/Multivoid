@@ -4,6 +4,8 @@
 #include "coop/bug_report/report_bundle.h"
 #include "report_stream.h"
 
+#include "coop/mod_data/data_place.h"
+#include "coop/mod_data/place_rules.h"
 #include "l10n/mark.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/paths.h"
@@ -124,15 +126,16 @@ std::wstring Folded(std::wstring w) {
     return w;
 }
 
-// The install the game runs from: the folder above `VotV\Binaries\Win64`, which holds the game's
-// files and the mod's; the exe's own folder when it is not laid out so.
-std::wstring GameFolder(const std::wstring& exeDir) {
-    constexpr wchar_t kTail[] = L"\\votv\\binaries\\win64";
-    constexpr size_t kTailLen = sizeof(kTail) / sizeof(kTail[0]) - 1;
-    const std::wstring folded = Folded(exeDir);
-    if (folded.size() > kTailLen + 3 && folded.compare(folded.size() - kTailLen, kTailLen, kTail) == 0)
-        return exeDir.substr(0, exeDir.size() - kTailLen);
-    return exeDir;
+// The forms of a folder the player chose. One in the game's, in a mod manager's profile or in the mod's package
+// is none of his choosing and keeps that folder's rule.
+void AddChosenForms(std::vector<std::string>& forms, const std::wstring& folder,
+                    const coop::place_rules::Surroundings& at) {
+    namespace pr = coop::place_rules;
+    if (folder.empty()) return;
+    const std::wstring path = pr::Canonical(folder);
+    for (const std::wstring* own : {&at.game, &at.profile, &at.package})
+        if (pr::Within(path, pr::Canonical(*own))) return;
+    AddFolderForms(forms, folder);
 }
 
 }  // namespace
@@ -184,9 +187,15 @@ RedactContext ReadThisMachine(std::string selfPlayerId, std::string selfKey) {
     if (!fromEnv.empty() && Folded(fromEnv) != Folded(localAppData))
         AddFolderForms(ctx.localAppDataForms, fromEnv);
     AddFolderForms(ctx.profileForms, profile);
-    std::wstring game = GameFolder(ue_wrap::paths::ExeDir());
+    std::wstring game = ue_wrap::paths::GameDir();
     StripTrailingSlash(game);
     AddFolderForms(ctx.gameForms, game);
+    const coop::data_place::State& place = coop::data_place::Now();
+    const coop::place_rules::Surroundings at = coop::place_rules::Here();
+    AddChosenForms(ctx.yourForms, place.personal, at);
+    AddChosenForms(ctx.yourForms, place.folder, at);  // the chosen one that is not in force
+    AddChosenForms(ctx.yourForms, place.left, at);    // the one the previous log's lines name after a change
+    AddChosenForms(ctx.downloadedForms, place.downloaded, at);
     return ctx;
 }
 

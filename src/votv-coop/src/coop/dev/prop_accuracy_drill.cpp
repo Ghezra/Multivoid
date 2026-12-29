@@ -77,7 +77,7 @@ std::vector<void*> ItemsOn(void* table) {
     std::vector<coop::prop_key_index::DebugEntry> all;
     coop::prop_key_index::DebugCollect(all);
     for (const auto& e : all) {
-        if (!e.actor || e.actor == table || !R::IsLiveByIndex(e.actor, e.idx)) continue;
+        if (!e.actor || e.actor == table || !R::IsLiveAt(e.actor, e.idx)) continue;
         FVector at{};
         if (!E::TryGetActorLocation(e.actor, at)) continue;
         if (std::fabs(at.X - t.X) < 80.f && std::fabs(at.Y - t.Y) < 80.f && at.Z - t.Z > 40.f && at.Z - t.Z < 200.f)

@@ -192,7 +192,7 @@ std::vector<void*> InstancesOf(const wchar_t* className) {
     if (cls && EachOfNow(cls, &AppendListed, &found)) return Answer(found);
     // The index cannot tell (before the seed, or inside a drain): the finder's walk, under the same test.
     std::vector<void*> out = R::FindObjectsByClass(className);
-    std::erase_if(out, [](void* obj) { return DyingOrLoading(R::InternalIndexOf(obj)) || R::IsDefaultObject(obj); });
+    std::erase_if(out, [](void* obj) { return DyingOrLoading(R::SlotIndexOf(obj)) || R::IsDefaultObject(obj); });
     return out;
 }
 

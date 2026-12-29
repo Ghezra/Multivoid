@@ -73,7 +73,7 @@ bool AimedAt(void* mirror) {
            E::MainPlayerHasSelectedAction(me);
 }
 
-bool AimFan(void* mirror, int32_t mirrorIdx) {
+bool AimFan(void* mirror, R::SlotId mirrorIdx) {
     static constexpr float kYaw[] = {0.f, -5.f, 5.f, -10.f, 10.f, -16.f, 16.f};
     static constexpr float kPitch[] = {0.f, 8.f, -8.f, 16.f, -16.f};
     for (float dp : kPitch) {
@@ -82,7 +82,7 @@ bool AimFan(void* mirror, int32_t mirrorIdx) {
                     void* p = coop::players::Registry::Get().Local();
                     void* c = p ? E::GetController(p) : nullptr;
                     ue_wrap::FVector at{};
-                    if (!c || !R::IsLiveByIndex(mirror, mirrorIdx) || !E::TryGetActorLocation(mirror, at)) return false;
+                    if (!c || !R::IsLiveAt(mirror, mirrorIdx) || !E::TryGetActorLocation(mirror, at)) return false;
                     ue_wrap::FRotator r = coop::director::LookAt(E::GetCameraLocation(), at);
                     r.Pitch += dp;
                     r.Yaw += dy;
@@ -97,14 +97,15 @@ bool AimFan(void* mirror, int32_t mirrorIdx) {
     return false;
 }
 
-const char* WalkUpTo(void* mirror, float reachCm, int deadlineS) {
+const char* WalkUpTo(void* mirror, float reachCm, int deadlineS, bool carry) {
     std::shared_ptr<coop::director::BackgroundWalk> walk;
     Run([&] {
         ue_wrap::FVector me{}, at{};
         void* p = coop::players::Registry::Get().Local();
         if (!p || !E::TryGetActorLocation(p, me) || !E::TryGetActorLocation(mirror, at)) return false;
         const float dx = me.X - at.X, dy = me.Y - at.Y;
-        if (std::sqrt(dx * dx + dy * dy) > reachCm) walk = coop::director::StartBackgroundWalk(at, reachCm, deadlineS);
+        if (std::sqrt(dx * dx + dy * dy) > reachCm)
+            walk = coop::director::StartBackgroundWalk(at, reachCm, deadlineS, carry);
         return true;
     });
     if (walk && !WaitGame([&] { return walk->state.load() != 0; }, (deadlineS + 5) * 1000ull))

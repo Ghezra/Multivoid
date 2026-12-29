@@ -14,24 +14,32 @@
 
 #pragma once
 
+#include "ue_wrap/core/slot_id.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
 #include <string>
-#include <unordered_set>
 
 namespace coop::prop_element_tracker {
 
 extern std::mutex g_knownKeyedPropsMutex;
-extern std::unordered_set<void*> g_knownKeyedProps;
 inline constexpr size_t kKnownKeyedPropsCap = 16384;
+// [dev] slot_reuse_drill's red: the marks are read by the address alone. Game thread; false outside the drill's own call.
+extern bool g_marksAlone;
+
+// Marks `actor` known under `slot`, with g_knownKeyedPropsMutex held. True when it is new: the address was absent, or held
+// another object's SlotId. The cap refuses only a new address.
+bool NoteKnownKeyed(void* actor, ue_wrap::reflection::SlotId slot);
 
 // Key-map private helpers (defined in prop_tracked_keys.cpp, which solely owns
 // the g_keyToActor / g_actorToKey maps + their leaf mutex). The tracker's
 // MarkPropElement / UnmarkKnownKeyedProp / ReapDeadLocalPropElements call these
 // two; every other index access goes through the public header's lookups.
 // Caller must hold NO other mutex (the tracked-keys mutex is a LEAF).
-void TrackKeyForActor_(void* actor, const std::wstring& key, int32_t internalIdx);
+void TrackKeyForActor_(void* actor, const std::wstring& key, ue_wrap::reflection::SlotId slot);
+// By address, for the destroy seam; with a SlotId only that object's entry, for a dead one's address.
 void EraseTrackedKeyForActor_(void* actor);
+void EraseTrackedKeyForActor_(void* actor, ue_wrap::reflection::SlotId slot);
 
 }  // namespace coop::prop_element_tracker

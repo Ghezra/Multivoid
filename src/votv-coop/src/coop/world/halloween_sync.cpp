@@ -24,6 +24,7 @@
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/engine/engine.h"
@@ -35,7 +36,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
-#include <unordered_set>
 #include <vector>
 
 namespace coop::halloween_sync {
@@ -182,7 +182,7 @@ void HostSend() {
 std::vector<ue_wrap::FVector> g_wanted;
 int32_t g_wantedCount = 0;
 bool g_have = false, g_applied = true;
-std::unordered_set<void*> g_deployed;
+ue_wrap::ObjectMap<bool> g_deployed;   // the dropper copies whose descent played here
 
 // A pumpkin born here after the set came (this machine's own master mints its own) is ended at its birth: the birth
 // sets g_applied false (TakeBirths).
@@ -220,12 +220,11 @@ void ClientApply() {
 
 // CLIENT: the alien dropper's descent, its timeline, played once on each copy at its birth.
 void Deploy(void* d) {
-    if (!d || !R::IsLive(d) || !g_deployed.insert(d).second) return;
+    if (!d || !R::IsLive(d) || !g_deployed.Emplace(d, true).second) return;
     void* const f = R::FindDispatchFunctionCached(R::ClassOf(d), L"forceDeploy");
     ue_wrap::ParamFrame pf(f);
     UE_LOGI("halloween_sync: CLIENT the alien dropper's descent played here (ok=%d)",
             f && pf.valid() && ue_wrap::Call(d, pf) ? 1 : 0);
-    if (g_deployed.size() > 64) g_deployed.clear();
 }
 
 // The engine's births of pumpkins and droppers (coop/world/ambient_births), every tick on both roles so none waits.
@@ -358,7 +357,7 @@ void OnDisconnect() {
     g_wanted.clear();
     g_have = false;
     g_applied = true;
-    g_deployed.clear();
+    g_deployed.Clear();
     g_asm.Clear();
     g_session = nullptr;
 }

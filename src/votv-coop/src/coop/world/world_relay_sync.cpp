@@ -24,6 +24,7 @@
 #include "ue_wrap/core/class_resolve.h"
 #include "ue_wrap/core/field_io.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
@@ -34,7 +35,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <unordered_map>
 #include <vector>
 
 namespace coop::world_relay_sync {
@@ -87,8 +87,8 @@ bool g_watched = false;
 bool g_applying = false;                  // CLIENT: our own replay runs
 bool g_sharing = false;                   // HOST: the clumps we make for the other players are being born
 uint32_t g_clumpsShared = 0;
-std::unordered_map<void*, ue_wrap::FVector> g_ufoFrom;   // HOST: a UFO's place before its jump
-std::unordered_map<void*, std::vector<ue_wrap::FVector>> g_ufoPast;  // HOST: the places each UFO jumped from
+ue_wrap::ObjectMap<ue_wrap::FVector> g_ufoFrom;   // HOST: a UFO's place before its jump
+ue_wrap::ObjectMap<std::vector<ue_wrap::FVector>> g_ufoPast;  // HOST: the places each UFO jumped from
 bool g_haveFrom = false;                  // CLIENT: a UFO's place before a jump, awaiting its after
 bool g_fromMatched = false;               // CLIENT: that place names a UFO here (a joiner's catch-up sends several)
 ue_wrap::FVector g_from{};
@@ -243,13 +243,14 @@ void OnExtraPost(const sg::Call& c) {
     switch (c.tag - kTagBase) {
         case kXRoller: Send(*s, kCueRumble, at, "the hill roller rumbles"); break;
         case kXUfo: {
-            const auto it = g_ufoFrom.find(c.object);
-            if (it == g_ufoFrom.end()) return;
+            const ue_wrap::FVector* const held = g_ufoFrom.Find(c.object);
+            if (!held) return;
+            const ue_wrap::FVector from = *held;
             std::vector<ue_wrap::FVector>& past = g_ufoPast[c.object];
-            if (past.size() < 32) past.push_back(it->second);
-            Send(*s, kCueUfoFrom, it->second, "a sky UFO jumps from");
+            if (past.size() < 32) past.push_back(from);
+            Send(*s, kCueUfoFrom, from, "a sky UFO jumps from");
             Send(*s, kCueUfoTo, at, "a sky UFO jumps to");
-            g_ufoFrom.erase(it);
+            g_ufoFrom.Erase(c.object);
             break;
         }
         case kXError: Send(*s, kCueError, at, "the major error"); break;
@@ -385,8 +386,8 @@ void OnPeerWorldReady(int slot) {
     int sent = 0;
     for (void* u : ue_wrap::object_index::InstancesOf(L"skyUfo_C")) {
         ue_wrap::FVector now{};
-        const auto it = g_ufoPast.find(u);
-        if (!Is(u, L"skyUfo_C") || it == g_ufoPast.end() || !E::TryGetActorLocation(u, now)) continue;
+        const std::vector<ue_wrap::FVector>* const past = g_ufoPast.Find(u);
+        if (!Is(u, L"skyUfo_C") || !past || !E::TryGetActorLocation(u, now)) continue;
         auto send = [&](uint32_t cue, const ue_wrap::FVector& at) {
             N::EventCuePayload p{};
             p.cueId = cue;
@@ -395,7 +396,7 @@ void OnPeerWorldReady(int slot) {
             p.z = at.Z;
             s->SendReliableToSlot(slot, N::ReliableKind::EventCue, &p, sizeof(p));
         };
-        for (const ue_wrap::FVector& from : it->second) send(kCueUfoFrom, from);
+        for (const ue_wrap::FVector& from : *past) send(kCueUfoFrom, from);
         send(kCueUfoTo, now);
         ++sent;
     }
@@ -404,8 +405,8 @@ void OnPeerWorldReady(int slot) {
 
 void OnDisconnect() {
     g_session.store(nullptr, std::memory_order_release);
-    g_ufoFrom.clear();
-    g_ufoPast.clear();
+    g_ufoFrom.Clear();
+    g_ufoPast.Clear();
     g_haveFrom = false;
     g_fromMatched = false;
     g_applying = false;

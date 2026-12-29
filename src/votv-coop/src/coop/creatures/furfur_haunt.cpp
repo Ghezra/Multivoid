@@ -346,7 +346,7 @@ void Tick() {
     AB::Drain(AB::Bit(AB::Class::Furfur), g_births);
     if (!Live(N::Role::Host) || Off()) return;
     for (const AB::Event& e : g_births)
-        if (e.kind == AB::Kind::Birth && R::IsLiveByIndex(e.obj, e.index)) Meet(e.obj);
+        if (e.kind == AB::Kind::Birth && R::IsLiveAt(e.obj, e.index)) Meet(e.obj);
 }
 
 void OnPeerGone(uint8_t slot) {
