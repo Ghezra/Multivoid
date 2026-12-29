@@ -273,11 +273,13 @@
 #include "coop/interactables/door_dent_sync.h"
 #include "coop/creatures/roach_sync.h"  // host-authoritative roach-infestation mirror
 #include "coop/props/scoop.h"  // a shovel's or rake's dig at a trash pile or a grave is the host's
+#include "coop/creatures/erie_carry.h"
 #include "coop/creatures/erie_sync.h"  // the Erie family's world actors: the host's standing ones
 #include "coop/creatures/owner_entity_sync.h"
 #include "coop/creatures/npc_mirror_brain.h"  // a parked family's mirror runs none of its Blueprint graph
 #include "coop/creatures/wisp_field.h"  // the blue wisp's field takes a machine's own player alone
 #include "coop/creatures/wisp_touch.h"  // a coloured wisp's touch of a guest
+#include "coop/creatures/gray_host.h"     // the Grays knock down who took them, and lock every ATV copy
 #include "coop/creatures/krampus_stab.h"  // the Krampus's stab of a guest
 #include "coop/creatures/follower_host.h"  // the following Ariral's robbery and punch of a guest
 #include "coop/creatures/creature_carry.h"  // what a host's creature carries moves on the guests
@@ -293,8 +295,11 @@
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/walk_timer.h"  // per-sync [WALK-TIME] attribution (diagnostic)
 #include "coop/items/hotbar_icon_edge.h"
+#include "coop/world/easter_sync.h"  // the Easter event, the host's
 #include "coop/world/fridge_knock_sync.h"  // the basement fridge's knocks are the host's
+#include "coop/world/halloween_sync.h"  // the Halloween mode's pumpkins and their count, the host's
 #include "coop/world/screen_visit_sync.h"  // the main desk's TARDIS and toilet Duende
+#include "coop/world/alien_dropper_sync.h"  // the horde's saucer, the host's
 #include "coop/world/skele_chair_sync.h"   // the skeleton in the centre chair for every player
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/photo_flash_sync.h"
@@ -363,6 +368,7 @@ void Install(coop::net::Session& session) {
     coop::wisp_field::Install(&session);  // the blue wisp's field: each machine lifts its own player
     coop::wisp_touch::Install(&session);  // the other wisps' touch of a guest: the host sees it, the guest runs it
     coop::krampus_stab::Install(&session);  // the Krampus stabs the guest who walked into him, on the host
+    coop::gray_host::Install(&session);  // the Grays knock down the guest who took one, and lock every ATV copy
     coop::follower_host::Install(&session);  // the following Ariral's rob pass, decided for a guest on the host
     coop::creature_carry::Install(&session);  // what a host's creature carries: its end
     coop::creature_shove::Install(&session);  // the props a creature's shove moved
@@ -523,8 +529,11 @@ void Install(coop::net::Session& session) {
     // Grey out the client pause menu's Save button; a no-op on the host.
     coop::save_button_disable::Install(&session);
     coop::save_notice::Install(&session);  // the host's world saves: a chat line on every peer, the save animation on a client
+    coop::easter_sync::Install(&session);  // the Easter event: the rocket, the bunny and its eggs, the host's
     coop::fridge_knock_sync::Install(&session);  // the basement fridge's knocks are the host's
+    coop::halloween_sync::Install(&session);  // the Halloween mode's pumpkins and their count, the host's
     coop::screen_visit_sync::Install(&session);  // the main desk's visitors: the TARDIS's appear and the Duende's birth
+    coop::alien_dropper_sync::Install(&session);  // the horde's saucer: its steps told, its help each player's
     coop::skele_chair_sync::Install(&session);  // the skeleton in the centre chair for every player
     coop::woodchipper_chip_sync::Install(&session);  // a woodchipper's chipping on every peer
     coop::photo_flash_sync::Install(&session);  // a camera's shutter and flash on every peer
@@ -584,6 +593,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     // are handled by DisconnectAll.
     coop::trash_mirror::OnDisconnectForSlot(slot);  // phase 1: retire the leaver's trash mirrors BEFORE the generic mirror drain (else the rooted actor leaks)
     coop::trash_channel::OnGrabHolderLeft(session, static_cast<uint8_t>(slot));  // the leaver's carried clump is let go: it falls, streams, lands
+    coop::erie_carry::OnPeerLeft(static_cast<uint8_t>(slot));  // and its carried Erie
     coop::broom_stroke::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's stroke rate goes with it
     coop::ping::OnPeerLeft(slot);                                  // and its mark
     coop::hand_record_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's hand record goes
@@ -771,6 +781,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
       coop::trash_channel::TickCarry(session, coop::local_streams::LastHeldActor());  // birth-cert prune + land-settle commit + the close of a rested clump's lane
       coop::trash_roll::Tick(session, coop::players::Registry::Get().Local());  // open the clumps a broom stroke made or pushed + publish their roll (AFTER TickCarry so the latch is current; reads the local hand live)
       }
+      coop::erie_carry::Tick(session);  // drive each puppet-carried Erie to its hand, and end the holds of the fallen
       coop::puppet_carry_drive::Tick(session); }  // drive each puppet-held clump to its hand + publish the host-auth carry/flight pose batch (AFTER TickCarry so the latch is current)
     if (isHost) { PP::Scope _s{PP::Bucket::Interactable}; coop::broom_stroke::Tick(session); }  // HOST: run the clients' queued broom strokes, one a tick a client (last: what a stroke spawns, sweeps and pushes is picked up next tick, as for the host's own)
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:pack_trash"}; coop::pack_trash_intent::Tick(session); }  // client: spend the tools its presses sent; HOST: run one queued pack a tick a client

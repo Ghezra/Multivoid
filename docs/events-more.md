@@ -76,7 +76,9 @@ EventCue 141 at the trigger, and every client runs its own trigger once, unless 
 | a hit door's leaves | the host | `DoorDentState` after each `addDamage` |
 | the float's show | the host | EventCue 135 and 136 at its `cloak` |
 | the skeleton in the centre chair | the host | EventCue 141 at its trigger's run; a client's own run refused |
-| the Easter zone and the ominous bunny | the host | the zone's count and the bunny's spawns refused on a client; a client's egg give asked; the hide sent |
+| the Easter zone and the ominous bunny | the host | its bunnies mirrored, its steps sent; a client's talk and egg asked |
+| the Halloween pumpkins | the host | world actors; a client's take asked, each count sent |
+| the horde's saucer | the host | its steps sent; each player's own hints, heal and cure |
 | the church's place, its storm, the green fires | the host | the place sent; a client's roll, storm and fire acts refused; the fires mirrored |
 | the salt pile, the oil stains, the jumping alien | the host | mirrored; the alien's show sent, its begin play, box and throw refused on a client |
 
@@ -166,17 +168,31 @@ alien runs none of its own begin play, box or throw (`coop/world/spawn_authority
 caught at its spawn. `[V]` (`coop/dev/entity_probe`, `pranks`, three peers: the salt pile and the six oil stains on both
 clients, the alien mirrored with its begin play refused and shown and humming on both when the host's showed).
 
-The Easter event is the host's. The Easter zone's carrot count and its animation's explosion run on the host alone (a
-client's are refused, `coop/world/spawn_authority`); the zone is a catch source for the ominous bunny (`ominousBunny_C`),
-a world-actor mirror on a client whose own spawns are refused: its eggs and thrown items at its talk's end, its harmless
-blow-up when its eggs are in, and the angry bunny its end mints otherwise (the bunny is a catch source for that). Its
-eggs are the host's props. The bunny takes only an egg of its own, so a client's give is cancelled on its copy and asked
-of the host with both element ids (`EasterEggGive`, `coop/world/easter_sync`), and the host runs it with the asker's body
-and the host's egg. An eaten egg's spawner hides the bunny on the host; the hide crosses (EventCue 146,
-`coop/world/prank_sync`). Each player's talk with the bunny is that player's own (its hints play on each viewer's
-approach). `[V]` (`coop/dev/entity_probe`, `easter`, three peers: the host's bunny on both clients, its twelve eggs on
-the client, slot 1's egg given on the host and gone on every peer, the hide shown on both, and the bunny's end making
-the host's angry bunny alone, mirrored with the clients' own refused).
+Seven carrots in the old well launch the ominous bunny out of it (`easterZone_C`). After its first talk it has an egg laid at
+each egg place, takes them back one by one, and goes after its goodbye; an eaten egg brings the angry bunny instead. All of it
+is the host's: the bunnies and the red lasers are listed world actors, the eggs and gifts are the host's props, and a client's
+own zone, egg places and bunnies lay nothing (`coop/world/spawn_authority`). A talk heard out on a client and an egg given
+there are asked of the host (`PropActFamily::EasterBunny`, `coop/props/prop_act_easter`), which runs the bunny's own body for
+them: it judges what the client's hand held as the ask arrived, and the egg leaves the hand when the host answers that it was
+taken. Each step goes to every player (`EventCue` 180, `coop/world/easter_sync`) and a joiner is told where the bunny stands.
+A reply to an egg is spoken to a player within 15 m, and every player gets the achievement at the goodbye. `[V]`
+(`easter_drill`: run, join, rocket). The angry bunny goes for the nearest player (`coop/creatures/hunt_target`).
+
+## The Halloween pumpkins and the horde's saucer
+
+In game mode 5 the gamemode's `halloweenMaster_C` puts a pumpkin at every pumpkin place as the game begins; a take counts it
+and the thirteenth starts the zombie horde. The pumpkins and the count are the host's (`coop/world/halloween_sync`): each
+pumpkin is a world actor, so a joiner gets those that are left; a client's own end as they are minted; a client's take is asked
+of the host (`PumpkinTakeAsk`), which runs it; and each count goes to every player (`EventCue` 179), whose own master says it.
+`[V]` (`halloween_drill`: run, join) on a master made in a story world.
+
+The horde's alien summoner lands and mints a saucer (`ufoAlienDropper_C`): three hints, a blackout, then a power that heals and
+a cure for bleeding, all of them player 0's in the game's own graph. It is a world actor of the host's
+(`coop/world/alien_dropper_sync`): its graph runs on the host alone, each step goes to every player (`EventCue` 181), and a
+guest's copy shows the step and helps that guest's player. A joiner is told whether it is down and whether its power is on, and
+its own save load of a saucer is refused. The alien zombies it drops are host-owned characters like any other. `[V]`
+(`coop/dev/dropper_drill`: run, join; reds `dropper_red`, and `births_red=brings`). Its missiles and lightning still aim at the
+host's player `[RD]`.
 
 ## The basement fridge and the skeleton chair
 
@@ -305,7 +321,9 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the Arirals' reputation | `coop/world/arir_rep_sync`; `coop/dev/week2_drill` (`rep`) |
 | the hunting Ariral's grab and feed | `coop/creatures/follower_host`, `coop/creatures/creature_hit`, `coop/player/player_damage`; `coop/dev/entity_probe` (mode `feed`) |
 | the drills | `coop/dev/entity_probe` (`fridge`, `bombbox`, `sndpath`, `skelechair`), `coop/dev/week3_drill` (`lantern`) |
-| the Easter zone and the ominous bunny | `coop/world/easter_sync`, `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`easter`) |
+| the Easter zone and the ominous bunny | `coop/world/easter_sync`, `coop/props/prop_act_easter`, `ue_wrap/actors/ominous_bunny`, `coop/world/spawn_authority`; `coop/dev/easter_drill` |
+| the Halloween pumpkins | `coop/world/halloween_sync`, `ue_wrap/world/halloween`; `coop/dev/halloween_drill` |
+| the horde's saucer | `coop/world/alien_dropper_sync`, `ue_wrap/actors/alien_dropper`; `coop/dev/dropper_drill`, `coop/dev/dropper_red` |
 | the salt pile, the oil stains, the jumping alien | `coop/world/prank_sync`, `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`; `coop/dev/entity_probe` (`pranks`) |
 | the Cookier | `coop/world/cookier_sync`; `coop/dev/cookier_drill` |
 | the church and the fires | `coop/world/prank_sync`, `coop/world/spawn_authority`, `coop/creatures/npc_world_enum`; `coop/dev/entity_probe` (`church`) |

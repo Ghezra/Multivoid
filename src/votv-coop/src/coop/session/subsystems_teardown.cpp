@@ -5,6 +5,7 @@
 #include "coop/session/subsystems.h"
 #include "coop/session/world_event_subsystems.h"  // the world-event lanes' teardown
 #include "coop/props/scoop.h"  // a shovel's or rake's dig at a trash pile or a grave is the host's
+#include "coop/creatures/erie_carry.h"
 #include "coop/creatures/erie_sync.h"  // the Erie family's world actors
 #include "coop/element/registry.h"  // ReportBandPeaksAtSessionEnd
 #include "ue_wrap/core/gc_pin.h"
@@ -199,7 +200,10 @@
 #include "coop/world/ground_hose_sync.h"
 #include "coop/world/spill_sync.h"
 #include "coop/world/weather_sync.h"
+#include "coop/world/halloween_sync.h"  // the Halloween mode's pumpkins, the host's
+#include "coop/world/easter_sync.h"  // the Easter event, the host's
 #include "coop/world/fridge_knock_sync.h"  // the basement fridge's knocks are the host's
+#include "coop/world/alien_dropper_sync.h"  // the horde's saucer, the host's
 #include "coop/world/skele_chair_sync.h"   // the skeleton in the centre chair for every player
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/photo_flash_sync.h"
@@ -209,10 +213,7 @@
 #include "coop/world/agrav_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
-#include "coop/creatures/erie_carry_sync.h"
-#include "coop/world/halloween_sync.h"
 #include "coop/world/prank_sync.h"
-#include "coop/world/easter_sync.h"
 #include "coop/creatures/hunt_target.h"
 #include "coop/creatures/erie_hunt_sync.h"
 #include "coop/world/world_relay_sync.h"
@@ -228,11 +229,9 @@
 #include "coop/world/hole_sync.h"       // the Hole Repair opens on every machine
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
-#include "coop/world/alien_dropper_sync.h"  // the alien dropper's hints, power and heal on every machine
 #include "coop/world/flesh_rain_sync.h"     // the host's flesh rain on every player
 #include "coop/world/madness_sync.h"        // the host's madness combat, every player in it
 #include "coop/world/boar_war_sync.h"      // the boar war's rumble on every machine
-#include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
 #include "coop/world/sirenpost_sync.h"     // the siren post in one place for every player
 #include "coop/world/wanderer_sync.h"     // the ghost log, booth, sheet ghost and William in one place
 #include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
@@ -455,6 +454,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::murderfur_hunt::OnDisconnect();  // the murder kerfurs' hunts forgotten
     coop::storm_target::OnDisconnect();
     coop::broom_push::OnDisconnect();  // forget pushes not yet handed on
+    coop::erie_carry::OnDisconnect();  // a carried Erie falls out of its puppet's hand
     coop::puppet_carry_drive::OnDisconnect();  // drop all puppet-held clump drives
     coop::element::bind_wait::Clear("disconnect");  // the messages waiting for a bind go with the session
     coop::copy_lock::OnDisconnect();
@@ -479,7 +479,10 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::content_policy::offer::OnDisconnect();  // what the host offered, and the window about it
     coop::content_policy::host_list::OnDisconnect();  // the joiners owed the end of the list
     coop::save_notice::OnDisconnect();  // drop the save count and the once-said latch
+    coop::easter_sync::OnDisconnect();
     coop::fridge_knock_sync::OnDisconnect();
+    coop::halloween_sync::OnDisconnect();
+    coop::alien_dropper_sync::OnDisconnect();
     coop::skele_chair_sync::OnDisconnect();
     coop::woodchipper_chip_sync::OnDisconnect();
     coop::photo_flash_sync::OnDisconnect();
@@ -503,10 +506,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
         if (dropped > 0) UE_LOGI("death_seam: %zu end(s) the teardown's own destroys recorded dropped", dropped);
     }
     coop::kerfur_reports_guard::OnDisconnect();
-    coop::erie_carry_sync::OnDisconnect();
-    coop::halloween_sync::OnDisconnect();
     coop::prank_sync::OnDisconnect();
-    coop::easter_sync::OnDisconnect();
     coop::hunt_target::OnDisconnect();
     coop::erie_hunt_sync::OnDisconnect();
     coop::world_relay_sync::OnDisconnect();
@@ -524,10 +524,8 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::firetank_sync::OnDisconnect();
     coop::wisp_zap_sync::OnDisconnect();
     coop::boar_war_sync::OnDisconnect();
-    coop::alien_dropper_sync::OnDisconnect();
     coop::flesh_rain_sync::OnDisconnect();
     coop::madness_sync::OnDisconnect();
-    coop::gray_sync::OnDisconnect();
     coop::anomaly_ask::OnDisconnect();
     coop::hexpillar_sync::OnDisconnect();
     coop::nisse_sync::OnDisconnect();

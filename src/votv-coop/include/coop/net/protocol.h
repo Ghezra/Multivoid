@@ -453,8 +453,8 @@ enum class ReliableKind : uint16_t {
     // and broadcasts the PropConvert. GrabIntentPayload.
     GrabIntent = 78,
 
-    // Client to host: release or hard-throw the clump my puppet holds; a hard throw carries my
-    // camera direction and the host applies the native launch with the real mass.
+    // Client to host: release or hard-throw what my puppet holds, a clump or an Erie's drag; a hard throw carries
+    // my camera direction and the host applies the native launch with the real mass.
     // ThrowIntentPayload.
     ThrowIntent = 79,
 
@@ -1331,7 +1331,7 @@ enum class ReliableKind : uint16_t {
     // sender's hand, the room in the tank), does it on its chipper, and its WoodchipperState answers, to the sender alone
     // when it refused. WoodchipperPayload.
     WoodchipperIntent = 233,
-    // HOST->ALL: an ATV of the host's beyond its rig -- its fuel and health, its modules, whether it is empty or broken
+    // HOST->ALL: an ATV of the host's beyond its rig -- its fuel and health, its modules, whether it is empty, broken or zapped
     // and its state sequence (op 16) -- when one of them changed, and every ATV again at a joiner's ready edge, to that
     // slot alone; the answer to a client's request, to its sender alone (op 17, the request's id, the verdict and the
     // host copy's state). A client's copy takes it. Not relayed, not pre-world. AtvHostPayload.
@@ -1626,13 +1626,9 @@ enum class ReliableKind : uint16_t {
     // [wstr name][f32 amount][a nail's record].
     BuildingAsk = 698,
     // 699..701 were the Omega's held prop, murder mode and take_object, now its looks and KerfurCommand: not to be used again.
-    // 702 and 703 were the Erie carry's own lane, now a verb of PropActFamily::Erie and ErieLand: not to be used again.
-    // HOST->ALL: the Halloween mode's pumpkins, [u32 the master's count][u16 n][n x f32 x, y, z], at a change and to a
-    // joiner at its world-ready (coop/world/halloween_sync). Not relayed; not pre-world. BlobChunkPayload.
-    HalloweenPumpkins = 705,
-    // CLIENT->HOST: a client's Easter egg given to the ominous bunny on its copy, cancelled there (coop/world/
-    // easter_sync): the bunny's and the egg's element ids. Never relayed; not pre-world. EasterEggGivePayload.
-    EasterEggGive = 706,
+    // 702 and 703 were the Erie carry's own lane, now a verb of PropActFamily::Erie and ErieCarry: not to be used again.
+    // 705 was the Halloween pumpkins' set, now world actors and PumpkinTakeAsk: not to be used again.
+    // 706 was a guest's Easter egg, now PropActFamily::EasterBunny: not to be used again.
 
     // CLIENT->HOST: water a client's bucket took on its own -- the game's own fill while the bucket is carried,
     // where the host's rows pin the copy and the client's change would otherwise be overwritten within a tick
@@ -2103,6 +2099,14 @@ enum class ReliableKind : uint16_t {
     // the hand, the reach and the pace and runs the Ariral's own answer for the sender (coop/world/arir_rep_sync). Never
     // relayed; not pre-world. Late join: none, a request is an act. AriralSwingAskPayload.
     AriralSwingAsk = 754,
+    // HOST->ONE CLIENT: the receiver carries the Erie's drag of this element id, or that hold ended (ErieCarryPayload,
+    // coop/creatures/erie_carry). On the Default lane behind the drag's WorldActorSpawn. Host authored: a client's copy is
+    // refused at the host's receive edge; never relayed; not pre-world. Late join: none, a joiner carries nothing.
+    ErieCarry = 755,
+    // CLIENT->HOST: this client's player took a Halloween pumpkin, named by its world-actor id, and its own take is
+    // cancelled. The host judges the sender's body, reach and pace and runs the pumpkin's own take
+    // (coop/world/halloween_sync). Never relayed; not pre-world. Late join: none, an ask is an act. PumpkinTakeAskPayload.
+    PumpkinTakeAsk = 756,
     // CLIENT->HOST: mark this point for everybody (PingAskPayload). The host takes one per player per 4.5 s, drops a point that is
     // not a world point, and sends Ping to every client, the asker included. The message names no slot: the connection does.
     // Never relayed; not pre-world.
@@ -3676,7 +3680,7 @@ static_assert(sizeof(AriralSwingAskPayload) == 4, "AriralSwingAskPayload must be
 // An Anomalous entity's act a client asks of the host (AnomalyAsk): which, and where.
 inline constexpr uint8_t kAnomalyAskDigPillar = 1;   // the basalt pillar's stone, dug up at the place
 inline constexpr uint8_t kAnomalyAskNisseWoken = 2;  // the sender woke with the Christmas tree up; the place is its body
-inline constexpr uint8_t kAnomalyAskPumpkinTake = 3; // the sender took the Halloween pumpkin at the place
+// 3 was a Halloween pumpkin's take, now PumpkinTakeAsk: not to be used again.
 inline constexpr uint8_t kAnomalyAskTreeGifts = 4;   // the sender slept through midnight with the Christmas tree up
 // 5 is free.
 inline constexpr uint8_t kAnomalyAskBloodSkeleton = 6; // the blood skeleton's trigger at the place ran on the sender
@@ -4932,10 +4936,9 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // burger; no state kind. Its answer's detail is 1 for the burger that completed the host's
                                      // "burger" advancement, which stays.
                                      Opening = 40,
-                                     // Erie (a client's feed or cut of the living Erie, coop/props/prop_act_erie) names the
-                                     // Erie by `eid` and carries its op in verb[0]; a feed also a press number (4 bytes) and the
-                                     // hash of the held item's class and name (8). [fork] Op 3 is a guest's pick-up, answered
-                                     // with the drag's form as its detail. No state kind.
+                                     // Erie (a client's feed, cut or pick-up of the living Erie, coop/props/prop_act_erie) names
+                                     // the Erie by `eid`, its op in verb[0]; a feed also a press number (4 bytes) and the
+                                     // hash of the held item's class and name (8). No state kind.
                                      Erie = 41,
                                      // Roll (a guest lays a rug or poster roll, coop/building/roll_act) names the roll by
                                      // `eid`: op 1 in verb[0] lays it on the floor under it; op 2 lays it at a place, six
@@ -4954,6 +4957,10 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // energy as a float in verb[2..5]; its state kind is 23, the four slots and the plugged
                                      // count. 45 is not used.
                                      Charger = 46,
+                                     // EasterBunny (a guest's talk with the ominous bunny and the egg it gives it,
+                                     // coop/props/prop_act_easter) names the bunny by `eid` and carries its act in verb[0]; no
+                                     // state kind. A given egg's answer carries detail 1 when the bunny took it.
+                                     EasterBunny = 51,
                                      // Ghezra/Multivoid's families, from 201: a client's goose plush break, run by the host
                                      // (coop/props/prop_act_goose); op 1, no argument, no state kind. Snowman
                                      // (coop/props/prop_act_snowman): op 1 a growth (verb[1..4] the snowball's eid), op 2 a
@@ -4963,9 +4970,7 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      // BuildFix (coop/building/building_fix_act): a guest's wallfixer on a wall, op 1, no argument,
                                      // no state kind.
                                      BuildFix = 204,
-                                     // ErieLand (coop/creatures/erie_carry_sync): the Erie a guest carried landed. It names the
-                                     // guest's own player: op 1, then x, y, z, yaw (floats) and a belly byte. No state kind.
-                                     ErieLand = 205,
+                                     // 205 was the landing of an Erie a guest carried: not to be used again.
                                      // Soap (coop/props/prop_act_soap): a sponge on a soap bar, op 1; state, the count (int32).
                                      // 207 is retired: the battery charger is Charger above.
                                      // CarCharger (coop/props/prop_act_car_charger): op 1, the clips as its nine-byte state:
@@ -4994,7 +4999,8 @@ struct PropActReplyPayload {
     uint8_t  granted;  // 1 -- 1 with reason 0, or 0 with reason 1..6
     uint8_t  reason;   // 1 -- PropActReason
     // The two bytes a HostRun family may put in its own answer (Family::replyBytes): the tape's outcome (0 repaired, 1 the object is
-    // fine, 2 no prop, 3 out of uses) and the uses it has left; 1 when the Erie ate a feed's item. Zero for every other answer.
+    // fine, 2 no prop, 3 out of uses) and the uses it has left; 1 when the Erie ate a feed's item or the bunny took an egg.
+    // Zero for every other answer.
     uint8_t  detail;   // 1 -- the family's own word
     uint8_t  count;    // 1 -- the family's own count
 };
@@ -5516,6 +5522,20 @@ static_assert(sizeof(KeyedScalarPayload) == 40, "KeyedScalarPayload must be 40 b
 inline constexpr float kGrimeDirtMax = 300.f;
 static_assert(sizeof(KeyedScalarPayload) <= 256 - 20 - 8,
               "KeyedScalarPayload must fit in one reliable datagram");
+
+// A client's take of a Halloween pumpkin (PumpkinTakeAsk): the pumpkin's world-actor element id.
+struct PumpkinTakeAskPayload {
+    uint32_t elementId;
+};
+static_assert(sizeof(PumpkinTakeAskPayload) == 4, "PumpkinTakeAskPayload must be 4 bytes");
+
+// The Erie's drag in the receiver's puppet's hand (ErieCarry).
+struct ErieCarryPayload {
+    uint32_t eid;     // the drag's element id
+    uint8_t  on;      // 1 the receiver carries it, 0 that hold ended
+    uint8_t  pad[3];  // zero
+};
+static_assert(sizeof(ErieCarryPayload) == 8, "ErieCarryPayload must be 8 bytes");
 
 // The prop the host made for the receiver's hand (HandGive).
 struct HandGivePayload {
@@ -6659,10 +6679,11 @@ namespace atv_host_reason {
 inline constexpr uint8_t kOk = 0, kNotReady = 1, kGone = 2, kReach = 3, kNoItem = 4, kRate = 5, kDuplicate = 6,
                          kNotHeld = 7, kNotSyncer = 8, kMalformed = 9, kFull = 10;
 }  // namespace atv_host_reason
-// `flags`: the host copy's empty and broken marks (a state, an answer);
+// `flags`: the host copy's empty, broken and zapped marks (a state, an answer);
 // kAtvHostNoState, on an answer that carries no state (the fuel, health, marks and modules are zero and mean nothing);
 // kAtvHostBattery, the battery field read on the host's copy (without it a receiver leaves its copy's battery alone).
-inline constexpr uint8_t kAtvHostEmpty = 0x08, kAtvHostBroken = 0x10, kAtvHostNoState = 0x20, kAtvHostBattery = 0x40;
+inline constexpr uint8_t kAtvHostEmpty = 0x08, kAtvHostBroken = 0x10, kAtvHostNoState = 0x20, kAtvHostBattery = 0x40,
+                         kAtvHostZapped = 0x80;
 struct AtvHostPayload {
     WireKey  key;          // 32 -- the ATV's Key
     float    fuel;         // 4 -- the host copy's fuel (a state, an answer)
@@ -6816,7 +6837,7 @@ static_assert(sizeof(EraserPressIntentPayload) == 8, "EraserPressIntentPayload m
 // and the puppet's velocity. The clump re-piles itself on landing either way.
 namespace throw_mode { constexpr uint8_t kRelease = 0; constexpr uint8_t kHardThrow = 1; }
 struct ThrowIntentPayload {
-    uint32_t eid;        // the trash entity eid the client requests to throw (must be the one it holds)
+    uint32_t eid;        // what the client requests to throw, a trash entity or an Erie's drag (must be the one it holds)
     uint8_t  mode;       // throw_mode::kRelease (E) | kHardThrow (LMB)
     uint8_t  _pad[3];    // align dir to 4; bytes zero
     float    dirX, dirY, dirZ;  // kHardThrow ONLY: client camera-forward unit vector at the press (zero for kRelease)
@@ -7333,13 +7354,6 @@ struct DollPosePayload {
     WireClassName cls;   // the ragdoll's class, so a peer that lacks it makes one
 };
 static_assert(sizeof(DollPosePayload) == 124, "DollPosePayload must be 124 bytes");
-
-// A client's Easter egg for the ominous bunny (EasterEggGive): the bunny's world-actor id and the egg's prop id.
-struct EasterEggGivePayload {
-    uint32_t bunny;
-    uint32_t egg;
-};
-static_assert(sizeof(EasterEggGivePayload) == 8, "EasterEggGivePayload must be 8 bytes");
 
 // An open container's glued props (OpenContainerState): the container's and each prop's element id, sorted.
 inline constexpr uint16_t kOpenContainerItems = 48;

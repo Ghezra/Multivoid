@@ -586,7 +586,7 @@ void PhysgunStep(coop::net::Session& session, bool host, uint64_t t) {
 
 // VOTVCOOP_ENTITY_PROBE=births2: a held tool's or a verb's births. HOST 60 s: a rolling snowball 3 m before it, slot 1 sent
 // 1.5 m before it. Slot 1: 66 s a garbage gun into its hand, 68 s its LMB; 72 s a star spawner into its hand, 74 s its LMB;
-// 78 s its snowman of the snowball (action 4); 100 s a garbage gun into its hand again, 102 s its LMB. Every peer, each 3 s from
+// 78 s its snowman of the snowball (action 4); 100 s a garbage gun into its hand again, 102 s its LMB 8 times. Every peer, each 3 s from
 // 62 s (`[BIRTHS2]`): the clumps within 30 m, the stars, snowballs and snowmen there.
 bool Births2Mode() {
     return ArmIs("births2");

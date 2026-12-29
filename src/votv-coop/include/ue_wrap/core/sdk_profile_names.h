@@ -179,6 +179,7 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"ufo_pillfo_C",               // the pill,
     L"ufo_joel_C",                 // and Joel over the radio tower
     L"superEgger_C",               // super egger
+    L"ufoAlienDropper_C",          // the Halloween horde's saucer, minted by its alien summoner (coop/world/alien_dropper_sync)
     L"HoelUfo_C",                  // the super fog's "Thunder Wisp", minted by superFog_C
     L"ufo_trifo_C",                // the TriFO, minted by the signal screen (analogDScreenTest_C) at the trifo signal
     L"theBody_C",                  // The Body: the gamemode's tickerBody mints it at a random map point
@@ -188,6 +189,9 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
                                    // lane; host-minted and mirrored (coop/items/coingun_sync)
     L"waspSwarm_C",                // a wasp nest's swarm, minted by the nest's loop (prop_waspnest_C)
     L"doohickeyLazer_C",           // a woken dodecahedron's laser, minted by its shot timer (prop_dodec_C)
+    L"ominousBunny_C",             // the Easter event's bunny, minted by its zone (coop/world/easter_sync),
+    L"superHolyShitAngryBunny_C",  // the angry one an eaten egg brings,
+    L"doohickeyLazer_red_C",       // and its lasers
     L"wendigoDreamer_C",           // the wend skull's wendigo, minted by its ignite (prop_wendSkull_C)
     L"wendussy_C",                 // and its ten
     L"puffballExplosion_C",        // a mature puffball's burst, minted by its break (prop_puffballMature_C)
@@ -199,17 +203,13 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"artilleryMissle_C",          // the angry flesh's missile
     L"rufusCorpse_C",              // a Rufus's corpse, minted by its death on the host
     L"lockerCorpse_C",             // the gore-in-a-locker scene, minted by the gamemode's locker roll
-    L"ufoAlienDropper_C",          // the Halloween alien dropper, minted by the alien summoner zombie's landing
     L"alienJump_C",                // the eventer's jumping alien prank (coop/world/prank_sync)
     L"saltpile_C",                 // the salt event's pile, its heart a prop
     L"grime_oil_C",                // the oil prank's stains, minted by its spawners; wipes ride grime_sync by place
-    L"ominousBunny_C",             // the Easter bunny, minted by the Easter zone's animation
     L"greenfire_C",                // a green fire, minted by its spawner's roll on the host
     L"arirGun_shoot_C",            // a wire gun's shots, minted by its wirePass (prop_wireComponent_rozgun_C); a held
     L"tentacleBallShot_C",         //   arir gun's own shot is each peer's (coop/world/shared_births), since every
     L"kavotiaShot_C",              //   peer's copy fires (coop/props/arir_gun_sync)
-    L"superHolyShitAngryBunny_C",  // the angry bunny an eaten bunny egg's spawner mints (bunnySpawner_C, the host's eat)
-    L"doohickeyLazer_red_C",       // and its lasers
     L"ceilingstars_C",             // the star spawner's ceiling stars (coop/shots/shot_hosted), a host holder's caught
                                    // at its birth (npc_world_enum)
     L"snowman_C",                  // a snowman, minted by a rolling snowball's action 4 (asked of the host, coop/props/prop_act_request)
@@ -243,6 +243,8 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"erieRise_C",
     L"fire_white_C",
     L"cookier_C",                  // the Cookier, placed in the map: the host's, enrolled for its walk (coop/world/cookier_sync)
+    L"halloweenPumpkin_C",         // the Halloween mode's pumpkins, minted by its master at a world's start: enrolled after
+                                   // the mint (coop/world/halloween_sync)
 };
 inline constexpr size_t kWorldActorAllowlistSize =
     sizeof(kWorldActorAllowlist) / sizeof(kWorldActorAllowlist[0]);

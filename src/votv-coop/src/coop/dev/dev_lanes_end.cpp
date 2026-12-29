@@ -48,6 +48,8 @@
 #include "coop/dev/nametag_drill.h"  // [dev] a prop's nametag is the host's, on every peer
 #include "coop/dev/server_upgrade_drill.h"  // [dev] a client's install and take-out at a server box
 #include "coop/dev/server_drill.h"  // [dev] a server box's break is the host's; a client's repair runs there
+#include "coop/dev/easter_drill.h"  // [dev] the Easter event, one event
+#include "coop/dev/halloween_drill.h"  // [dev] the Halloween pumpkins, one set with one count
 #include "coop/dev/camera_drill.h"  // [dev] a picked-up camera: does it stick to its wall again, and by whose hand
 #include "coop/dev/sleepingbag_drill.h"  // [dev] a sleeping bag unrolls and folds on both peers, one for one
 #include "coop/dev/notebook_drill.h"  // [dev] a notebook's page is written at one peer's editor and read on the others
@@ -117,6 +119,7 @@
 #include "coop/dev/hand_drop_selftest.h"  // [dev] a prop through a hand and back out, driven
 #include "coop/dev/hookdrag_selftest.h"  // [dev] a prop dragged by a hook, driven
 #include "coop/dev/kerfur_colour_drill.h"  // [dev] a guest sees the host's coloured kerfur and Omega
+#include "coop/dev/dropper_drill.h"  // [dev] the horde's saucer helps every player
 #include "coop/dev/charger_drill.h"  // [dev] one battery charger for two players
 #include "coop/dev/kerfur_convert_drill.h"  // [dev] a kerfur turned off and on, by a client and by the host
 #include "coop/dev/kerfur_serve_drill.h"  // [dev] the host runs a client's Omega commands for that client
@@ -324,7 +327,9 @@ void EndSession() {
     coop::dev::container_writer_probe::OnDisconnect();  // [dev] the readings belong to one world
     coop::dev::server_upgrade_drill::OnDisconnect();  // [dev] the box and the legs belong to one world
     coop::dev::server_drill::OnDisconnect();  // [dev] the same for the server break drill
+    coop::dev::easter_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::camera_drill::OnDisconnect();  // [dev] a rejoin's client walks to the camera again
+    coop::dev::dropper_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::charger_drill::OnDisconnect();  // [dev] back to the first step, unless the host's session lives on
     coop::dev::sleepingbag_drill::OnDisconnect();  // [dev] a rejoin's peers run their legs again
     coop::dev::notebook_drill::OnDisconnect();  // [dev] a rejoin's peers run their legs again
@@ -438,6 +443,7 @@ void EndSession() {
     coop::dev::crowbarpry_drill::OnDisconnect();  // [dev] the host's board is destroyed, both halves start over
     coop::dev::oven_progress_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::cookier_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::halloween_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::possessor_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::screen_visit_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::child_prop_drill::OnDisconnect();  // [dev] back to the first step

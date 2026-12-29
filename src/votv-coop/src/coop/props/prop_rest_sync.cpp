@@ -22,6 +22,7 @@
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/hot_path_guard.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
@@ -245,12 +246,11 @@ void TickHost(Clock::time_point now) {
 // ---------------------------------------------------------------- CLIENT
 
 struct Pending {
-    ue_wrap::CachedObjRef ref;
     FVector loc{};
     FRotator rot{};
     Clock::time_point stillSince{};
 };
-std::unordered_map<void*, Pending> g_pending;
+ue_wrap::ObjectMap<Pending> g_pending;
 struct Watch {
     ue_wrap::CachedObjRef ref;
     FVector loc{};
@@ -291,7 +291,7 @@ void SendAsk() {
 }
 
 void TickClient(Clock::time_point now) {
-    if ((g_watch.empty() && g_pending.empty()) || now < g_nextAsk) return;
+    if ((g_watch.empty() && g_pending.Empty()) || now < g_nextAsk) return;
     g_nextAsk = now + kAskEvery;
     for (size_t i = 0; i < g_watch.size();) {
         Watch& w = g_watch[i];
@@ -315,30 +315,22 @@ void TickClient(Clock::time_point now) {
             ++i;
         }
     }
-    for (auto it = g_pending.begin(); it != g_pending.end();) {
-        Pending& pd = it->second;
-        void* actor = pd.ref.Get();
+    g_pending.DropDead();
+    g_pending.EraseIf([&](void* actor, Pending& pd) {
         FVector loc{};
         FRotator rot{};
-        if (!actor || Streamed(actor) || !E::TryGetActorLocation(actor, loc) || !E::TryGetActorRotation(actor, rot)) {
-            it = g_pending.erase(it);
-            continue;
-        }
+        if (Streamed(actor) || !E::TryGetActorLocation(actor, loc) || !E::TryGetActorRotation(actor, rot)) return true;
         if (Dist2(loc, pd.loc) > 0.25f || ue_wrap::engine::RotatorAngleDeg(rot, pd.rot) > 0.5f) {
             pd.loc = loc;
             pd.rot = rot;
             pd.stillSince = now;
-            ++it;
-            continue;
+            return false;
         }
-        if (now - pd.stillSince < kRestedFor) {
-            ++it;
-            continue;
-        }
+        if (now - pd.stillSince < kRestedFor) return false;
         const coop::element::ElementId eid = coop::element::Registry::Get().EidForActor(actor);
         if (eid != coop::element::kInvalidId && eid != 0) g_ask.push_back(static_cast<uint32_t>(eid));
-        it = g_pending.erase(it);
-    }
+        return true;
+    });
     SendAsk();
 }
 
@@ -398,13 +390,12 @@ void Apply(const N::PropRestRow& r) {
 }  // namespace
 
 void NoteLocalMove(void* actor) {
-    if (!actor || g_pending.size() >= kMaxPending || g_pending.count(actor)) return;
+    if (!actor || g_pending.Size() >= kMaxPending || g_pending.Find(actor)) return;
     Pending pd;
-    pd.ref.Set(actor);
     E::TryGetActorLocation(actor, pd.loc);
     E::TryGetActorRotation(actor, pd.rot);
     pd.stillSince = Clock::now();
-    g_pending.emplace(actor, pd);
+    g_pending.Emplace(actor, pd);
 }
 
 void WatchAfterEnd(void* actor) {
@@ -481,7 +472,7 @@ void OnDisconnect() {
                 static_cast<unsigned long long>(g_applied), g_maxCm, static_cast<unsigned long long>(g_agreed),
                 static_cast<unsigned long long>(g_skipped), static_cast<unsigned long long>(g_endMoves));
     for (int i = 0; i < g_out.size(); ++i) g_out[i] = Outbox{};
-    g_pending.clear();
+    g_pending.Clear();
     g_watch.clear();
     g_endMoves = 0;
     g_ask.clear();

@@ -74,8 +74,8 @@ const NoReplayRow kNoReplayRows[] = {
     { "console", "device lanes" }, { "lightswitch", "device lanes" },
     { "keypadGuess", "device lanes" },
     // atvExplode sets car.trap on the host's own ATV; the ATV lane carries that flag to every copy in the stamp's
-    // bit 4, so the event itself stays host-only (a client's car need not be the host's). `zapped` has no lane:
-    { "atvExplode", "car.trap rides the ATV lane's stamp (zapped has no lane)" },
+    // bit 4, so the event itself stays host-only (a client's car need not be the host's):
+    { "atvExplode", "car.trap rides the ATV lane's stamp" },
     // The Ariral's float: its random pick is the host's, and what it does to each body crosses on its own lane:
     { "agrav", "host-only; the bodies it lifts and drops ride AgravState (coop/world/agrav_sync)" },
     // Host-local by design:
@@ -88,7 +88,7 @@ const NoReplayRow kNoReplayRows[] = {
     { "tentacleBalls", "npc lane (follower EX-catch); the host's balls hunt any player (scout_target)" },
     { "morningGay", "world-actor lane (eventer EX-catch); its show and look ride flyover_sync (EventCue 113)" },
     { "borgRozital", "world-actor lane (eventer EX-catch); its alpha rides flyover_sync (EventCue 115)" },
-    { "graysforest", "npc lane (controller EX-catch)" },
+    { "graysforest", "npc lane (controller EX-catch); the touch and the ATV's lock: gray_host" },
     { "graystank", "the saucer's box and its Firetank ride the catch (ufoDropper_tank_C, firetankDeploy_C), the tank firetank_sync" },
     { "arirBuster", "the lantern prank: its crates and notepad the prop lane, the notepad's use asked of the host and its Ariral "
                     "the catch; arirBusterSpawner_C itself ends at its begin play" },

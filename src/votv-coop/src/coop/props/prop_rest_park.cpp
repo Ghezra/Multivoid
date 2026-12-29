@@ -20,6 +20,7 @@
 #include "ue_wrap/actors/prop_flags.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/object_map.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
@@ -30,8 +31,6 @@
 #include <cstdint>
 #include <map>
 #include <string>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace coop::prop_rest_park {
@@ -51,19 +50,18 @@ constexpr size_t kGuardPerFrame = 8;
 constexpr uint64_t kGuardOrderMs = 2000;
 
 struct Entry {
-    ue_wrap::CachedObjRef ref;
     FVector loc{};
     FRotator rot{};
     bool yielded = false;
     bool locked = false;     // held by its lock (copy_lock), its physics on; else parked, its simulation off
     uint64_t lookedAt = 0;   // when this player last looked at the yielded copy
 };
-std::unordered_map<void*, Entry> g_parked;
+ue_wrap::ObjectMap<Entry> g_parked;
 bool g_client = false;
 uint64_t g_nextGuard = 0;   // when the guard's order is rebuilt
 size_t g_cursor = 0;
-std::vector<void*> g_order;          // the guard's round-robin order of parked copies
-std::unordered_set<void*> g_yielded; // the copies given to this player's look: the look pass walks these alone
+std::vector<void*> g_order;          // the guard's round-robin order of parked copies: addresses, looked up and never read
+ue_wrap::ObjectMap<bool> g_yielded;  // the copies given to this player's look: the look pass walks these alone
 unsigned g_yields = 0, g_reparks = 0, g_stackFreed = 0, g_touchFreed = 0, g_pullFreed = 0;
 ue_wrap::FVector g_bodyAt{};   // this player's body on the last tick
 // The prop this player last held, and where it was on the last tick: one that still moves after the let-go knocks copies too.
@@ -131,8 +129,8 @@ void Repark(void* actor, Entry& e) {
 // The lock of a resting copy went by another lane's word, or a row or a hand has the copy now: it is held at rest here no
 // longer. One left free is asked of the host once it is still (prop_rest_sync), whose answer holds it again.
 void OnLockLost(void* actor, bool owned) {
-    g_parked.erase(actor);
-    g_yielded.erase(actor);
+    g_parked.Erase(actor);
+    g_yielded.Erase(actor);
     if (!owned && !coop::prop_drive_stream::IsParked(actor)) coop::prop_rest_sync::NoteLocalMove(actor);
 }
 
@@ -142,31 +140,30 @@ void FreeInHand() {
     E::MainPlayerGrabState grab{};
     void* const grabbed = me && E::ReadMainPlayerGrabState(me, grab) ? grab.grabbingActor : nullptr;
     for (void* const held : {grabbed, coop::local_streams::LastHeldActor()}) {
-        const auto it = held ? g_parked.find(held) : g_parked.end();
-        if (it == g_parked.end() || !it->second.locked || it->second.yielded) continue;
+        const Entry* const e = held ? g_parked.Find(held) : nullptr;
+        if (!e || !e->locked || e->yielded) continue;
         coop::copy_lock::ReleaseProp(held);
-        g_parked.erase(it);
+        g_parked.Erase(held);
     }
 }
 
 void Guard(uint64_t now) {
-    if (g_parked.empty()) return;
+    if (g_parked.Empty()) return;
     if (now >= g_nextGuard || g_order.empty()) {
         g_nextGuard = now + kGuardOrderMs;
         g_order.clear();
-        g_order.reserve(g_parked.size());
-        for (const auto& [k, e] : g_parked)
+        g_order.reserve(g_parked.Size());
+        g_parked.ForEach([](void* k, const Entry& e) {
             if (!e.locked) g_order.push_back(k);   // a locked copy simulates by design; copy_lock tells its end
+        });
         if (g_cursor >= g_order.size()) g_cursor = 0;
     }
     for (size_t i = 0; i < kGuardPerFrame && !g_order.empty(); ++i) {
-        void* const k = g_order[g_cursor];
+        void* const actor = g_order[g_cursor];
         g_cursor = (g_cursor + 1) % g_order.size();
-        const auto found = g_parked.find(k);
-        if (found == g_parked.end()) continue;   // gone since the order was built
-        Entry& e = found->second;
-        void* const actor = e.ref.Get();
-        if (!actor || actor != k) { g_parked.erase(found); g_yielded.erase(k); continue; }
+        Entry* const found = g_parked.FindKept(actor);
+        if (!found) continue;   // gone since the order was built
+        Entry& e = *found;
         if (e.yielded || e.locked) continue;
         // The one read most copies stop at (a parked copy does not simulate) comes first; the dearer tests after it.
         void* const mesh = PR::GetStaticMesh(actor);
@@ -182,24 +179,24 @@ void Guard(uint64_t now) {
 }
 
 void TickYielded(uint64_t now) {
-    if (g_yielded.empty()) return;
+    if (g_yielded.Empty()) return;
     void* const me = coop::players::Registry::Get().Local();
     void* const at = me ? E::ReadMainPlayerLookAtActor(me) : nullptr;
-    for (auto y = g_yielded.begin(); y != g_yielded.end();) {
-        const auto it = g_parked.find(*y);
-        if (it == g_parked.end() || !it->second.yielded) { y = g_yielded.erase(y); continue; }
-        Entry& e = it->second;
-        void* const actor = e.ref.Get();
-        if (!actor || actor != it->first) { g_parked.erase(it); y = g_yielded.erase(y); continue; }
-        if (OwnMotion(actor)) { g_parked.erase(it); y = g_yielded.erase(y); continue; }   // taken: the hand owns it now
-        if (at == actor) e.lookedAt = now;
-        else if (now - e.lookedAt >= kAwayMs) {
-            Repark(actor, e);
-            y = g_yielded.erase(y);
-            continue;
+    g_yielded.DropDead();
+    g_yielded.EraseIf([&](void* actor, bool) {
+        Entry* const e = g_parked.Find(actor);
+        if (!e || !e->yielded) return true;
+        if (OwnMotion(actor)) {   // taken: the hand owns it now
+            g_parked.Erase(actor);
+            return true;
         }
-        ++y;
-    }
+        if (at == actor) e->lookedAt = now;
+        else if (now - e->lookedAt >= kAwayMs) {
+            Repark(actor, *e);
+            return true;
+        }
+        return false;
+    });
 }
 
 }  // namespace
@@ -214,7 +211,6 @@ void ParkAtRest(void* actor) {
         return;
     }
     Entry& e = g_parked[actor];
-    e.ref.Set(actor);
     E::TryGetActorLocation(actor, e.loc);
     E::TryGetActorRotation(actor, e.rot);
     e.yielded = false;
@@ -222,30 +218,30 @@ void ParkAtRest(void* actor) {
 }
 
 bool IsParked(void* actor) {
-    const auto it = g_parked.find(actor);
-    return it != g_parked.end() && !it->second.yielded && it->second.ref.Get() == actor;
+    const Entry* const e = g_parked.Find(actor);
+    return e && !e->yielded;
 }
 
 bool IsLocked(void* actor) {
-    const auto it = g_parked.find(actor);
-    return it != g_parked.end() && it->second.locked && !it->second.yielded && it->second.ref.Get() == actor;
+    const Entry* const e = g_parked.Find(actor);
+    return e && e->locked && !e->yielded;
 }
 
 bool YieldToLook(void* actor) {
-    const auto it = g_parked.find(actor);
-    if (!On() || it == g_parked.end() || it->second.yielded || it->second.ref.Get() != actor) return false;
+    Entry* const e = On() ? g_parked.Find(actor) : nullptr;
+    if (!e || e->yielded) return false;
     GiveBody(actor);
     if (void* mesh = PR::GetStaticMesh(actor); mesh && E::IsComponentSimulatingPhysics(mesh)) E::PutComponentToSleep(mesh);
-    it->second.yielded = true;
-    g_yielded.insert(actor);
-    it->second.lookedAt = ::GetTickCount64();
+    e->yielded = true;
+    g_yielded[actor] = true;
+    e->lookedAt = ::GetTickCount64();
     ++g_yields;
     return true;
 }
 
 void Forget(void* actor) {
     coop::copy_lock::ReleaseProp(actor);
-    g_parked.erase(actor);
+    g_parked.Erase(actor);
 }
 
 namespace {
@@ -260,26 +256,22 @@ void FreeTouching(void* mover, bool body = false) {
     const float reach = std::sqrt(mx.X * mx.X + mx.Y * mx.Y + mx.Z * mx.Z) + kNearCm;
     const float feet = mo.Z - mx.Z;
     std::vector<void*> hit;
-    for (auto it = g_parked.begin(); it != g_parked.end();) {
-        Entry& e = it->second;
+    g_parked.EraseIf([&](void* other, Entry& e) {
         const float dx = e.loc.X - mo.X, dy = e.loc.Y - mo.Y, dz = e.loc.Z - mo.Z;
-        void* const other = e.ref.Get();
         ue_wrap::FVector oo{}, ox{};
-        if (e.yielded || dx * dx + dy * dy + dz * dz > reach * reach || !other || other != it->first || other == mover ||
+        if (e.yielded || dx * dx + dy * dy + dz * dz > reach * reach || other == mover ||
             !E::GetActorBounds(other, true, oo, ox) || std::fabs(oo.X - mo.X) > ox.X + mx.X + kTouchCm ||
             std::fabs(oo.Y - mo.Y) > ox.Y + mx.Y + kTouchCm || std::fabs(oo.Z - mo.Z) > ox.Z + mx.Z + kTouchCm ||
-            (body && oo.Z + ox.Z <= feet + 6.f)) {
-            ++it;
-            continue;
-        }
+            (body && oo.Z + ox.Z <= feet + 6.f))
+            return false;
         GiveBody(other);
-        it = g_parked.erase(it);
         coop::prop_rest_sync::NoteLocalMove(other);   // held again at the host's rest once it is still
         hit.push_back(other);
         if (++g_touchFreed <= 3 || (g_touchFreed % 50) == 0)
             UE_LOGI("prop_rest_park: a parked '%ls' touched by %s -- given its physics (#%u)", R::ClassNameOf(other).c_str(),
                     body ? "this player's body" : "what this player's hand moves", g_touchFreed);
-    }
+        return true;
+    });
     for (void* o : hit) FreeStackOn(o);
 }
 
@@ -334,16 +326,12 @@ void FreeStackOn(void* actor) {
             if (!E::GetActorBounds(under, true, uo, ux)) continue;
             const float top = uo.Z + ux.Z, bottom = uo.Z - ux.Z;
             const float reach2 = (ux.X + ux.Y + ux.Z + 200.f) * (ux.X + ux.Y + ux.Z + 200.f);
-            for (auto it = g_parked.begin(); it != g_parked.end() && freed < kMaxFreed;) {
-                Entry& e = it->second;
+            g_parked.EraseIf([&](void* other, Entry& e) {
+                if (freed >= kMaxFreed) return false;
                 const float dx = e.loc.X - uo.X, dy = e.loc.Y - uo.Y, dz = e.loc.Z - uo.Z;
-                void* const other = e.ref.Get();
                 ue_wrap::FVector oo{}, ox{};
-                if (e.yielded || dx * dx + dy * dy + dz * dz > reach2 || !other || other != it->first || other == under ||
-                    !E::GetActorBounds(other, true, oo, ox)) {
-                    ++it;
-                    continue;
-                }
+                if (e.yielded || dx * dx + dy * dy + dz * dz > reach2 || other == under || !E::GetActorBounds(other, true, oo, ox))
+                    return false;
                 const float oBottom = oo.Z - ox.Z, oTop = oo.Z + ox.Z;
                 const bool touching = std::fabs(oo.X - uo.X) <= ox.X + ux.X + kTouchCm &&
                                   std::fabs(oo.Y - uo.Y) <= ox.Y + ux.Y + kTouchCm &&
@@ -351,19 +339,16 @@ void FreeStackOn(void* actor) {
                 const bool overlaps = std::fabs(oo.X - uo.X) <= ox.X + ux.X && std::fabs(oo.Y - uo.Y) <= ox.Y + ux.Y;
                 const bool takes = depth == 0 ? touching && oTop > bottom + kSlackCm
                                               : overlaps && oBottom >= bottom - kSlackCm && oBottom <= top + kSlackCm;
-                if (!takes) {
-                    ++it;
-                    continue;
-                }
+                if (!takes) return false;
                 GiveBody(other);
-                it = g_parked.erase(it);
                 coop::prop_rest_sync::NoteLocalMove(other);
                 next.push_back(other);
                 ++freed;
                 if (++g_stackFreed <= 3 || (g_stackFreed % 50) == 0)
                     UE_LOGI("prop_rest_park: a parked '%ls' touches or rests on what this player's hand takes -- given its physics (#%u)",
                             R::ClassNameOf(other).c_str(), g_stackFreed);
-            }
+                return true;
+            });
         }
         frontier.swap(next);
     }
@@ -372,25 +357,20 @@ void FreeStackOn(void* actor) {
 void FreePulled(const FVector& at, float radius, const FVector* aim, float aimCm) {
     if (!On()) return;
     std::vector<void*> freed;
-    for (auto it = g_parked.begin(); it != g_parked.end();) {
-        Entry& e = it->second;
+    g_parked.EraseIf([&](void* actor, Entry& e) {
         const FVector d{e.loc.X - at.X, e.loc.Y - at.Y, e.loc.Z - at.Z};
         const float d2 = d.X * d.X + d.Y * d.Y + d.Z * d.Z;
         const float along = aim ? d.X * aim->X + d.Y * aim->Y + d.Z * aim->Z : 0.f;
-        void* const actor = e.ref.Get();
-        if (e.yielded || d2 > radius * radius || (aim && (along <= 0.f || d2 - along * along > aimCm * aimCm)) || !actor ||
-            actor != it->first || StaysOff(actor)) {
-            ++it;
-            continue;
-        }
+        if (e.yielded || d2 > radius * radius || (aim && (along <= 0.f || d2 - along * along > aimCm * aimCm)) || StaysOff(actor))
+            return false;
         GiveBody(actor);
-        it = g_parked.erase(it);
         coop::prop_rest_sync::NoteLocalMove(actor);   // held again at the host's rest once it is still
         freed.push_back(actor);
         if (++g_pullFreed <= 3 || (g_pullFreed % 50) == 0)
             UE_LOGI("prop_rest_park: a parked '%ls' in a vacuum's pull -- given its physics (#%u)", R::ClassNameOf(actor).c_str(),
                     g_pullFreed);
-    }
+        return true;
+    });
     for (void* a : freed) FreeStackOn(a);
 }
 
@@ -414,36 +394,35 @@ void Tick(coop::net::Session& session) {
 }
 
 void OnDisconnect() {
-    for (auto& [k, e] : g_parked) {
-        void* const actor = e.ref.Get();
-        if (actor && actor == k && !e.yielded && !e.locked) coop::prop_park::Unpark(actor, PR::GetStaticMesh(actor), !StaysOff(actor));
-    }
-    if (!g_parked.empty() || g_reparks)
+    g_parked.ForEach([](void* actor, const Entry& e) {
+        if (!e.yielded && !e.locked) coop::prop_park::Unpark(actor, PR::GetStaticMesh(actor), !StaysOff(actor));
+    });
+    if (!g_parked.Empty() || g_reparks)
         UE_LOGI("prop_rest_park: session end -- %zu copies parked at rest, %u given to the look or grab, %u re-parked by the guard",
-                g_parked.size(), g_yields, g_reparks);
+                g_parked.Size(), g_yields, g_reparks);
     for (const auto& [cls, n] : g_reparkByClass)
         UE_LOGI("prop_rest_park:   re-parked %u time(s): '%ls'", n, cls.c_str());
     if (g_stackFreed || g_touchFreed)
         UE_LOGI("prop_rest_park:   given physics under this player's hand: %u resting on or in what it took, %u by touch",
                 g_stackFreed, g_touchFreed);
-    g_parked.clear();
+    g_parked.Clear();
     g_reparkByClass.clear();
     g_lastMover = nullptr;
     g_client = false;
     g_nextGuard = 0;
     g_cursor = 0;
     g_order.clear();
-    g_yielded.clear();
+    g_yielded.Clear();
     g_yields = g_reparks = 0;
 }
 
 Stats StatsNow() {
     Stats s;
-    for (const auto& [k, e] : g_parked)
-        if (!e.yielded) {
-            ++s.parked;
-            s.locked += e.locked ? 1 : 0;
-        }
+    g_parked.ForEach([&](void*, const Entry& e) {
+        if (e.yielded) return;
+        ++s.parked;
+        s.locked += e.locked ? 1 : 0;
+    });
     s.yields = g_yields;
     s.reparks = g_reparks;
     return s;

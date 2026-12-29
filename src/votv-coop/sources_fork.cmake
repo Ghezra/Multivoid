@@ -8,7 +8,6 @@
 set(VOTVCOOP_FORK_SOURCES
     src/coop/dispatch/event_dispatch_fork_props.cpp
     src/coop/dispatch/event_dispatch_fork_world.cpp
-    src/coop/creatures/erie_carry_sync.cpp
     src/coop/creatures/kerfur_reports_guard.cpp
     src/coop/creatures/scout_target.cpp
     src/coop/world/bed_fire.cpp

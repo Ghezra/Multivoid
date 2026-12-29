@@ -21,6 +21,7 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/furfur_sight.h"  // OwnsDisappear
+#include "coop/dev/easter_red.h"
 #include "coop/net/session.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
@@ -149,7 +150,6 @@ UE_FACT_FN(kRowAttemptExplodePuffball, "spawn_authority", L"prop_puffballMature_
 UE_FACT_FN(kRowBeginPlayPuffBurst, "spawn_authority", L"puffballExplosion_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowBeginPlayLaser, "spawn_authority", L"doohickeyLazer_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowBeginPlayFireball, "spawn_authority", L"fireball_C", L"ReceiveBeginPlay", Declared);
-UE_FACT_FN(kRowFireLasersAngryBunny, "spawn_authority", L"superHolyShitAngryBunny_C", L"fireLasers", Declared);
 UE_FACT_FN(kRowSpawnTotemWendussy, "spawn_authority", L"wendussy_C", L"spawnTotem", Declared);
 UE_FACT_FN(kRowDisappearWendussy, "spawn_authority", L"wendussy_C", L"disappear", Declared);
 UE_FACT_FN(kRowReceiveTickBirchSpawner, "spawn_authority", L"birchSpawner_C", L"ReceiveTick", Declared);
@@ -253,18 +253,19 @@ UE_FACT_FN(kRowGhostcarBox, "spawn_authority", L"ghostcarSpawner_C",
            Declared);
 UE_FACT_FN(kRowRunCookier, "spawn_authority", L"cookier_C", L"Run", Declared);
 UE_FACT_FN(kRowRunTriggerCookier, "spawn_authority", L"cookier_C", L"runTrigger", Declared);
+// The Easter event: the zone counts the carrots in the well and ends them, the egg places and the bunny lay props, and the
+// angry bunny's shot timer runs on every copy. The host's do all of it; a client's bunny shows the host's steps
+// (coop/world/easter_sync).
+UE_FACT_FN(kRowEasterZoneTick, "spawn_authority", L"easterZone_C", L"ReceiveTick", Declared);
+UE_FACT_FN(kRowEasterEggLaid, "spawn_authority", L"easterEggSpawn_C", L"spawnEgg", Declared);
+UE_FACT_FN(kRowBunnyThrow, "spawn_authority", L"ominousBunny_C", L"throwItems", Declared);
+UE_FACT_FN(kRowAngryBunnyLasers, "spawn_authority", L"superHolyShitAngryBunny_C", L"fireLasers", Declared);
 UE_FACT_FN(kRowTardisSphere, "spawn_authority", L"tardis_C",
            L"BndEvt__tardis_Sphere_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature", Declared);
-// The Halloween mode's spawners: the alien dropper's begin play (its mortar, lightning, wisps, ship and heal timers)
-// and its arrival (the alien zombies and the horde), the zombie horde's waves, and the master's pumpkin count (whose
-// thirteenth mints the horde). A client's mirror of the dropper descends by its timeline (coop/world/halloween_sync);
-// the host's spawns cross through the catch.
-UE_FACT_FN(kRowDropperBeginPlay, "spawn_authority", L"ufoAlienDropper_C", L"ReceiveBeginPlay", Declared);
-UE_FACT_FN(kRowDropperArrived, "spawn_authority", L"ufoAlienDropper_C", L"Timeline_0__FinishedFunc", Declared);
+// The zombie horde's waves (its begin play, its timer and each wave): the host's zombies cross through the catch.
 UE_FACT_FN(kRowHordeBeginPlay, "spawn_authority", L"zombieHordeController_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowHordeTimer, "spawn_authority", L"zombieHordeController_C", L"spawnZombieTimer", Declared);
 UE_FACT_FN(kRowHordeWave, "spawn_authority", L"zombieHordeController_C", L"initiateWave", Declared);
-UE_FACT_FN(kRowHalloweenAddPumpkin, "spawn_authority", L"halloweenMaster_C", L"addPumpkin", Declared);
 // The eventer's jumping alien: its begin play owns this machine's camera and arms its throw, its box shows it, and its
 // throw flings props at that camera. A client's mirror runs none of them; the host's show crosses (coop/world/prank_sync)
 // and its throw's props the prop lane.
@@ -274,17 +275,6 @@ UE_FACT_FN(kRowAlienJumpThrow, "spawn_authority", L"alienJump_C",
            L"throw", Declared);
 UE_FACT_FN(kRowAlienJumpBox, "spawn_authority", L"alienJump_C",
            L"BndEvt__hillRollerSpawner_Box_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature", Declared);
-// The Easter event: the zone's carrot count and its animation's explosion (which mint the ominous bunny), and the bunny's
-// own spawns: its eggs and thrown items at its talk's end, its harmless blow-up when its eggs are in, and the angry
-// bunny its end mints if they are not. The host's run and spawns cross; a client's egg give is asked
-// (coop/world/easter_sync).
-UE_FACT_FN(kRowEasterZoneTick, "spawn_authority", L"easterZone_C", L"ReceiveTick", Declared);
-UE_FACT_FN(kRowEasterZoneExplode, "spawn_authority", L"easterZone_C", L"explode", Declared);
-UE_FACT_FN(kRowBunnyFin, "spawn_authority", L"ominousBunny_C", L"fin", Declared);
-UE_FACT_FN(kRowBunnyRepeat, "spawn_authority", L"ominousBunny_C", L"CustomEvent", Declared);
-UE_FACT_FN(kRowBunnyThrow, "spawn_authority", L"ominousBunny_C", L"throwItems", Declared);
-UE_FACT_FN(kRowBunnyDone, "spawn_authority", L"ominousBunny_C", L"finishTalking_eggsCollected", Declared);
-UE_FACT_FN(kRowBunnyDestroyed, "spawn_authority", L"ominousBunny_C", L"ReceiveDestroyed", Declared);
 // The church and the fires: the wandering church's own roll to a new place (its place is the host's,
 // coop/world/prank_sync); the angry church's storm, anger, truck and player strikes and its herb's harvest; the protection
 // volume's strikes on the pawns in it; the meat eater's carcass roll; the green fire spawner's roll and a green fire's
@@ -480,7 +470,6 @@ constexpr Row kRows[] = {
     {&kRowBeginPlayLaser,                 "doohickeyLazer.ReceiveBeginPlay"},
     // The angry bunny's copy keeps its shot timer on a client and fired lasers of its own at the local player, which shot
     // nothing (their begin play is refused above) but played its shot sound: the host's lasers cross and hit (creature_hit).
-    {&kRowFireLasersAngryBunny,           "angryBunny.fireLasers"},
     // A fireball flies from its begin play (its physics sphere takes the Velocity) and blasts at what its tick strikes: the host's
     // crosses on the world-actor lane and its blast with the explosion capture, so a client's copy, a mirror or the shooter's
     // own held one, flies and blasts none.
@@ -543,13 +532,6 @@ constexpr Row kRows[] = {
     {&kRowGreenFireSpawnerTick, "greenFireSpawner.ReceiveTick"},
     {&kRowGreenFireIgnite, "greenfire.doignite"},
     {&kRowGreenFireOut, "greenfire.extinguishFire"},
-    {&kRowEasterZoneTick, "easterZone.ReceiveTick"},
-    {&kRowEasterZoneExplode, "easterZone.explode"},
-    {&kRowBunnyFin, "ominousBunny.fin"},
-    {&kRowBunnyRepeat, "ominousBunny.CustomEvent"},
-    {&kRowBunnyThrow, "ominousBunny.throwItems"},
-    {&kRowBunnyDone, "ominousBunny.finishTalking_eggsCollected"},
-    {&kRowBunnyDestroyed, "ominousBunny.ReceiveDestroyed"},
     {&kRowAlienJumpBeginPlay, "alienJump.ReceiveBeginPlay"},
     {&kRowAlienJumpThrow, "alienJump.throw"},
     {&kRowAlienJumpBox, "alienJump.box"},
@@ -558,6 +540,11 @@ constexpr Row kRows[] = {
     {&kRowFleshroomSpit, "gap.fleshroom.spitOut"},
     {&kRowGhostcarBox, "gap.ghostcarSpawner.box"},
     {&kRowTardisSphere, "tardis.sphere"},
+    // The Easter event (coop/world/easter_sync).
+    {&kRowEasterZoneTick, "easter.zoneTick"},
+    {&kRowEasterEggLaid, "easter.spawnEgg"},
+    {&kRowBunnyThrow, "easter.throwItems"},
+    {&kRowAngryBunnyLasers, "easter.fireLasers"},
     // A save taken in the Cookier's walk runs it on at its load: a joiner's own Cookier would walk beside the host's copy
     // (coop/world/cookier_sync).
     {&kRowRunCookier, "cookier.run"},
@@ -568,12 +555,9 @@ constexpr Row kRows[] = {
     {&kRowUfoJump, "gap.skyUfo.timer1"},
     {&kRowRollerSpawn, "gap.hillRoller.Spawn"},
     {&kRowRollerBox, "gap.hillRoller.box"},
-    {&kRowDropperBeginPlay, "alienDropper.ReceiveBeginPlay"},
-    {&kRowDropperArrived, "alienDropper.Timeline_0__FinishedFunc"},
     {&kRowHordeBeginPlay, "zombieHorde.ReceiveBeginPlay"},
     {&kRowHordeTimer, "zombieHorde.spawnZombieTimer"},
     {&kRowHordeWave, "zombieHorde.initiateWave"},
-    {&kRowHalloweenAddPumpkin, "halloweenMaster.addPumpkin"},
     {&kRowLockerHeadGamemode, "gamemode.ticker_lockerHead"},
     {&kRowBeginPlayLockerCorpse, "lockerCorpse.ReceiveBeginPlay"},
     {&kRowLakeGlowGamemode, "gamemode.ticker_lakemonsert"},
@@ -685,6 +669,7 @@ bool LeftOutByRedArm(const char* tag) {
     if (strikeArm && std::strcmp(tag, "outsideChurch.fireLightningAtPlayer") == 0) return true;
     static const bool erieArm = coop::config::ResolveFlag(::coop::config_registry::rows::erie_rows_off);
     if (erieArm && std::strncmp(tag, "erie", 4) == 0) return true;
+    if (std::strncmp(tag, "easter.", 7) == 0 && coop::dev::easter_red::Is(coop::dev::easter_red::Red::Rows)) return true;
     return (creatureArm && (creatureRow || fixtureRow)) || (fieldArm && fixtureRow) || (mannequinArm && mannequinRow) ||
            (mushroomArm == "no_spawner_row" && mushroomSpawnerRow) || (mushroomArm == "no_spore_row" && mushroomSporeRow) ||
            (tardisArm && tardisRow) || (laserArm && laserRow) || (nisseArm && nisseRow) || (gapArm && gapRow);

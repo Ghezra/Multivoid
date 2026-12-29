@@ -879,9 +879,6 @@ CFG_FLAG(gifts_furfur_off, "gifts_furfur_off", "dev", false, "VOTVCOOP_GIFTS_FUR
 CFG_FLAG(madness_off, "madness_off", "dev", false, "VOTVCOOP_MADNESS_OFF",
     "Developer red arm of the entity probe's madness mode: never set. The madness combat runs on the host alone, "
     "its grunts about the host and its guns at the host's feet, and a client shows nothing of it, as before.")
-CFG_FLAG(dropper_hint_off, "dropper_hint_off", "dev", false, "VOTVCOOP_DROPPER_HINT_OFF",
-    "Developer red arm of the entity probe's halloween mode: never set. The alien dropper's hints, its power and its "
-    "heal reach the host's player alone, as before.")
 CFG_FLAG(hunt_deer_off, "hunt_deer_off", "dev", false, "VOTVCOOP_HUNT_DEER_OFF",
     "Developer red arm of the entity probe's deerhunt mode (the HOST): never set. The dead deer's stalker is not served "
     "the nearest player: it stalks and strikes the host wherever the host stands, as before.")
@@ -961,14 +958,11 @@ CFG_FLAG(nisse_look_off, "nisse_look_off", "dev", false, "VOTVCOOP_NISSE_LOOK_OF
 CFG_FLAG(trasher_hunt_off, "trasher_hunt_off", "dev", false, "VOTVCOOP_TRASHER_HUNT_OFF",
     "Developer red arm of the entity probe's p5 mode: never set. The trashBase Ariral reads the host alone, so it throws the "
     "base's props while a client stands there, as before (coop/creatures/hunt_target).")
-CFG_FLAG(erie_carry_off, "erie_carry_off", "dev", false, "VOTVCOOP_ERIE_CARRY_OFF",
-    "Developer red arm of the entity probe's p5 mode: never set. A client's pick-up of the living Erie is refused, as "
-    "in upstream's lane (coop/creatures/erie_carry_sync).")
 CFG_FLAG(entity_gaps_off, "entity_gaps_off", "dev", false, "VOTVCOOP_ENTITY_GAPS_OFF",
     "Developer red arm of the entity probe's gaps mode: never set. The flesh room, the ghost car spawner, "
     "and the signal screen's visitors run on every machine, as before ("
-    "coop/world/screen_visit_sync, coop/world/world_relay_sync); a carried Erie is not shown and a mid-rain joiner gets "
-    "no rain (coop/creatures/erie_carry_sync, coop/world/flesh_rain_sync).")
+    "coop/world/screen_visit_sync, coop/world/world_relay_sync); a mid-rain joiner gets no rain "
+    "(coop/world/flesh_rain_sync).")
 
 CFG_FLAG(shared_scares_off, "shared_scares_off", "dev", false, "VOTVCOOP_SHARED_SCARES_OFF",
     "Developer red arm of the entity probe's shared mode: never set. The toilet Duende fades for its viewer alone, each "

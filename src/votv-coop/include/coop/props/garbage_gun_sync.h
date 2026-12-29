@@ -19,11 +19,11 @@ struct GarbageShotPayload;
 
 namespace coop::garbage_gun_sync {
 
-// Watch the gun's left use and cache the session. Idempotent. Game thread.
+// Every pump tick: watch the gun's left use once, cache the session, and on the host make the shots that wait. Game thread.
 void Install(coop::net::Session* session);
 
-// HOST: a client's shot. The sender's body must stand within 6 m of the clump's start; a sender's
-// shots are at least 150 ms apart. Game thread.
+// HOST: a client's shot. The sender's body must stand within 6 m of the clump's start; its
+// shots are made at the gun's pace, a run that came at once in its turn. Game thread.
 void OnGarbageShot(int senderSlot, const coop::net::GarbageShotPayload& p);
 
 }  // namespace coop::garbage_gun_sync

@@ -26,11 +26,10 @@ namespace coop::ambient_births {
 
 // walkingTree_C, susDirtHole_C, beehiveBranch_C, prop_waspnest_bee_C, arirShipVanishing_C, blackFog_C,
 // murderKerfuroDig_C; the basalt pillar (hexpillar_C, coop/world/hexpillar_sync); Wolfgang's head, young, nesting self,
-// nest, segments, young's segments and egg pile (coop/creatures/wolfgang_sync), whose births alone are asked for; the
-// Halloween pumpkin and the alien dropper (coop/world/halloween_sync), births alone too.
+// nest, segments, young's segments and egg pile (coop/creatures/wolfgang_sync), whose births alone are asked for.
 enum class Class : uint8_t {
     Tree, Hole, Branch, Nest, Ship, BlackFog, Grave, Pillar, WolfHead, WolfJr, WolfParent, WolfNest, WolfSegment,
-    WolfSegmentJr, WolfEggs, Pumpkin, AlienDropper
+    WolfSegmentJr, WolfEggs
 };
 enum class Kind : uint8_t { Birth, Death };
 

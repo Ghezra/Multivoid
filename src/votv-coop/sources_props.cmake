@@ -4,6 +4,7 @@
 # appends VOTVCOOP_PROPS_SOURCES to VOTVCOOP_SOURCES.
 
 set(VOTVCOOP_PROPS_SOURCES
+    src/coop/creatures/erie_carry.cpp
     src/coop/creatures/erie_sync.cpp
     src/coop/props/prop_act_decide.cpp
     src/coop/props/prop_act_destroyed.cpp
@@ -69,6 +70,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_act_critter.cpp
     src/coop/props/prop_act_kerfur_colour.cpp
     src/coop/props/prop_act_erie.cpp
+    src/coop/props/prop_act_easter.cpp
     src/coop/props/prop_act_hive.cpp
     src/coop/props/prop_act_switch.cpp
     src/coop/props/prop_act_lines.cpp
@@ -143,9 +145,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/building/building_fix_act.cpp
     src/coop/props/vacuum_pull.cpp
     src/coop/interactables/camera_arrival.cpp
-    src/coop/world/halloween_sync.cpp
     src/coop/world/prank_sync.cpp
-    src/coop/world/easter_sync.cpp
     src/coop/creatures/hunt_target.cpp
     src/coop/creatures/erie_hunt_sync.cpp
     src/coop/props/doll_sync.cpp

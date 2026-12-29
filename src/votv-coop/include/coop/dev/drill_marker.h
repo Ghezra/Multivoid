@@ -65,6 +65,7 @@ enum class Tag : uint16_t {
     kSleepEvents = 48,   // the sleep events drill: the host's ready and rest words, slot 1's sleep, wake, dream and forged words
     kSelfEnd = 49,       // the self-ending props' drill: a step's word, the sender's slot and a value
     kCharger = 50,       // the battery charger's drill: a step's word in the top byte, its value below it
+    kGrays = 53,         // the Grays' drill: the lock, the touch and the release, what slot 1 saw of each, the ended word
     kFiretank = 54,      // the Firetank's drill: a step's word in the top byte, its element id or count below it
     kChair = 59,         // the chair drill: a step's word in the top byte, its value below it
     kFurfur = 60,        // the Furfur drill: the eid the host names, the clients' words on their copies, the host's end

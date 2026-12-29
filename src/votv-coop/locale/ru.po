@@ -3873,7 +3873,7 @@ msgstr "Этот рюкзак не получается забрать, он о�
 msgid "That backpack can't be taken right now; try again in a moment."
 msgstr "Сейчас этот рюкзак взять нельзя, попробуйте чуть позже."
 
-#: src/coop/creatures/nest_feed.cpp src/coop/props/arir_gun_sync.cpp src/coop/props/container_act_request.cpp src/coop/props/fishing_sync.cpp src/coop/props/garbage_gun_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/world/easter_sync.cpp src/coop/world/halloween_sync.cpp src/coop/world/hexpillar_sync.cpp
+#: src/coop/creatures/nest_feed.cpp src/coop/props/arir_gun_sync.cpp src/coop/props/container_act_request.cpp src/coop/props/fishing_sync.cpp src/coop/props/garbage_gun_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp src/coop/world/hexpillar_sync.cpp
 msgid "That can't be done right now."
 msgstr "Сейчас это невозможно."
 
@@ -3929,7 +3929,7 @@ msgstr "Это ваша собственная игра."
 msgid "That item is gone."
 msgstr "Этого предмета больше нет."
 
-#: src/coop/creatures/nest_feed.cpp src/coop/props/doll_sync.cpp src/coop/props/garbage_gun_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp src/coop/world/easter_sync.cpp src/coop/world/halloween_sync.cpp src/coop/world/hexpillar_sync.cpp
+#: src/coop/creatures/nest_feed.cpp src/coop/props/doll_sync.cpp src/coop/props/garbage_gun_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp src/coop/world/hexpillar_sync.cpp
 msgid "That item is too far away."
 msgstr "Этот предмет слишком далеко."
 

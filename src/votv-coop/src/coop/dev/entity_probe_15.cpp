@@ -59,8 +59,9 @@ void Births2Step(coop::net::Session& session, bool host, uint64_t t) {
         }
         if (s_did == 6 && t >= 102000u) {
             s_did = 7;
-            UE_LOGI("[BIRTHS2] slot 1: its garbage gun's second LMB (ran=%d)",
-                    CallPlayer(coop::hand_item::LocalHandActor(), L"playerHandUse_LMB", me) ? 1 : 0);
+            int ran = 0;   // past the host's budget at once: each clump must still be made there, in its turn
+            for (int i = 0; i < 8; ++i) ran += CallPlayer(coop::hand_item::LocalHandActor(), L"playerHandUse_LMB", me) ? 1 : 0;
+            UE_LOGI("[BIRTHS2] slot 1: its garbage gun's burst (ran=%d of 8)", ran);
         }
     }
     static uint64_t s_report = 0;

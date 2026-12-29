@@ -61,6 +61,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/engine/data_table.cpp
     src/ue_wrap/actors/begin_equipment.cpp
     src/ue_wrap/actors/furfur.cpp
+    src/ue_wrap/actors/ominous_bunny.cpp
     src/ue_wrap/actors/container_box.cpp
     src/ue_wrap/actors/container_inventory.cpp
     src/ue_wrap/actors/prop_processor.cpp
@@ -301,6 +302,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/vitals.cpp
     src/ue_wrap/actors/effects.cpp
     src/ue_wrap/world/game_mode.cpp
+    src/ue_wrap/world/halloween.cpp
     src/ue_wrap/world/map_assets.cpp
     src/ue_wrap/world/world_singleton.cpp
     src/ue_wrap/world/world_instances.cpp
@@ -318,4 +320,5 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/cooked/skeletal_mesh_package.cpp
     src/ue_wrap/cooked/pak_file.cpp
     src/ue_wrap/cooked/live_skeleton.cpp
+    src/ue_wrap/actors/alien_dropper.cpp
 )

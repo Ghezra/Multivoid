@@ -9,8 +9,6 @@
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
 #include "coop/building/building_ask.h"
-#include "coop/world/halloween_sync.h"
-#include "coop/world/easter_sync.h"
 #include "coop/world/arir_ship_photo.h"
 #include "coop/interactables/camera_screen_sync.h"  // a camera's name and a TV's camera, the host's
 #include "coop/interactables/camera_aim_sync.h"  // a camera turned by any player, the host's
@@ -132,24 +130,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
             if (p.key.len > sizeof(p.key.data)) break;
             ::coop::camera_watch_sync::OnAsk(msg.senderPeerSlot, p);
         }
-        break;
-    }
-    case net::ReliableKind::EasterEggGive: {
-        if (!ToHost(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST an egg for the ominous bunny (coop/world/easter_sync); the handler takes the host's.
-        if (msg.payloadLen != sizeof(net::EasterEggGivePayload)) break;
-        net::EasterEggGivePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::easter_sync::OnGive(p, msg.senderPeerSlot);
-        break;
-    }
-    case net::ReliableKind::HalloweenPumpkins: {
-        if (!ToClient(session, msg)) { DropWay(msg); break; }
-        // HOST->ALL the Halloween mode's pumpkins (coop/world/halloween_sync); chunked.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::halloween_sync::OnPumpkinsChunk(chunk);
         break;
     }
     case net::ReliableKind::BuildingAsk: {

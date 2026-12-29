@@ -3,7 +3,6 @@
 // 0.9.0n alienJump_C: begin play sets a 0.1 s looping `throw` timer and owns the camera of player 0; its box's overlap
 // (and begin play when `debug`) shows the actor, sets `canJump` and activates its `audio`. `throw`, once it may jump and
 // its trace to that camera is clear, spawns the props at it, hides, and 3 s later ends.
-// bunnySpawner_C (an eaten bunny egg's) hides the ominous bunny and ends its collision as it mints the angry bunny.
 // church_C: its tick, while it is not on screen, takes it to a random navmesh point (tp) turned to the ground there.
 // rorGraf_C: 10 s after its begin play, and whenever its spot was not seen lately, it moves to a new random spot (move).
 // triggerFallingSky_C: its sphere's overlap by any actor mints the falling sky on this machine's camera and ends it.
@@ -44,7 +43,6 @@ struct Row {
 };
 constexpr Row kRows[] = {
     {L"alienJump_C", true, true},        // the jumping alien: shown by its box
-    {L"ominousBunny_C", false, false},   // the ominous bunny: hidden by an eaten egg's spawner
 };
 
 constexpr float kFindCm = 300.f;
@@ -171,14 +169,12 @@ void HostFlag(uint32_t row, void* a) {
 }
 
 // The game's own changes, watched where they run: the alien's box and debug begin play show it and its throw hides it;
-// the bunny spawner's graph (its begin play and each Delay's resume) hides the ominous bunny; the church's tp and the
-// graffiti's move and check put them somewhere new.
+// the church's tp and the graffiti's move and check put them somewhere new.
 UE_FACT_FN(kRowAlienBox, "prank_sync", L"alienJump_C",
            L"BndEvt__hillRollerSpawner_Box_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature",
            Declared);
 UE_FACT_FN(kRowAlienBegin, "prank_sync", L"alienJump_C", L"ReceiveBeginPlay", Declared);
 UE_FACT_FN(kRowAlienThrow, "prank_sync", L"alienJump_C", L"throw", Declared);
-UE_FACT_FN(kRowBunnySpawner, "prank_sync", L"bunnySpawner_C", L"ExecuteUbergraph_bunnySpawner", Declared);
 UE_FACT_FN(kRowChurchTp, "prank_sync", L"church_C", L"tp", Declared);
 UE_FACT_FN(kRowGrafMove, "prank_sync", L"rorGraf_C", L"move", Declared);
 UE_FACT_FN(kRowGrafCheck, "prank_sync", L"rorGraf_C", L"check", Declared);
@@ -186,11 +182,6 @@ constexpr int kTagHost = 0x50524B32;   // 'PRK2'
 
 void OnAlienPost(const SG::Call& c) {
     if (IsHost()) HostFlag(0, c.object);
-}
-void OnBunnySpawnerPost(const SG::Call&) {
-    if (!IsHost()) return;
-    static std::vector<void*> s_found;
-    for (void* a : Instances(kRows[1].cls, s_found)) HostFlag(1, a);
 }
 void OnChurchPost(const SG::Call& c) {
     if (IsHost()) HostPlace(0, c.object);
@@ -205,7 +196,7 @@ struct Watch {
 };
 const Watch kWatches[] = {
     {kRowAlienBox, &OnAlienPost},     {kRowAlienBegin, &OnAlienPost}, {kRowAlienThrow, &OnAlienPost},
-    {kRowBunnySpawner, &OnBunnySpawnerPost}, {kRowChurchTp, &OnChurchPost}, {kRowGrafMove, &OnGrafPost},
+    {kRowChurchTp, &OnChurchPost}, {kRowGrafMove, &OnGrafPost},
     {kRowGrafCheck, &OnGrafPost},
 };
 }  // namespace

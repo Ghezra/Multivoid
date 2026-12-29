@@ -3,7 +3,7 @@
 //
 // Such an actor's brain runs on the host alone and reads "the player" as player 0, the host. A lane that knows whom
 // it serves -- kerfus_follow, kerfur_command, walker_target (a walking mannequin's tick and hit), murderfur_hunt (the
-// murder kerfur's hunt), furfur_haunt (a Furfur's camera reads) and coop/world/storm_target (the outside church, for the one
+// murder kerfur's hunt), gray_host (the Grays' controller, for one touch), furfur_haunt (a Furfur's camera reads) and coop/world/storm_target (the outside church, for the one
 // call of its lightning roll) --
 // records it here with the seams it reads through, and those reads answer that player's puppet: GetPlayerCharacter(0),
 // GetPlayerPawn(0), GetPlayerCameraManager(0) and lib.getMainPlayer(), told at the script-body gate (of an Omega only
@@ -29,7 +29,7 @@ enum Seam : uint8_t {
     kPlayerCharacter = 1 << 0,  // GameplayStatics::GetPlayerCharacter, a native post-hook
     kPlayerPawn      = 1 << 1,  // GameplayStatics::GetPlayerPawn, a native post-hook
     kMainPlayer      = 1 << 2,  // lib_C::getMainPlayer, a script-body gate watch: the Omega's disc insert, a walker's,
-                                // the murder kerfur's and a picked hunter's every read
+                                // the murder kerfur's, the Grays' controller's and a picked hunter's every read
     kPlayerCamera    = 1 << 3,  // GameplayStatics::GetPlayerCameraManager, a native post-hook answering the puppet's
                                 // actor: only for a caller that reads no more than its location and facing
 };

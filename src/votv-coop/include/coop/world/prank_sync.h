@@ -1,10 +1,9 @@
 // coop/world/prank_sync.h -- the hidden flag of a few event actors, and the wandering church's place, the host's.
 //
 // The eventer's jumping alien (alienJump_C) waits hidden until a player enters its box, shows and hums, and soon throws
-// props at player 0's camera and ends; the Easter bunny (ominousBunny_C) is hidden by an eaten egg's spawner as the
-// angry bunny comes. Both are world-actor mirrors on a client, whose own box, throw and spawns are refused
+// props at player 0's camera and ends. It is a world-actor mirror on a client, whose own box and throw are refused
 // (coop/world/spawn_authority), so the flag is the host's: it sends each change where the game makes it (the alien's
-// box, debug begin play and throw; the bunny spawner's graph) as EventCue 145 a show, 146 a hide, at the actor's place,
+// box, debug begin play and throw) as EventCue 145 a show, 146 a hide, at the actor's place,
 // and every flag that is not its birth's to a joiner at its world-ready, and a client's copy there shows or hides, the alien
 // humming as it shows. Their ends cross as world actors'. The wandering church (church_C, in the level) goes to a random
 // place while no one sees it, and the wandering graffiti (rorGraf_C) likewise; a client's own roll is refused, and the

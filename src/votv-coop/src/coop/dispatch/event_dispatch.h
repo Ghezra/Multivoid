@@ -181,7 +181,8 @@ bool HandleDevEvent(net::Session& session,
 // payload to the device's own module. A placed radio or TV (MediaDeviceState) is one kind both ways, so the module reads
 // the role and this checks the slot and the fields. A player's metal detector check (DetectorPulse) is also one kind both
 // ways, a client's to the host and the host's to the others: the module reads the role and the slot. A level building's own
-// prop (ChildPropBreak, ChildPropHitAsk) and a player's seat on a chair (ChairSeatAsk, ChairSeatState) are checked here in full.
+// prop (ChildPropBreak, ChildPropHitAsk) a player's seat on a chair (ChairSeatAsk,
+// ChairSeatState) and a client's take of a Halloween pumpkin (PumpkinTakeAsk) are checked here in full.
 bool HandlePropDeviceEvent(net::Session& session,
                            const net::Session::ReliableMessage& msg);
 
@@ -202,7 +203,7 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
 
 // Fork world family: the world's machines and creatures -- cameras and TVs, the bay window, the remote drone, a wall
 // builder's preview, the cave rock, chairs, battery and car chargers, the agrav, the Kerfur's colour and hold, the
-// Erie, zombies, Halloween and Easter, a creature's montage, the arir rep, anomalies and building asks
+// Erie, zombies, a creature's montage, the arir rep, anomalies and building asks
 // (coop/dispatch/event_dispatch_fork_world).
 bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMessage& msg);
 

@@ -34,6 +34,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/erie_drill_client.cpp
     src/coop/dev/erie_drill_evil.cpp
     src/coop/dev/erie_drill_host.cpp
+    src/coop/dev/erie_drill_lift.cpp
     src/coop/dev/erie_drill_many.cpp
     src/coop/dev/erie_drill_meal.cpp
     src/coop/dev/erie_drill_measure.cpp
@@ -103,4 +104,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/furfur_drill.cpp
     src/coop/dev/furfur_drill_client.cpp
     src/coop/dev/furfur_drill_host.cpp
+    src/coop/dev/gray_drill.cpp
+    src/coop/dev/dropper_drill.cpp
+    src/coop/dev/dropper_red.cpp
 )

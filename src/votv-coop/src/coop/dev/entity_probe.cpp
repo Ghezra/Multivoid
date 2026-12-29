@@ -683,20 +683,8 @@ void Tick(coop::net::Session* session) {
         OmegaHoldStep(*session, host, t);
         return;
     }
-    if (ErieMode()) {
-        ErieStep(*session, host, t);
-        return;
-    }
-    if (HalloweenMode()) {
-        HalloweenStep(*session, host, t);
-        return;
-    }
     if (PrankMode()) {
         PrankStep(host, t);
-        return;
-    }
-    if (EasterMode()) {
-        EasterStep(*session, host, t);
         return;
     }
     if (ChurchMode()) {

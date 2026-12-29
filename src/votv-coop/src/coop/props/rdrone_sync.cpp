@@ -14,7 +14,7 @@
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 #include "coop/element/intent_authority.h"
-#include "coop/net/intent_bucket.h"
+#include "coop/net/intent_queue.h"
 #include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
 #include "coop/net/refusal_tally.h"
@@ -83,7 +83,9 @@ constexpr int kCap = 64;
 N::Session* g_session = nullptr;
 bool g_watched = false;
 void* g_applying = nullptr;  // CLIENT: the drone whose `upd` runs for the host's state
-coop::roster_ledger::PerSlotState<N::IntentBucket> g_moveBucket, g_switchBucket;
+coop::roster_ledger::PerSlotState<N::IntentBucket> g_moveBucket;
+coop::roster_ledger::PerSlotState<N::IntentQueue<uint32_t>> g_switches;   // HOST: the drones whose switch a slot pressed, in turn
+constexpr size_t kMaxQueued = 16;
 N::RefusalTally g_refusals{"rdrone_sync"};
 struct Pilot { int slot = -1; uint64_t lastMs = 0; };
 std::unordered_map<uint32_t, Pilot> g_pilot;   // HOST: who flies each drone, by eid
@@ -367,8 +369,26 @@ void Install(N::Session* session) {
         UE_LOGE("rdrone_sync: a watch was refused (tick=%d action=%d move=%d upd=%d sit=%d unsit=%d)", t, a, m, u, s, us);
 }
 
+// HOST: one press of a drone's switch, by a slot the ask was judged for.
+static void PressSwitch(int senderSlot, uint32_t eid) {
+    void* const drone = EL::LiveActorOfType(static_cast<EL::ElementId>(eid), EL::ElementType::Prop);
+    if (!IsDrone(drone)) return;
+    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(drone), L"actionOptionIndex"));
+    if (!f.valid()) return;
+    f.Set<void*>(L"player", nullptr);
+    f.Set<uint8_t>(L"action", kActSwitch);
+    const bool ran = ue_wrap::Call(drone, f);  // its `upd` is watched: the state goes to every client
+    UE_LOGI("rdrone_sync: HOST slot %d pressed drone eid %u's switch (ran=%d)", senderSlot, eid, ran ? 1 : 0);
+}
+
 void Tick() {
     g_refusals.Flush(N::RefusalTally::Clock::now());
+    if (IsHost())
+        for (int slot = 1; slot < static_cast<int>(N::kMaxPeers); ++slot)
+            g_switches[slot].Serve(kSwitchBudget, N::NowMs, [&](uint32_t eid) {
+                PressSwitch(slot, eid);
+                return N::Served::Done;
+            });
     if (IsClient()) SendPending();
     if (IsHost() || IsClient()) {
         ClaimRide();
@@ -411,21 +431,18 @@ void OnAsk(int senderSlot, const N::RdroneAskPayload& p) {
         ue_wrap::Call(drone, f);
         return;
     }
-    const char* why = nullptr;
-    if (!EL::IntentTarget::ForClientIntent(*g_session, slot, kReachCm).Authorize(drone)) why = "its body is not within reach";
-    else if (!g_switchBucket[slot].Take(kSwitchBudget, now)) why = "past the slot's budget";
-    if (why) {
-        g_refusals.Note(slot, why, tnow);
+    if (!EL::IntentTarget::ForClientIntent(*g_session, slot, kReachCm).Authorize(drone)) {
+        g_refusals.Note(slot, "its body is not within reach", tnow);
         coop::refusal_line::Tell(*g_session, slot, l10n::T("That item is too far away."));
         SendState(drone, senderSlot);
         return;
     }
-    ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(drone), L"actionOptionIndex"));
-    if (!f.valid()) return;
-    f.Set<void*>(L"player", nullptr);
-    f.Set<uint8_t>(L"action", kActSwitch);
-    const bool ran = ue_wrap::Call(drone, f);  // its `upd` is watched: the state goes to every client
-    UE_LOGI("rdrone_sync: HOST slot %d pressed drone eid %u's switch (ran=%d)", senderSlot, p.eid, ran ? 1 : 0);
+    uint32_t eid = p.eid;
+    if (!g_switches[slot].Push(std::move(eid), kMaxQueued)) {
+        g_refusals.Note(slot, "past the slot's queue", tnow);
+        coop::refusal_line::Tell(*g_session, slot, l10n::T("That can't be done right now."));
+        SendState(drone, senderSlot);
+    }
 }
 
 void OnState(const N::RdroneStatePayload& p) {
@@ -460,7 +477,7 @@ void OnDisconnect() {
     OnClientWorldReady();
     g_known.clear();
     for (int i = 0; i < g_moveBucket.size(); ++i) g_moveBucket[i].Reset();
-    for (int i = 0; i < g_switchBucket.size(); ++i) g_switchBucket[i].Reset();
+    for (int i = 0; i < g_switches.size(); ++i) g_switches[i] = {};
     g_refusals.Clear();
     g_pilot.clear();
 }

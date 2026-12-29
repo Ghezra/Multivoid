@@ -78,6 +78,7 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/world_sound_sync.cpp
     src/coop/world/weather_sync.cpp
     src/coop/world/holiday_sync.cpp
+    src/coop/world/halloween_sync.cpp
     src/coop/world/ground_hose_sync.cpp
     src/coop/world/ground_hose_judge.cpp
     src/coop/world/ground_hose_wire.cpp
@@ -104,8 +105,10 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/weather_event_births.cpp
     src/coop/world/weather_redsky.cpp
     src/coop/world/weather_badsun.cpp
+    src/coop/world/easter_sync.cpp
     src/coop/world/email_sync.cpp
     src/coop/world/skele_chair_sync.cpp
+    src/coop/world/alien_dropper_sync.cpp
     src/coop/world/fridge_knock_sync.cpp
     src/coop/world/bury/bury_choke.cpp
     src/coop/world/bury/bury_client.cpp

@@ -50,6 +50,7 @@
 #include "coop/interactables/desk_short_sync.h"
 #include "coop/interactables/atv_sync.h"
 #include "coop/interactables/drone_sync.h"
+#include "coop/world/easter_sync.h"
 #include "coop/world/event_cue_sync.h"
 #include "coop/creatures/firetank_sync.h"
 #include "coop/creatures/creature_show_host.h"  // the shows' hooks go on before the creatures are sent
@@ -69,7 +70,6 @@
 #include "coop/world/arir_tower_ship_sync.h"
 #include "coop/world/host_event_presence.h"
 #include "coop/world/cave_rock_sync.h"
-#include "coop/creatures/gray_sync.h"
 #include "coop/world/flyover_sync.h"
 #include "coop/world/hexpillar_sync.h"
 #include "coop/world/hole_sync.h"
@@ -77,6 +77,8 @@
 #include "coop/world/fridge_knock_sync.h"
 #include "coop/world/screen_visit_sync.h"
 #include "coop/world/skele_chair_sync.h"
+#include "coop/world/alien_dropper_sync.h"
+#include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/craft_sync.h"
 #include "coop/world/wanderer_sync.h"
 
@@ -231,7 +233,6 @@ void ConnectReplayForSlot(int slot) {
     coop::craft_sync::SendJoin(slot);                            // and every recipe the host's save learned
     coop::wanderer_sync::SendJoin(slot);                         // and the Anomalous wanderers' places
     coop::hexpillar_sync::SendJoin(slot);                        // and every basalt pillar's rise
-    coop::gray_sync::SendJoin(slot);                             // and a zapped ATV
     coop::hole_sync::SendJoin(slot);                             // and the Hole's rooms and controller
     coop::flyover_sync::SendJoin(slot);                          // and the drop saucers the host has
 
@@ -354,7 +355,9 @@ void ConnectReplayForSlot(int slot) {
     coop::piramid_sync::QueueConnectBroadcastForSlot(slot);
     // The cue lane's late-join answer: re-send the live cosmetic cue emitters, so a mid-shower
     // joiner replays the emitter.
+    coop::easter_sync::QueueConnectBroadcastForSlot(slot);  // where the ominous bunny stands with its eggs
     coop::event_cue_sync::QueueConnectBroadcastForSlot(slot);
+    coop::alien_dropper_sync::QueueConnectBroadcastForSlot(slot);  // the horde's saucer: down, and its power given
     coop::ambient_creature_sync::QueueConnectBroadcastForSlot(slot);  // every tree again
     coop::ambient_fixture_sync::QueueConnectBroadcastForSlot(slot);  // every hole and branch again
     coop::walker_lanes::OnPeerWorldReady(slot);  // every held walker's pose and the player it hunts, to the joiner alone: its copy holds the state until it is born

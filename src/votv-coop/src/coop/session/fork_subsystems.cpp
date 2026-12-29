@@ -5,7 +5,6 @@
 #include "coop/creatures/kerfur_convert.h"
 #include "coop/building/building_ask.h"
 #include "coop/creatures/birch_sync.h"    // the Killer Birch is the host's
-#include "coop/creatures/erie_carry_sync.h"
 #include "coop/creatures/erie_hunt_sync.h"  // the Erie zone's rise and the angry flesh's hunt
 #include "coop/world/cookier_sync.h"        // the Cookier's walk on every machine
 #include "coop/world/screen_visit_sync.h"   // the signal screen's visitors on every machine
@@ -13,11 +12,9 @@
 #include "coop/world/shared_scare_sync.h"    // the scares and flickers made one for all
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
 #include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
-#include "coop/world/alien_dropper_sync.h"  // the alien dropper's hints, power and heal on every machine
 #include "coop/world/flesh_rain_sync.h"     // the host's flesh rain on every player
 #include "coop/world/madness_sync.h"        // the host's madness combat, every player in it
 #include "coop/world/boar_war_sync.h"      // the boar war's rumble on every machine
-#include "coop/creatures/gray_sync.h"      // the Grays' touch and ATV lockout on every machine
 #include "coop/creatures/hunt_target.h"
 #include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
 #include "coop/creatures/kerfur_reports_guard.h"  // an Omega's get-reports walks the dishes once, on the host
@@ -67,10 +64,8 @@
 #include "coop/world/arir_tower_ship_sync.h"   // the tower's Ariral ship is the host's
 #include "coop/world/cave_rock_sync.h"   // the Antibreather cave's entrance
 #include "coop/world/creature_event_relay.h"  // the host's creature events, carried to every client's count
-#include "coop/world/easter_sync.h"
 #include "coop/world/event_box_authority.h"   // a shared event box fires on the host alone
 #include "coop/world/flyover_sync.h"    // the sixth week's flyovers on every machine
-#include "coop/world/halloween_sync.h"
 #include "coop/world/hexpillar_sync.h"    // the basalt pillars are the host's
 #include "coop/world/hole_sync.h"       // the Hole Repair opens on every machine
 #include "coop/world/host_event_presence.h"   // a host-only event counts on every client
@@ -88,10 +83,7 @@ coop::net::Session* g_session = nullptr;  // the process's one Session, for the 
 }  // namespace
 
 void InstallLoadWatchers(coop::net::Session& session) {
-    coop::erie_carry_sync::Install(&session);  // a client carries the living Erie off
-    coop::halloween_sync::Install(&session);   // the Halloween pumpkins, and the alien dropper's descent
-    coop::prank_sync::Install(&session);       // the hidden flag of the jumping alien and the ominous bunny
-    coop::easter_sync::Install(&session);      // a client's Easter egg for the ominous bunny
+    coop::prank_sync::Install(&session);       // the hidden flag of the jumping alien
     coop::hunt_target::Install(&session);      // the host's hunters go for the nearest player
 }
 
@@ -111,7 +103,6 @@ void Install(coop::net::Session& session) {
     coop::firetank_sync::Install(&session);  // the Firetank's flame on every machine
     coop::wisp_zap_sync::Install(&session);  // the Thunder Wisp's zap on every machine
     coop::boar_war_sync::Install(&session);  // the boar war's rumble on every machine
-    coop::alien_dropper_sync::Install(&session);  // the alien dropper's hints, power and heal on every machine
     coop::flesh_rain_sync::Install(&session);     // the host's flesh rain on every player
     coop::madness_sync::Install(&session);        // the host's madness combat, every player in it
     coop::erie_hunt_sync::Install(&session);      // the Erie zone's rise and the angry flesh's hunt
@@ -119,7 +110,6 @@ void Install(coop::net::Session& session) {
     coop::screen_visit_sync::Install(&session);   // the signal screen's visitors on every machine
     coop::world_relay_sync::Install(&session);    // world acts the host runs, shown on every peer
     coop::shared_scare_sync::Install(&session);   // the scares and flickers made one for all
-    coop::gray_sync::Install(&session);      // the Grays' touch and ATV lockout on every machine
     coop::anomaly_ask::Install(&session);    // a client asks the host to run an Anomalous act
     coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's
     coop::nisse_sync::Install(&session);     // the Nisse are the host's
@@ -160,7 +150,6 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     coop::photo_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a picture it had half sent
     coop::wall_preview_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's preview goes
     coop::building_ask::OnPeerLeftSlot(slot);  // and its half-sent asks
-    coop::erie_carry_sync::OnPeerLeftSlot(slot);
     coop::camera_watch_sync::OnPeerLeftSlot(slot);  // the leaver watches nothing
     coop::evil_ending_sync::OnPeerLeftSlot(slot);  // the Evil's ending waits for it no more
 }
@@ -169,7 +158,6 @@ void ConnectReplayForSlot(int slot) {
     coop::flesh_rain_sync::OnPeerWorldReady(slot);    // a rain falling as it joins
     coop::world_relay_sync::OnPeerWorldReady(slot);   // the sky UFOs where the host's are
     coop::screen_visit_sync::SendJoin(slot);          // a standing TARDIS and Duende
-    coop::halloween_sync::OnPeerWorldReady(slot);     // the pumpkins and the master's count
     coop::prank_sync::OnPeerWorldReady(slot);         // the pranks' hidden flags and places, told again
     coop::flame_sync::OnPeerWorldReady(slot);         // every flamethrower lit now
     coop::church_state_sync::OnPeerWorldReady(slot);  // the church's anger and harvests
@@ -207,8 +195,6 @@ void Tick(coop::net::Session& session) {
     coop::madness_sync::Tick();
     coop::erie_hunt_sync::Tick();
     coop::world_relay_sync::Tick();
-    coop::gray_sync::Tick();
-    coop::halloween_sync::Tick();
     coop::hexpillar_sync::Tick();
     coop::hole_sync::Tick();
     coop::hunt_target::Tick();

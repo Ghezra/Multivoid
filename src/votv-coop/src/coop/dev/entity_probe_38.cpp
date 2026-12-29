@@ -1,11 +1,10 @@
 // coop/dev/entity_probe_38.cpp -- the entity probe's four mode: the level triggers' census, a client's carried Erie seen
-// by the others (coop/creatures/erie_carry_sync), the soul's thief Nisse's prop on its copies (coop/creatures/nisse_sync), a
+// by the others (coop/creatures/erie_carry), the soul's thief Nisse's prop on its copies (coop/creatures/nisse_sync), a
 // mid-rain joiner's flesh rain (coop/world/flesh_rain_sync) and the Halloween master's hourly clump for every player
 // (coop/world/world_relay_sync).
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
-#include "coop/creatures/erie_carry_sync.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
@@ -253,10 +252,9 @@ void PartialsStep(coop::net::Session& session, bool host, uint64_t t) {
         rainClumps += std::fabs(life - 120.f) < 0.5f ? 1 : 0;
     }
     UE_LOGI("[FOUR] %s%u t=%llu: me (%.0f, %.0f, %.0f) | erie drags %d mirrors %d shown %d to slot 1 %.1f m | nisse %d holding %d | clumps by me: "
-            "halloween %d rain %d | rains %zu | erie takes %u lands %u held %u | clumps shared %u",
+            "halloween %d rain %d | rains %zu | clumps shared %u",
             host ? "host" : "slot ", host ? 0u : static_cast<unsigned>(reg.LocalPeerId()), static_cast<unsigned long long>(t / 1000u),
             mine.X, mine.Y, mine.Z, drags, dragMirrors, dragShown, dragTo1, nisses, thiefHolds, halloween, rainClumps, FLive(L"event_fleshRain_C").size(),
-            coop::erie_carry_sync::DevTakes(), coop::erie_carry_sync::DevLands(), coop::erie_carry_sync::DevHeld(),
             coop::world_relay_sync::DevClumpsShared());
 }
 

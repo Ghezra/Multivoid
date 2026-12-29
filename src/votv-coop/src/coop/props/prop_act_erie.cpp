@@ -8,13 +8,14 @@
 // erieDrag_C.playerTryToCollect (its two forms too) mints a plushHold in the player's hand and ends the drag.
 // One press of the fire key with a knife in the hand runs playerUsedOn, then the knife's playerHandUse_LMB, which slices
 // what the interaction trace is on, then the swing, whose addDamage a host's Erie, chopped by then, never gets.
+// A guest's pick-up is the host's run of that body on the guest's puppet (coop/creatures/erie_carry).
 // A guest's feed is asked for a held thing its own copy would take, and the thing leaves the guest's hand at that press,
 // where the body's own destroy takes it. The guest keeps the hand's record until the host's word: an eaten feed ends the
 // record, and every other end gives the thing back.
 
 #include "coop/props/prop_act_erie.h"
 
-#include "coop/creatures/erie_carry_sync.h"
+#include "coop/creatures/erie_carry.h"
 #include "coop/creatures/hit_target_creature.h"   // the act of a swing: a press that cuts sends no hit
 #include "coop/creatures/served_player.h"
 #include "coop/dev/erie_red.h"
@@ -32,6 +33,7 @@
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_judge.h"
 #include "coop/props/prop_act_request.h"
+#include "coop/props/trash_channel.h"      // ClientCarryEid
 #include "coop/requester_feedback/requester_feedback.h"   // the game's refusal cue
 
 #include "prop_act_kit.h"  // co-located private header: ZeroFrom
@@ -100,6 +102,8 @@ int g_said = 0;   // the asks' and refusals' lines, bounded per session
 
 bool Say() { return ++g_said <= 32; }
 
+const char* NameOf(Op op) { return op == Op::Feed ? "feed" : op == Op::Cut ? "cut" : "pick-up"; }
+
 uint64_t HashOf(const std::wstring& cls, const std::wstring& name) {
     std::wstring both = cls;
     both.push_back(L'\0');
@@ -154,7 +158,7 @@ bool Send(void* erie, EL::ElementId eid, Op op, uint32_t number, uint64_t hash) 
     ++g_counts.asked[static_cast<int>(op)];
     if (Say())
         UE_LOGI("prop_act_erie: CLIENT a %s of the Erie eid %u is asked of the host",
-                op == Op::Feed ? "feed" : "cut", static_cast<unsigned>(p.eid));
+                NameOf(op), static_cast<unsigned>(p.eid));
     return true;
 }
 
@@ -303,11 +307,10 @@ sg::Verdict PreSlice(const sg::Call& c) {
     return sg::Verdict::Cancel;
 }
 
-// The collect, and the pick-up while carrying is off (coop/creatures/erie_carry_sync), are the client's alone to refuse:
-// nothing is asked. The drag this player carries is refused its collect too: its end is the Erie's landing.
+// A carry this client refuses by itself: nothing is asked.
 sg::Verdict RefuseCarry(const sg::Call& c, EL::ElementType type) {
     EL::ElementId eid = EL::kInvalidId;
-    if ((!ClientFor(c.object, type, eid) && !coop::erie_carry_sync::IsCarried(c.object)) || ER::Is(Red::Collect))
+    if (!ClientFor(c.object, type, eid) || ER::Is(Red::Collect))
         return sg::Verdict::Run;
     ++g_counts.refusedCarry;
     coop::hint_feed::Say(std::string(l10n::T("You can't carry the Erie.")), coop::hint_feed::Kind::Refusal);
@@ -317,21 +320,25 @@ sg::Verdict RefuseCarry(const sg::Call& c, EL::ElementType type) {
     return sg::Verdict::Cancel;
 }
 
+// Whether this player already grips or carries something: the game's own pick-up is the empty grip's.
+bool GripIsFull() {
+    void* const local = coop::players::Registry::Get().Local();
+    E::MainPlayerGrabState hands{};
+    return !local || !E::ReadMainPlayerGrabState(local, hands) || (hands.grabbingActor && R::IsLive(hands.grabbingActor)) ||
+           coop::trash_channel::ClientCarryEid() != EL::kInvalidId || coop::erie_carry::CarriedEid() != 0;
+}
+
 sg::Verdict PreAction(const sg::Call& c) {
     static R::ParamOffset sAction{L"action"};
     const int32_t off = sAction.Of(c.function);
     // The body acts on the pick-up alone; every other action is its own no-op.
     if (off < 0 || !c.locals || c.locals[off] != kActionPickUp) return sg::Verdict::Run;
     EL::ElementId eid = EL::kInvalidId;
-    static R::ParamOffset sPlayer{L"player"};
-    const int32_t by = sPlayer.Of(c.function);
-    if (by >= 0 && ClientFor(c.object, EL::ElementType::Npc, eid) &&
-        coop::erie_carry_sync::ClientMayAsk(*reinterpret_cast<void* const*>(c.locals + by))) {
-        if (coop::erie_carry_sync::ClientBusy()) return sg::Verdict::Cancel;   // one at a time
-        if (Send(c.object, eid, Op::Take, 0, 0)) coop::erie_carry_sync::OnTakeAsked();
-        return sg::Verdict::Cancel;
-    }
-    return RefuseCarry(c, EL::ElementType::Npc);
+    N::Session* const s = ClientFor(c.object, EL::ElementType::Npc, eid);
+    if (!s || ER::Is(Red::Collect)) return sg::Verdict::Run;
+    if (GripIsFull()) return RefuseCarry(c, EL::ElementType::Npc);
+    if (!ER::Is(Red::NoAsk)) Send(c.object, eid, Op::Take, 0, 0);
+    return sg::Verdict::Cancel;
 }
 
 // The drag is a world actor, not the Erie's element type.
@@ -349,8 +356,6 @@ void OnReply(uint32_t, const PF::Verb& verb, bool granted) {
 // an item that is no food.
 void OnReplyBytes(uint32_t, const PF::Verb& verb, bool granted, uint8_t detail, uint8_t) {
     g_counts.lastEaten = granted && detail == kFed && static_cast<uint8_t>(verb[0]) == static_cast<uint8_t>(Op::Feed);
-    if (static_cast<uint8_t>(verb[0]) == static_cast<uint8_t>(Op::Take))
-        return coop::erie_carry_sync::OnTakeAnswer(granted, detail);
     if (static_cast<uint8_t>(verb[0]) != static_cast<uint8_t>(Op::Feed)) return;
     if (g_kept.number && g_kept.number == NumberOf(verb)) return EndKept(g_counts.lastEaten);
     if (g_counts.lastEaten)
@@ -366,7 +371,6 @@ struct Judged {
     coop::hand_item::HoldSeen hold;   // a feed's held item, as the hand lane held it when the ask arrived
 };
 Judged g_judged[N::kMaxPeers];
-uint8_t g_form[N::kMaxPeers] = {};   // the run in hand was a take: the drag's form, for its answer
 bool g_fed[N::kMaxPeers] = {};   // the run in hand ate the sender's item, for its answer
 bool g_eatsNothing = false;      // the drill's
 
@@ -409,8 +413,12 @@ std::optional<Tally> Judge(N::Session& session, uint8_t slot, const N::PropActRe
             Note(g_counts.refusedHand, slot, "no knife is in its hand");
             return Tally::FitFamilyHand;
         }
+    } else if (op == Op::Take) {
+        if (const char* const why = coop::erie_carry::Refusal(slot)) {
+            Note(g_counts.refusedGrip, slot, why);
+            return Tally::FitFamilyHand;
+        }
     }
-    if (op == Op::Take && !coop::erie_carry_sync::HostMayTake(slot)) return Tally::FitFamilyRule;
     if (!coop::prop_act_judge::TakeBudget(req.family, slot)) return Tally::FitFamilyBudget;
     g_judged[slot] = j;
     return std::nullopt;
@@ -466,7 +474,7 @@ bool RunFeed(uint8_t slot, void* erie, void* puppet, const Judged& j) {
     return true;
 }
 
-bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload&, void* erie) {
+bool ApplyHostRun(N::Session& session, uint8_t slot, const N::PropActRequestPayload&, void* erie) {
     if (!InRoster(slot)) return false;
     g_fed[slot] = false;   // an earlier ask's word never answers this one
     if (!g_judged[slot].valid) return false;
@@ -478,7 +486,7 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload&, vo
     if (j.op == Op::Feed) {
         ran = g_eatsNothing || RunFeed(slot, erie, puppet, j);   // [dev] the feed-kept arms: granted, nothing eaten
     } else if (j.op == Op::Take) {
-        ran = coop::erie_carry_sync::HostTake(slot, erie, g_form[slot]);
+        ran = coop::erie_carry::TakeUp(session, slot, erie);
     } else {
         ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(erie), L"slice"));
         ran = f.valid() && ue_wrap::Call(erie, f);
@@ -486,14 +494,14 @@ bool ApplyHostRun(N::Session&, uint8_t slot, const N::PropActRequestPayload&, vo
     if (ran && (j.op != Op::Feed || g_fed[slot])) {
         ++g_counts.ran[static_cast<int>(j.op)];
         UE_LOGI("prop_act_erie: HOST ran slot %u's %s on the Erie", static_cast<unsigned>(slot),
-                j.op == Op::Feed ? "feed" : j.op == Op::Cut ? "cut" : "pick-up");
+                NameOf(j.op));
     }
     return ran;
 }
 
 void ReplyBytes(uint8_t slot, uint8_t& detail, uint8_t&) {
     if (!InRoster(slot)) return;
-    detail = g_judged[slot].op == Op::Take ? g_form[slot] : g_fed[slot] ? kFed : 0;
+    detail = g_fed[slot] ? kFed : 0;
 }
 
 void OnRelease(uint8_t slot) {

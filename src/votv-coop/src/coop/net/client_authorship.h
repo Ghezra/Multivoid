@@ -220,7 +220,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GarbageShot:
     case ReliableKind::DollPose:  // a client's drag of a doll; the host's handler takes the client role's only
     case ReliableKind::BuildingAsk:  // a client's building act, asked of the host
-    case ReliableKind::EasterEggGive:  // a client's egg for the ominous bunny
     case ReliableKind::AriralSwingAsk:
     case ReliableKind::AtvExplodeRequest:
     case ReliableKind::PropIgniteIntent:
@@ -252,6 +251,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::ChairSeatAsk:  // a client's player sat down or stood up
     case ReliableKind::ScoopAsk:
     case ReliableKind::AnomalyAsk:
+    case ReliableKind::PumpkinTakeAsk:
     case ReliableKind::OvenProgressState:
     case ReliableKind::ShotReport:
     case ReliableKind::ShotHit:
@@ -285,7 +285,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GeneratorState:
     case ReliableKind::FloodState:
     case ReliableKind::KerfurDressState:
-    case ReliableKind::HalloweenPumpkins:
     case ReliableKind::CaveRockState:
     case ReliableKind::ChairSeatState:
     case ReliableKind::PropRestPose:
@@ -405,6 +404,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::MinerState:
     case ReliableKind::CreatureShow:   // what a host creature showed: a client authors none
     case ReliableKind::HandGive:       // a prop the host made for one guest's hand: a client gives none
+    case ReliableKind::ErieCarry:      // the host's word that a guest carries an Erie: a client authors none
     case ReliableKind::RadioJam:       // the host's word that its event jams the radios: a client authors none
     case ReliableKind::SpillState:
     case ReliableKind::SpillPour:

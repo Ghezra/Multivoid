@@ -25,6 +25,13 @@ public:
         return nullptr;
     }
 
+    // The value held for an address kept since an earlier tick, which is never read: null unless its object is live still and
+    // of the running world.
+    V* FindKept(void* p) {
+        const auto it = map_.find(p);
+        return it != map_.end() && it->second.ref.Alive() ? &it->second.value : nullptr;
+    }
+
     // Hold `value` for the live object `p`, unless one is held already. The value held, and whether it is this one.
     std::pair<V*, bool> Emplace(void* p, V value) {
         if (V* const held = Find(p)) return {held, false};
@@ -51,6 +58,12 @@ public:
     void ForEach(Fn&& fn) {
         for (auto& [p, e] : map_)
             if (e.ref.Alive()) fn(p, e.value);
+    }
+
+    // The same, dropping the entry where `fn` returns true. It must not add to or erase from the map itself.
+    template <typename Fn>
+    void EraseIf(Fn&& fn) {
+        std::erase_if(map_, [&](auto& kv) { return kv.second.ref.Alive() && fn(kv.first, kv.second.value); });
     }
 
     // The entries held, a dead object's not yet dropped among them.
