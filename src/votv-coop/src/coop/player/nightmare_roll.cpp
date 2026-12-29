@@ -7,9 +7,9 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/puppet_hide.h"
+#include "coop/creatures/furfur_sight.h"
 #include "coop/player/sleep_rest.h"
 #include "coop/player/sleep_sync.h"
-#include "coop/creatures/furfur_sight.h"
 #include "coop/world/sleep_events.h"
 
 #include "ue_wrap/actors/sleep.h"

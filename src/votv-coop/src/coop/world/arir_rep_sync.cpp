@@ -3,286 +3,294 @@
 #include "coop/world/arir_rep_sync.h"
 
 #include "coop/config/config.h"
-#include "coop/config/config_registry.h"
+#include "coop/config/config_registry.h"  // the drill's red arms
+#include "coop/creatures/served_player.h"
 #include "coop/element/intent_authority.h"
-#include "coop/net/intent_bucket.h"
+#include "coop/element/mirror_managers.h"
+#include "coop/element/npc.h"
+#include "coop/element/registry.h"
+#include "coop/net/intent_queue.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
 #include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
+#include "coop/player/hand_item.h"
+#include "coop/player/hit_judge.h"
+#include "coop/player/players_registry.h"
+#include "coop/player/roster_ledger.h"
 #include "coop/player/sleep_sync.h"
-#include "coop/player/slot_count.h"
-#include "coop/world/spawn_authority.h"
+#include "coop/world/arir_ship_photo.h"
 
+#include "ue_wrap/actors/arir_follower.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
+#include "ue_wrap/engine/engine.h"
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/economy.h"
-#include "ue_wrap/world/world_instances.h"
+#include "ue_wrap/world/weapon_catalog.h"
 #include "ue_wrap/world/world_singleton.h"
 
-#include <windows.h>
-
-#include <atomic>
 #include <cmath>
-#include <cstdint>
 #include <cstring>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace coop::arir_rep_sync {
 namespace {
 
+namespace AF = ue_wrap::arir_follower;
+namespace EL = coop::element;
 namespace N  = coop::net;
+namespace PL = coop::players;
 namespace R  = ue_wrap::reflection;
-namespace sg = ue_wrap::script_gate;
+namespace SG = ue_wrap::script_gate;
+namespace SP = coop::served_player;
 
 UE_FACT_FN(kRowAddRep, "arir_rep_sync", L"lib_C", L"addAriralRep", Declared);
-constexpr int kTag = 0x41525250;   // 'ARRP'
+UE_FACT_FN(kRowAttack, "arir_rep_sync", L"mainPlayer_C", L"attack", Declared);
+constexpr int kTagAddRep = 0x41525250;  // 'ARRP'
+constexpr int kTagAttack = 0x41525253;
 
-std::atomic<N::Session*> g_session{nullptr};
-bool g_registered = false;
+constexpr float kRepMost = 100.f;     // addAriralRep's own clamp
+constexpr float kWakeRep = 5.f;       // wakeup()'s, at the scale's two ends
+constexpr float kHearsCm = 500.f;     // playerSwing's own bound on its player
+constexpr N::IntentBudget kBudget{4.0f, 2.0f};  // a client's hits' own pace (coop/player/hit_intent)
+constexpr size_t kMaxPending = 8;
+
+N::Session* g_session = nullptr;
+bool g_installed = false;
 bool g_haveSent = false;
-float g_sent = 0.f;       // HOST: the value the clients were last sent
+float g_sent = 0.f;  // HOST: the value the clients were last sent
+N::SleepPeerState g_rest[N::kMaxPeers] = {};  // HOST: each slot's rest as last told
+coop::roster_ledger::PerSlotState<N::IntentQueue<N::AriralSwingAskPayload>> g_queues;
+N::RefusalTally g_tally{"arir_rep"};
+dev::Counts g_counts;
 
-uint64_t Now() { return ::GetTickCount64(); }
+bool Is(N::Role role) { return g_session && g_session->running() && g_session->role() == role; }
 
-namespace C = coop::net::arir_rep_cause;
-bool g_shipPhotoGranted = false;          // HOST: the visit ship's photo has paid, the host's own or a client's
-int g_applyingIntent = 0;
-// HOST: each client's asks, at most a burst of four, then one a second; each refusal counted by its cause.
-constexpr N::IntentBudget kBudget{4.0f, 1.0f};
-N::IntentBucket g_bucket[coop::players::kMaxPeers];
-N::RefusalTally g_refusals{"arir_rep"};
-// HOST: a client's rest, as its rest reports show it (sleep_sync). A wake's change is taken once a rest, while the host
-// still sees the slot rest (the report trails the ask at its pace) or within kWakeAskMs of its wake.
-constexpr uint64_t kWakeAskMs = 30000;
-uint64_t g_wokeAt[coop::players::kMaxPeers] = {};
-bool g_resting[coop::players::kMaxPeers] = {};
-bool g_wakeTaken[coop::players::kMaxPeers] = {};
-// The verbs' own reaches (patterns #7): a swing is the hand's, a photo the camera's.
-constexpr float kSwingReachCm = 400.f;
-constexpr float kPhotoReachCm = 20000.f;
-
-// addAriralRep's two parameters, from lib_C's class once it has loaded.
-int32_t g_offRep = -1, g_offCtx = -1;
-bool ResolveParams() {
-    if (g_offRep >= 0 && g_offCtx >= 0) return true;
-    void* const cls = ue_wrap::object_index::ClassByName(L"lib_C");
-    void* const fn = cls ? R::FindFunction(cls, L"addAriralRep") : nullptr;
-    g_offRep = fn ? R::FindParamOffset(fn, L"rep") : -1;
-    g_offCtx = fn ? R::FindParamOffset(fn, L"__WorldContext") : -1;
-    return g_offRep >= 0 && g_offCtx >= 0;
+bool Red(const char* arm) {
+    static const std::string set = coop::config::ResolveEnum(::coop::config_registry::rows::arir_rep_red);
+    return set == arm;
 }
 
-bool ReadCall(const sg::Call& call, float& rep, void*& ctx) {
-    if (!call.locals || !ResolveParams()) return false;
-    std::memcpy(&rep, call.locals + g_offRep, sizeof(rep));
-    std::memcpy(&ctx, call.locals + g_offCtx, sizeof(ctx));
-    return ctx && R::IsLive(ctx);
+float* Field() {
+    static R::InstanceOffset s_rep{L"arirReputation"};
+    void* const slot = ue_wrap::economy::SaveSlotPtr();
+    const int32_t off = slot ? s_rep.Of(slot) : -1;
+    return off < 0 ? nullptr : reinterpret_cast<float*>(static_cast<uint8_t*>(slot) + off);
 }
 
-// What a caller is, by its class and its amount: a change this machine's own player made, or none (-1). The rest of
-// the callers are the world's, which the host runs for itself.
-int CauseOf(void* ctx, float rep) {
-    const std::wstring cls = R::ClassNameOf(ctx);
-    if (cls == L"mainGamemode_C" && std::fabs(std::fabs(rep) - 5.f) < 0.01f) return C::kWake;
-    if (cls.find(L"arirFollower") != std::wstring::npos && std::fabs(rep + 2.f) < 0.01f) return C::kSwing;
-    if (cls == L"arirShipAppear_C" && std::fabs(rep - 15.f) < 0.01f) return C::kShipPhoto;
-    return -1;
-}
-
-// lib_C's addAriralRep, the host's own, for a change a client's player made.
-bool AddRep(float v) {
+bool AddRep(float amount) {
     void* const lib = R::FindClassDefaultObject(L"lib_C");
-    void* const cls = ue_wrap::object_index::ClassByName(L"lib_C");
-    void* const ctx = ue_wrap::world_singleton::Gamemode();
-    ue_wrap::ParamFrame f(cls ? R::FindFunction(cls, L"addAriralRep") : nullptr);
-    ++g_applyingIntent;
-    const bool ran = lib && ctx && f.valid() && f.Set<float>(L"rep", v) && f.Set<void*>(L"__WorldContext", ctx) &&
-                     ue_wrap::Call(lib, f);
-    --g_applyingIntent;
-    return ran;
+    void* const context = ue_wrap::world_singleton::Gamemode();
+    const ue_wrap::facts::Resolved fn = ue_wrap::facts::Resolve(kRowAddRep);
+    if (!lib || !context || !fn) return false;
+    ue_wrap::ParamFrame f(fn.Fn());
+    return f.valid() && f.Set<float>(L"rep", amount) && f.Set<void*>(L"__WorldContext", context) && ue_wrap::Call(lib, f);
 }
 
-// [dev] week2_red=rep_open, the week two drill's red arm: every peer keeps its own reputation, as before.
-bool RedOpen() {
-    static const bool s_red = coop::config::ResolveEnum(coop::config_registry::rows::week2_red) == "rep_open";
-    return s_red;
-}
+// ---- the value ----
 
-float* RepField() {
-    void* const ss = ue_wrap::economy::SaveSlotPtr();
-    const int32_t off = ss ? R::FindPropertyOffset(R::ClassOf(ss), L"arirReputation") : -1;
-    return off < 0 ? nullptr : reinterpret_cast<float*>(static_cast<uint8_t*>(ss) + off);
-}
-
-void SendValue(N::Session& s, float v, int slot) {
+// To one client, or with a slot below 0 to all of them.
+void SendValue(float v, int slot) {
     N::EventCuePayload p{};
     p.cueId = kCueArirRep;
     p.x = v;
-    const bool ok = slot < 0 ? s.SendReliable(N::ReliableKind::EventCue, &p, sizeof(p))
-                             : s.SendReliableToSlot(slot, N::ReliableKind::EventCue, &p, sizeof(p));
-    if (!ok || slot >= 0) return;
+    const bool sent = slot < 0 ? g_session->SendReliable(N::ReliableKind::EventCue, &p, sizeof(p))
+                               : g_session->SendReliableToSlot(slot, N::ReliableKind::EventCue, &p, sizeof(p));
+    if (!sent || slot >= 0) return;
     g_sent = v;
     g_haveSent = true;
-    UE_LOGI("arir_rep: the Arirals' reputation %.2f sent", v);
+    UE_LOGI("arir_rep: HOST the reputation is %.2f -- every client told", v);
 }
 
-// HOST: the wake's change as the game's mainGamemode_C::wakeup makes it, from the host's own reputation: the gamemode's
-// ariralRepHandler.calcRep (a pure read of arirReputation) at 0 takes 5, at 4 gives 5, at any other tier nothing.
-float WakeAmount() {
-    void* const gm = ue_wrap::world_singleton::Gamemode();
+SG::Verdict OnAddPre(const SG::Call& call) {
+    if (!Is(N::Role::Client) || !g_session->connected() || Red("own")) return SG::Verdict::Run;
+    coop::arir_ship_photo::OnRepCall(call);
+    return SG::Verdict::Cancel;
+}
+
+void OnAddPost(const SG::Call& call) {
+    if (!Is(N::Role::Host)) return;
+    coop::arir_ship_photo::OnRepCall(call);
+    if (!g_session->connected()) return;
+    const float* const rep = Field();
+    if (rep && std::isfinite(*rep) && !(g_haveSent && *rep == g_sent)) SendValue(*rep, -1);
+}
+
+// ---- a client's wake (HOST) ----
+
+// The gamemode's own scale of the reputation, 0 to 4, as wakeup() asks it; -1 when it cannot be read.
+int32_t Tier() {
     static R::InstanceOffset s_handler{L"ariralRepHandler"};
+    void* const gm = ue_wrap::world_singleton::Gamemode();
     const int32_t off = gm ? s_handler.Of(gm) : -1;
     void* handler = nullptr;
-    if (off >= 0) std::memcpy(&handler, static_cast<uint8_t*>(gm) + off, sizeof(handler));
-    if (!handler || !R::IsLive(handler)) return 0.f;
+    if (off >= 0) std::memcpy(&handler, static_cast<const uint8_t*>(gm) + off, sizeof(handler));
+    if (!handler || !R::IsLive(handler)) return -1;
     ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(handler), L"calcRep"));
-    if (!f.valid() || !ue_wrap::Call(handler, f)) return 0.f;
-    const int32_t tier = f.Get<int32_t>(L"ReturnValue");
-    return tier == 0 ? -5.f : tier == 4 ? 5.f : 0.f;
+    return f.valid() && ue_wrap::Call(handler, f) ? f.Get<int32_t>(L"ReturnValue") : -1;
 }
 
-// HOST: whether a live instance of `cls` stands within `reach` of the slot's body (IntentTarget's pads included).
-bool NearSlot(N::Session& s, int slot, const wchar_t* cls, float reach) {
-    void* found[16];
-    const int32_t n = ue_wrap::world_instances::Find(cls, found, 16);
-    const auto target = coop::element::IntentTarget::ForClientIntent(s, static_cast<uint8_t>(slot), reach);
-    for (int32_t i = 0; i < n; ++i)
-        if (found[i] && R::IsLive(found[i]) && target.Authorize(found[i])) return true;
-    return false;
-}
-
+// Every end of a rest but a death's and a leave's went through the client's own wakeup(), a nightmare's begin included.
 void OnPeerRest(int slot, N::SleepPeerState state) {
-    if (slot < 1 || slot >= static_cast<int>(coop::players::kMaxPeers)) return;
-    if (state != N::SleepPeerState::Awake) {
-        if (!g_resting[slot]) g_wakeTaken[slot] = false;   // a new rest
-        g_resting[slot] = true;
-    } else if (g_resting[slot]) {
-        g_resting[slot] = false;
-        g_wokeAt[slot] = Now();
+    if (slot < 1 || slot >= N::kMaxPeers) return;
+    const N::SleepPeerState was = std::exchange(g_rest[slot], state);
+    if (was != N::SleepPeerState::Resting || state == N::SleepPeerState::Resting || !Is(N::Role::Host)) return;
+    if (!coop::sleep_sync::PeerAlive(slot) || Red("wake_off")) return;
+    const int32_t tier = Tier();
+    if (tier < 0) {
+        UE_LOGW("arir_rep: HOST slot %d woke, but the reputation's scale did not read", slot);
+        return;
+    }
+    if (tier != 0 && tier != 4) return;
+    const float amount = tier == 4 ? kWakeRep : -kWakeRep;
+    if (!AddRep(amount)) {
+        UE_LOGW("arir_rep: HOST slot %d's wake could not move the reputation", slot);
+        return;
+    }
+    ++g_counts.wakes;
+    UE_LOGI("arir_rep: HOST slot %d's wake moved the reputation (%+.0f before the game's scaling)", slot, amount);
+}
+
+// ---- a client's swing ----
+
+// mainPlayer's `swingMelee` is broadcast as `attack` returns, when the player can fight, and each Ariral hears it.
+void OnAttackPost(const SG::Call& c) {
+    if (!Is(N::Role::Client) || !g_session->connected() || Red("ask_off")) return;
+    void* const me = PL::Registry::Get().Local();
+    static R::BoolOffset s_combat{L"combat"};
+    int32_t byte = 0;
+    uint8_t mask = 0;
+    ue_wrap::FVector mine{};
+    if (!me || c.object != me || !ue_wrap::engine::TryGetActorLocation(me, mine)) return;
+    if (!s_combat.Of(me, byte, mask) || !(static_cast<const uint8_t*>(me)[byte] & mask)) return;
+    std::vector<EL::Npc*> copies;
+    EL::NpcMirrors().Snapshot(copies);
+    for (EL::Npc* const copy : copies) {
+        void* const actor = copy ? copy->LiveActor() : nullptr;
+        ue_wrap::FVector at{};
+        if (!actor || !AF::RunsGraph(actor) || !ue_wrap::engine::TryGetActorLocation(actor, at)) continue;
+        const float x = at.X - mine.X, y = at.Y - mine.Y, z = at.Z - mine.Z;
+        if (x * x + y * y + z * z > kHearsCm * kHearsCm) continue;
+        const N::AriralSwingAskPayload p{copy->GetId()};
+        if (!g_session->SendReliable(N::ReliableKind::AriralSwingAsk, &p, sizeof(p))) continue;
+        ++g_counts.asked;
+        UE_LOGI("arir_rep: CLIENT swung beside the Ariral %u -- the host is told", p.elementId);
     }
 }
 
-// HOST: the value, sent when it moved. lib_C::addAriralRep is the reputation's only writer in play (a load writes it
-// from the save, and a joiner gets it at its ready edge, SendJoin), so its POST is where it is sent.
-void HostRead() {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->connected() || s->role() != N::Role::Host || RedOpen()) return;
-    const float* rep = RepField();
-    if (!rep || !std::isfinite(*rep)) return;
-    if (g_haveSent && *rep == g_sent) return;
-    SendValue(*s, *rep, -1);
+void Refuse(int slot, const char* why) {
+    ++g_counts.refused;
+    g_tally.Note(static_cast<uint8_t>(slot), why, N::RefusalTally::Clock::now());
 }
 
-sg::Verdict OnAddPre(const sg::Call& call) {
-    if (call.tag != kTag || RedOpen()) return sg::Verdict::Run;
-    if (!coop::spawn_authority::IsActiveClientSession()) return sg::Verdict::Run;
-    // A change this client's own player made is asked of the host, which makes it as its own.
-    float rep = 0.f;
-    void* ctx = nullptr;
-    const int cause = ReadCall(call, rep, ctx) ? CauseOf(ctx, rep) : -1;
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (cause >= 0 && s && s->connected()) {
-        N::ArirRepIntentPayload p{};
-        p.rep = rep;
-        p.cause = static_cast<uint8_t>(cause);
-        const bool sent = s->SendReliable(N::ReliableKind::ArirRepIntent, &p, sizeof(p));
-        UE_LOGI("arir_rep: this player's change %+.0f (cause %d) asked of the host (sent=%d)", rep, cause, sent ? 1 : 0);
-    }
-    return sg::Verdict::Cancel;
-}
-
-void OnAddPost(const sg::Call& call) {
-    if (call.tag != kTag) return;
-    // The host's own photo of the visit ship has paid: a client's after it pays nothing, as the game's do-once.
-    float rep = 0.f;
-    void* ctx = nullptr;
-    if (!g_applyingIntent && ReadCall(call, rep, ctx) && CauseOf(ctx, rep) == C::kShipPhoto) g_shipPhotoGranted = true;
-    HostRead();
+void Swung(int slot, const N::AriralSwingAskPayload& p) {
+    ue_wrap::weapon_catalog::Swing tool;
+    const char* why = nullptr;
+    if (!coop::hit_judge::SwingReady(slot, tool, why) && !Red("hand_off")) return Refuse(slot, why);
+    const EL::IntentTarget target = EL::IntentTarget::ForClientIntent(*g_session, static_cast<uint8_t>(slot), kHearsCm);
+    const EL::IntentSubject subject = target.Resolve(p.elementId, EL::ElementType::Npc);
+    const bool far = subject.outcome == EL::IntentOutcome::OutOfReach;
+    if (!subject && !(far && Red("reach_off"))) return Refuse(slot, EL::OutcomeName(subject.outcome));
+    if (!AF::RunsGraph(subject.actor)) return Refuse(slot, "the creature named is no following Ariral");
+    if (!SP::Serve(subject.actor, static_cast<uint8_t>(slot), SP::kPlayerPawn)) return Refuse(slot, "the sender cannot be served");
+    const bool ran = AF::HearSwing(subject.actor);
+    SP::Unserve(subject.actor);
+    if (!ran) return Refuse(slot, "the Ariral's own answer did not run");
+    ++g_counts.swings;
+    UE_LOGI("arir_rep: HOST the Ariral %u heard slot %d's swing", p.elementId, slot);
 }
 
 }  // namespace
 
 void Install(N::Session* session) {
-    g_session.store(session, std::memory_order_release);
-    if (g_registered) return;
+    g_session = session;
+    if (g_installed) return;
+    g_installed = true;
     coop::sleep_sync::SubscribePeerRest(&OnPeerRest);
-    if ((g_registered = sg::WatchName(kRowAddRep, kTag, &OnAddPre, &OnAddPost)))
-        UE_LOGI("arir_rep: the Arirals' reputation writer is watched");
-    else
-        UE_LOGE("arir_rep: the gate took no watch on lib_C::addAriralRep -- each peer keeps its own reputation");
+    if (!SG::WatchName(kRowAddRep, kTagAddRep, &OnAddPre, &OnAddPost))
+        UE_LOGE("arir_rep: no watch on addAriralRep -- each machine keeps its own reputation");
+    if (!SG::WatchName(kRowAttack, kTagAttack, nullptr, &OnAttackPost))
+        UE_LOGE("arir_rep: no watch on the player's swing -- a client's swing beside an Ariral moves nothing");
 }
+
+void Tick() {
+    if (!Is(N::Role::Host)) return;
+    for (int slot = 1; slot < N::kMaxPeers; ++slot) {
+        g_queues[slot].Serve(kBudget, N::NowMs, [&](const N::AriralSwingAskPayload& p) {
+            Swung(slot, p);
+            return N::Served::Done;
+        });
+    }
+    if (g_tally.Open()) g_tally.Flush(N::RefusalTally::Clock::now());
+}
+
+bool AddOnHost(float amount) { return Is(N::Role::Host) && AddRep(amount); }
 
 void SendJoin(int slot) {
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    const float* rep = RepField();
-    if (!s || s->role() != N::Role::Host || !rep || !std::isfinite(*rep) || RedOpen()) return;
-    SendValue(*s, *rep, slot);
-}
-
-// The client names what its player did; the host reads the rest itself (patterns #8): a wake it saw, of the amount its
-// own reputation gives; a follower in the swing's reach; the visit ship in the photo's, paid once.
-void OnIntent(N::Session& session, int slot, const N::ArirRepIntentPayload& p) {
-    if (session.role() != N::Role::Host || slot <= 0 || slot >= coop::players::kMaxPeers || RedOpen()) return;
-    const auto now = N::RefusalTally::Clock::now();
-    g_refusals.Flush(now);
-    const uint8_t sl = static_cast<uint8_t>(slot);
-    const char* refused = nullptr;
-    float amount = p.rep;
-    if (!session.IsSlotWorldReady(slot)) refused = "not world-ready";
-    else if (!g_bucket[slot].Take(kBudget, Now())) refused = "past the slot's budget";
-    else if (p.cause == C::kWake) {
-        amount = WakeAmount();
-        const bool woke = g_resting[slot] || (g_wokeAt[slot] && Now() - g_wokeAt[slot] <= kWakeAskMs);
-        if (!woke) refused = "a wake the host did not see";
-        else if (g_wakeTaken[slot]) refused = "this rest's wake has paid";
-        else if (amount == 0.f) refused = "a wake at a tier that moves nothing";
-        else g_wakeTaken[slot] = true;
-    } else if (p.cause == C::kSwing) {
-        amount = -2.f;
-        if (!NearSlot(session, slot, L"npc_arirFollower_C", kSwingReachCm)) refused = "a swing with no follower in reach";
-    } else if (p.cause == C::kShipPhoto) {
-        amount = 15.f;
-        if (g_shipPhotoGranted) refused = "the ship's photo has paid";
-        else if (!NearSlot(session, slot, L"arirShipAppear_C", kPhotoReachCm)) refused = "a photo with no visit ship in range";
-    } else {
-        refused = "an unknown cause";
-    }
-    if (refused) {
-        g_refusals.Note(sl, refused, now);
-        return;
-    }
-    if (p.cause == C::kShipPhoto) g_shipPhotoGranted = true;
-    UE_LOGI("arir_rep: slot %d's change %+.0f (cause %u) made on the host (ran=%d)", slot, amount, p.cause,
-            AddRep(amount) ? 1 : 0);
+    if (!Is(N::Role::Host)) return;
+    const float* const rep = Field();
+    if (rep && std::isfinite(*rep)) SendValue(*rep, slot);
+    else UE_LOGW("arir_rep: HOST the reputation does not read -- slot %d keeps its save's", slot);
 }
 
 bool OnCue(const N::EventCuePayload& p) {
     if (p.cueId != kCueArirRep) return false;
-    N::Session* const s = g_session.load(std::memory_order_acquire);
-    if (!s || s->role() != N::Role::Client || !std::isfinite(p.x) || p.x < -1000.f || p.x > 1000.f) return true;
-    float* rep = RepField();
-    if (!rep) {
-        UE_LOGW("arir_rep: the host's reputation %.2f came before this world's save slot -- not applied", p.x);
-        return true;
+    if (!Is(N::Role::Client) || !std::isfinite(p.x) || std::fabs(p.x) > kRepMost) return true;
+    if (float* const rep = Field()) {
+        *rep = p.x;
+        UE_LOGI("arir_rep: CLIENT the host's reputation %.2f is written in", p.x);
+    } else {
+        UE_LOGW("arir_rep: CLIENT the host's reputation %.2f found no save slot", p.x);
     }
-    *rep = p.x;
-    UE_LOGI("arir_rep: the host's reputation %.2f applied", p.x);
     return true;
 }
 
-void OnDisconnect() {
-    g_shipPhotoGranted = false;
-    for (N::IntentBucket& b : g_bucket) b.Reset();
-    for (int i = 0; i < coop::players::kMaxPeers; ++i) g_wokeAt[i] = 0, g_resting[i] = g_wakeTaken[i] = false;
-    g_refusals.Clear();
-    g_haveSent = false;
-    g_sent = 0.f;
-    g_session.store(nullptr, std::memory_order_release);
+void OnSwingAsk(int senderSlot, const N::AriralSwingAskPayload& p) {
+    if (!Is(N::Role::Host) || senderSlot < 1 || senderSlot >= N::kMaxPeers) return;
+    if (!g_session->IsSlotWorldReady(senderSlot)) return Refuse(senderSlot, "the sender's world is not ready");
+    // The hold the swing was made with is ahead of the ask on the one ordered lane, and may still wait for its own pacing.
+    coop::hand_item::ApplyOwedNow(*g_session, static_cast<uint8_t>(senderSlot));
+    if (Red("pace_off")) return Swung(senderSlot, p);
+    N::AriralSwingAskPayload q = p;
+    if (!g_queues[senderSlot].Push(std::move(q), kMaxPending)) Refuse(senderSlot, "too many at once");
 }
+
+void OnDisconnect() {
+    if (g_counts.wakes || g_counts.asked || g_counts.swings || g_counts.refused)
+        UE_LOGI("arir_rep: session end -- %u wakes, %u swings told, %u run, %u refused", g_counts.wakes, g_counts.asked,
+                g_counts.swings, g_counts.refused);
+    g_counts = dev::Counts{};
+    g_haveSent = false;
+    for (N::SleepPeerState& rest : g_rest) rest = N::SleepPeerState::Awake;
+    g_tally.Clear();
+}
+
+namespace dev {
+
+Counts Read() { return g_counts; }
+
+bool ReadValue(float& out) {
+    const float* const rep = Field();
+    if (rep) out = *rep;
+    return rep != nullptr;
+}
+
+bool Add(float amount) { return AddRep(amount); }
+
+bool Set(float value) {
+    float* const rep = Field();
+    if (!rep) return false;
+    *rep = value;
+    return AddRep(0.f);
+}
+
+}  // namespace dev
 
 }  // namespace coop::arir_rep_sync

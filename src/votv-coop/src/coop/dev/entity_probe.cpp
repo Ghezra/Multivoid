@@ -483,10 +483,6 @@ void Tick(coop::net::Session* session) {
         ParkRestStep(*session, host, t);
         return;
     }
-    if (AtmMode()) {
-        AtmStep(*session, host, t);
-        return;
-    }
     if (BadSunDeathMode()) {
         BadSunDeathStep(*session, host, t);
         return;
@@ -827,10 +823,6 @@ void Tick(coop::net::Session* session) {
         BedFireStep(*session, host, t);
         return;
     }
-    if (FurfurMode()) {
-        FurfurStep(*session, host, t);
-        return;
-    }
     if (SnowRollMode()) {
         SnowRollStep(*session, host, t);
         return;
@@ -841,10 +833,6 @@ void Tick(coop::net::Session* session) {
     }
     if (SkullzoneMode()) {
         SkullzoneStep(*session, host, t);
-        return;
-    }
-    if (FurfurHauntMode()) {
-        FurfurHauntStep(*session, host, t);
         return;
     }
     if (BunnyHitMode()) {

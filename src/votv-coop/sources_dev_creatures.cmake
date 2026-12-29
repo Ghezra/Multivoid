@@ -53,6 +53,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/show_drill_looks.cpp
     src/coop/dev/show_red.cpp
     src/coop/dev/roach_drill.cpp
+    src/coop/dev/arir_rep_drill.cpp
     src/coop/dev/rows_drill.cpp
     src/coop/dev/rows_drill_follow.cpp
     src/coop/dev/rows_drill_guest.cpp
@@ -67,6 +68,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/rows_drill_fur_grave_guest.cpp
     src/coop/dev/rows_drill_reads.cpp
     src/coop/dev/rows_drill_rob.cpp
+    src/coop/dev/firetank_drill.cpp
     src/coop/dev/end_drill.cpp
     src/coop/dev/end_drill_alone.cpp
     src/coop/dev/end_drill_burst.cpp
@@ -98,4 +100,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/self_end_drill_watch.cpp
     src/coop/dev/kerfur_colour_drill_strike.cpp
     src/coop/dev/kerfur_colour_drill_alone.cpp
+    src/coop/dev/furfur_drill.cpp
+    src/coop/dev/furfur_drill_client.cpp
+    src/coop/dev/furfur_drill_host.cpp
 )

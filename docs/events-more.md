@@ -123,15 +123,14 @@ Its callers are the world's: the treehouse's anti-steal box and its surroundings
 gray boar's and theEvil's deaths, the follower's pickups, the ship and float photos, the player's wake. Every peer ran
 them against its own copy, so each machine drifted to its own value, and what a client read from it (a brownie trail's
 note, the eaters' tier) was its own. The value is the host's (`coop/world/arir_rep_sync`): the host sends it (`EventCue`
-105, the value in `x`) when an `addAriralRep` moves it, once a second when another route moved it, and to a joiner; a
-client's own `addAriralRep` is refused, and the host's value is written in. What a client's own player does is asked of
-the host (`ArirRepIntent`), which makes it as its own: its wake (the gamemode's `wakeup`, five either way), its swing at
-the follower (two off), and its photo of the visit ship (fifteen), which a client's copy now binds by raising the ship
-through the ship's own `runTrigger`. The host judges each by its cause's own amount, one a second, and pays the ship's
-photo once, whoever took it first, as the game's do-once does. `[V]` (`coop/dev/week2_drill`, arm `rep`, red
-`week2_red=rep_open`: the host's +7 reached every peer and a joiner, and slot 1's own +100 was refused; before, the host
-held 7 and slot 1 100. Slot 1's wake took every peer to 11.13, the game's own scaling of +5, its photo to 22.38, and its
-second photo was refused as paid.) The swing is `[?]`: the drill's world held no follower.
+105, the value in `x`) when an `addAriralRep` moves it, and to a joiner; a client's own `addAriralRep` is refused, and the
+host's value is written in. What a client's own player does the host makes as its own. Its wake (the gamemode's `wakeup`,
+five either way at the scale's ends) is read from its rest reports. Its swing beside the follower (two off) is asked by the
+Ariral's id (`AriralSwingAsk`), judged, and answered by that Ariral's own `playerSwing`. Its photo of the visit ship
+(fifteen), which a client's copy binds by raising the ship through the ship's own `runTrigger`, is asked
+(`ShipPhotoAsk`, `coop/world/arir_ship_photo`) and paid once, whoever took it first, as the game's do-once does. `[V]`
+(`coop/dev/arir_rep_drill`, reds `arir_rep_red`; the photo and a refused change of a client's own by `coop/dev/week2_drill`,
+arm `rep`, red `arir_rep_red=own`.)
 
 The food a player gives the hunting Ariral (`npc_arirFollower_C`, the `arirFollower` event's) is its own route. Every
 half second the follower takes the held item of the first player within 1 m (`forceDrop`, then its `pickup`: a shrimp

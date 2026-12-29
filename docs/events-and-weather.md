@@ -529,7 +529,7 @@ other peer plays the plant's own `harvestSound`: a bush's berries going to none,
 | `EmailAppend`, `EmailDelete`, `TaskNewState` | the host to all; either role; the host to all | an email; a deletion; the task |
 | `FloodState`, `FloodIntent` | the host to all; a client to the host | a pipe's `damaged` or the flood's level; a client's repair |
 | `AgravState` | the host to all | the props the Ariral's float lifted or dropped, by host element id |
-| `ArirRepIntent` | a client to the host | a change to the Arirals' reputation its own player made: the amount and its cause |
+| `ShipPhotoAsk`, `AriralSwingAsk` | a client to the host | its player photographed the Ariral visit ship; it swung beside a following Ariral, by its id |
 | `EventCue` 143 | the host to the fed client | the hunting Ariral ate the food this player held: its hand empties |
 | `DreamerState`, `DreamerClaim` | the host to all; a client to the host | the first dreamer's dream and day, or none; the dream a client's nightmare took |
 | `SoundAt` | either role; the host judges a client's and sends it to the other clients | a sound's index in the sound table, place, volume and pitch, and the sender's table digest |

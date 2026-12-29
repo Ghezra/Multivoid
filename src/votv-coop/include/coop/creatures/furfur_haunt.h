@@ -1,13 +1,15 @@
 // coop/creatures/furfur_haunt.h -- each Furfur haunts one player, and only that player sees it.
 //
 // The Furfur (wendussy_C) runs on the host; its graph reads "the player" through player 0's camera (where it may
-// stand, whether it is seen, where its totem goes). HOST: each one haunts a chosen player, and its camera reads answer
-// that player's body (coop/creatures/served_player). A wend skull's ten haunt its burner: the client whose light the
-// host ran on it, the player whose press started the microwave it burned in, or the player who last held or dragged
-// it (who put it in the fire); the nearest player when none is known. The natural one haunts a random player, chosen
-// again at its first try at a place after it hides, and at once when its player leaves. A Furfur haunting a client is
-// hidden on the host's screen (its mesh, audio and radar point); its showing and vanishing go to that client alone (FurfurState), whose copy shows and fades. CLIENT: no
-// copy's own `move` or `appear` runs. What it leaves (bones, totems) is the host's and crosses to all. Game thread.
+// stand, whether it is seen, where its totem goes). HOST: each one haunts a chosen player, met at its first `move` or
+// `appear`, and its camera reads answer that player's body (coop/creatures/served_player). A wend skull's ten haunt its
+// burner: the client whose light the host ran on it, the player whose press started the microwave it burned in, the
+// player holding or dragging it, or the player who last let go of it; the nearest player when none is known. No pick falls on
+// a dead player, and one that dies loses its Furfur at the next `move`.
+// The natural one haunts a random player, chosen again each time it hides; the one a toilet bears (03:33) is its own player's. A Furfur haunting a client is hidden on the
+// host's screen (its mesh, audio and radar point); its showing and vanishing go to that client alone (FurfurState),
+// whose copy shows and fades. CLIENT: no copy's own `move` or `appear` runs, so a joiner's copies stay hidden until
+// the host shows one that haunts it. What it leaves (bones, totems) is the host's and crosses to all. Game thread.
 
 #pragma once
 
@@ -22,42 +24,56 @@ namespace coop::furfur_haunt {
 
 void Install(coop::net::Session* session);
 
-// Per frame: the births of the Furfurs and skulls. HOST: each new Furfur's player; who handles a standing skull.
+// Every pump tick. HOST: the wend skull's end of play is asked for once its class is loaded.
 void Tick();
 
-// HOST: a player left: each Furfur haunting it is given another at once, shown or not.
-void OnPeerGone(uint8_t slot);
+// CLIENT: a world actor's copy stands; a Furfur's takes the state that came before it (coop/world/world_actor_mirror).
+void OnMirrorMaterialized(void* actor, uint32_t eid);
 
 // HOST: `furfur` runs its `disappear` (coop/creatures/furfur_sight's watch): the player it haunts is told.
 void OnHostDisappear(void* furfur);
 
-// CLIENT: the host's word on a Furfur that haunts this player.
+// HOST: the host's state of `furfur` to `slot` alone: shown where it stands when it haunts that slot and shows, else
+// hidden. The answer to a refused sighting.
+void TellState(void* furfur, uint8_t slot);
+
+// CLIENT: whether the host decides `furfur`: its copy, or the one the map places in every game. Only a toilet's is this
+// player's own.
+bool IsCopy(void* furfur);
+
+// CLIENT: the host's word on a Furfur that haunts this player (the dispatch checked the size and the sender).
 void OnState(const coop::net::FurfurStatePayload& p);
 
 // CLIENT: this player's own sighting faded `copy`; the host's word of its vanishing fades it no more.
 void NoteFaded(void* copy);
 
-// The slot `furfur` haunts (0 the host, also for none).
+// HOST: the slot `furfur` haunts (0 the host, also for none).
 uint8_t HauntedSlot(void* furfur);
+
+// HOST: a peer left: each Furfur that haunted it chooses again.
+void OnPeerLeft(uint8_t slot);
 
 // [dev] HOST: `furfur` haunts `slot` from now on, as a skull's would.
 void DevHaunt(void* furfur, uint8_t slot);
 
-// [dev] HOST: the slot that last held or dragged `skull`, or 0xFF.
-uint8_t DevHandler(void* skull);
+// [dev] HOST: a bit per slot a Furfur may be given (one with a living body here).
+uint64_t DevTargets();
 
-// [dev] the drill's read: showings sent and vanishings sent (host); showings and fades run (client).
+// [dev] the drill's read. HOST: showings and vanishings sent, skull-born Furfurs met and how many haunt slot 1.
+// CLIENT: showings run, fades run, a mirror's own move or appear refused or run.
 struct DevCounts {
     uint32_t showsSent = 0;
     uint32_t hidesSent = 0;
+    uint32_t skullMet = 0;
+    uint32_t skullOnSlot1 = 0;
     uint32_t shown = 0;
     uint32_t faded = 0;
-    uint32_t moves = 0;  // host: its `move` runs, each a try at a place
+    uint32_t copyOwnRefused = 0;
+    uint32_t copyOwnRan = 0;
+    uint32_t placedRefused = 0;  // the same of the map's own Furfur
+    uint32_t placedRan = 0;
 };
-DevCounts DevRead();
-
-// [dev] HOST: the players a Furfur may be given now, by slot bit.
-uint64_t DevTargets();
+const DevCounts& DevRead();
 
 void OnDisconnect();
 

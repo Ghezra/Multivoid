@@ -74,7 +74,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PhotoAsk:
     case ReliableKind::AtmAsk:
     case ReliableKind::FireAsk:
-    case ReliableKind::FurfurSeen:
     case ReliableKind::VelocityStickAsk:
     case ReliableKind::NestFeedAsk:
     case ReliableKind::EvilEndDone:
@@ -82,7 +81,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GlueAsk:
     case ReliableKind::CoverIntent:
     case ReliableKind::FireExtIntent:
-    case ReliableKind::ChairSeatIntent:
     case ReliableKind::PropRestQuery:
     case ReliableKind::PrintAsk:
     case ReliableKind::PrintedIntent:
@@ -190,6 +188,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PingAsk:       // a client asks the host to mark a spot
     case ReliableKind::WispTouchAnswer:  // whether a wisp's scene began for the player it touched
     case ReliableKind::DreamerClaim:  // a client's nightmare took the host's waiting dream
+    case ReliableKind::FurfurSeen:    // a client's copy of a Furfur was spotted
     case ReliableKind::DoorVerbIntent:
     case ReliableKind::SleepingbagIntent:
     case ReliableKind::KeypadIntent:
@@ -222,6 +221,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::DollPose:  // a client's drag of a doll; the host's handler takes the client role's only
     case ReliableKind::BuildingAsk:  // a client's building act, asked of the host
     case ReliableKind::EasterEggGive:  // a client's egg for the ominous bunny
+    case ReliableKind::AriralSwingAsk:
     case ReliableKind::AtvExplodeRequest:
     case ReliableKind::PropIgniteIntent:
     case ReliableKind::AtvSeat:
@@ -246,9 +246,10 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::AtvWash:  // and the host's, to the ATV's syncer (atv_wash)
     case ReliableKind::SurfaceWash:  // and the host's value (surface_wash)
     case ReliableKind::AtvSpawnAsk:
-    case ReliableKind::ArirRepIntent:
+    case ReliableKind::ShipPhotoAsk:  // a client's photo of the visit ship
     case ReliableKind::PryAsk:
     case ReliableKind::ChildPropHitAsk:
+    case ReliableKind::ChairSeatAsk:  // a client's player sat down or stood up
     case ReliableKind::ScoopAsk:
     case ReliableKind::AnomalyAsk:
     case ReliableKind::OvenProgressState:

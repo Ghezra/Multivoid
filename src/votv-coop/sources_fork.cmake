@@ -17,8 +17,6 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/world/church_state_sync.cpp
     src/coop/world/world_speed_sync.cpp
     src/coop/world/evil_ending_sync.cpp
-    src/coop/creatures/furfur_haunt.cpp
-    src/coop/creatures/furfur_sight.cpp
     src/coop/world/agrav_sync.cpp
     src/coop/interactables/radar_mods_sync.cpp
     src/coop/building/building_laid.cpp
@@ -56,7 +54,9 @@ set(VOTVCOOP_FORK_SOURCES
     src/harness/autotest/autotest_backrooms_probe.cpp
     src/coop/creatures/kerfur_camera.cpp
     src/coop/items/wall_preview_sync.cpp
-    src/coop/player/chair_seat.cpp
+    src/coop/player/chair_aim.cpp
+    src/coop/player/chair_pose.cpp
+    src/coop/world/arir_ship_photo.cpp
     src/coop/props/shrimp_eater_authority.cpp
     src/coop/voice/repeater_voice.cpp
     src/coop/world/cave_rock_sync.cpp

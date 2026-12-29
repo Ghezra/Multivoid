@@ -60,6 +60,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/engine/save_level.cpp
     src/ue_wrap/engine/data_table.cpp
     src/ue_wrap/actors/begin_equipment.cpp
+    src/ue_wrap/actors/furfur.cpp
     src/ue_wrap/actors/container_box.cpp
     src/ue_wrap/actors/container_inventory.cpp
     src/ue_wrap/actors/prop_processor.cpp
@@ -142,7 +143,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/devices/generator_panel.cpp
     src/ue_wrap/devices/atv.cpp
     src/ue_wrap/devices/atv_passenger_seat.cpp
-    src/ue_wrap/devices/sit_prop.cpp
+    src/ue_wrap/devices/sit_box.cpp
     src/ue_wrap/devices/cargo_lift.cpp
     src/ue_wrap/devices/metal_detector.cpp
     src/ue_wrap/devices/atv_condition.cpp
@@ -267,7 +268,6 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/lake_glow.cpp
     src/ue_wrap/actors/skullzone.cpp
     src/ue_wrap/actors/church.cpp
-    src/ue_wrap/actors/furfur.cpp
     src/ue_wrap/actors/custom_wall.cpp
     src/ue_wrap/actors/nail.cpp
     src/ue_wrap/actors/fossilhound.cpp

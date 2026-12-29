@@ -40,6 +40,7 @@
 #include "coop/interactables/signal_catch_sync.h"
 #include "coop/interactables/signal_sync.h"
 #include "coop/player/hand_item.h"  // hotbar hand-item display axis (connect replay)
+#include "coop/player/chair_seat.h"
 #include "coop/player/sleep_sync.h"
 #include "coop/world/sleep_events.h"
 #include "coop/session/rig_ready.h"
@@ -50,6 +51,7 @@
 #include "coop/interactables/atv_sync.h"
 #include "coop/interactables/drone_sync.h"
 #include "coop/world/event_cue_sync.h"
+#include "coop/creatures/firetank_sync.h"
 #include "coop/creatures/creature_show_host.h"  // the shows' hooks go on before the creatures are sent
 #include "coop/creatures/ambient_creature_sync.h"
 #include "coop/creatures/walker_lanes.h"
@@ -58,10 +60,11 @@
 #include "coop/interactables/upgrade_sync.h"
 #include "coop/interactables/turbine_sync.h"
 #include "coop/interactables/generator_sync.h"
+#include "coop/world/arir_rep_sync.h"
+#include "coop/world/arir_tower_ship_sync.h"
 #include "coop/world/flood_sync.h"
 #include "coop/props/printer_sync.h"
 #include "coop/creatures/kerfur_dress_sync.h"
-#include "coop/world/arir_rep_sync.h"
 #include "coop/world/arir_ship_sync.h"
 #include "coop/world/arir_tower_ship_sync.h"
 #include "coop/world/host_event_presence.h"
@@ -76,7 +79,6 @@
 #include "coop/world/skele_chair_sync.h"
 #include "coop/props/craft_sync.h"
 #include "coop/world/wanderer_sync.h"
-#include "coop/player/chair_seat.h"
 
 #include "coop/world/fridge_knock_sync.h"
 #include "coop/interactables/woodchipper_chip_sync.h"
@@ -178,6 +180,7 @@ void ConnectReplayForSlot(int slot) {
         coop::dingus_sync::SendJoinFound(slot);  // and every dingus found this session: a copy bound later is marked at its bind
         coop::building_join::SendJoinGone(slot);  // and the walls, nails, posters and rugs the same way (read from the world, before the rows below are made)
         coop::prop_nametag::SendJoinTags(slot);  // and every tag put on this session, ahead of the snapshot's props: a copy its save loaded takes it, one the snapshot births waits for it
+        coop::chair_seat::SendJoin(slot);  // and who sits on which chair, the same way: its copy takes its sitters at its bind
     }
     // Every dish code, sent here and held by the join gate until the snapshot completes, so a set that goes whole lands
     // before its Complete and a joined client holds the host's codes, a midnight since the capture
@@ -231,7 +234,6 @@ void ConnectReplayForSlot(int slot) {
     coop::gray_sync::SendJoin(slot);                             // and a zapped ATV
     coop::hole_sync::SendJoin(slot);                             // and the Hole's rooms and controller
     coop::flyover_sync::SendJoin(slot);                          // and the drop saucers the host has
-    coop::chair_seat::SendJoin(slot);                            // and who sits on which chair
 
     coop::fridge_knock_sync::SendJoin(slot);                     // and the basement fridge, while it is mid-knock
     coop::atv_host_sync::QueueConnectBroadcastForSlot(slot);  // every ATV's host state again
@@ -277,6 +279,7 @@ void ConnectReplayForSlot(int slot) {
     coop::building_snapshot::SendPiecesToSlot(slot);  // and every piece with a row goes to the joiner, then the replay's end: held behind the prop snapshot's spawns
     coop::npc_sync::QueueConnectBroadcastForSlot(slot);  // existing NPCs -> joiner
     coop::kerfur_dress_sync::SendJoin(slot);  // and every Omega's outfit, dressed or not: its copies are told by eid first, and a copy not bound yet holds the word
+    coop::firetank_sync::EnrolStanding();  // a Firetank from the host's save is on the lane before the next line reads it
     coop::world_actor_sync::QueueConnectBroadcastForSlot(slot);  // existing event WorldActors -> joiner
     coop::balance_sync::SendCurrentToSlot(slot);  // host's current balance
     coop::upgrade_sync::SendCurrentToSlot(slot);  // and the upgrade levels: the joiner's save was taken at the handshake

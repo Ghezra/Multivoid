@@ -242,11 +242,11 @@ void TickRep(bool host, int slot, uint64_t t) {
         g_step = 1;
         UE_LOGI("[WEEK2] slot 1: +100 reputation of its own (ran=%d)", AddRep(100.f) ? 1 : 0);
     }
-    // What its own player does, as the game's own callers make it: a wake (the gamemode's, +5), then a photo of the
-    // visit ship (the ship's, +15), then that photo again, which the game's do-once would not pay.
+    // A change of the gamemode's (+5), which only the host's makes, then a photo of the visit ship (the ship's, +15), which
+    // is asked of the host, then that photo again, which the game's do-once would not pay.
     if (!host && slot == 1 && g_step == 1 && t >= 60000u) {
         g_step = 2;
-        UE_LOGI("[WEEK2] slot 1: its wake's +5 (ran=%d)", AddRep(5.f, ue_wrap::world_singleton::Gamemode()) ? 1 : 0);
+        UE_LOGI("[WEEK2] slot 1: the gamemode's +5 (ran=%d)", AddRep(5.f, ue_wrap::world_singleton::Gamemode()) ? 1 : 0);
     }
     if (!host && slot == 1 && (g_step == 2 || g_step == 3) && t >= (g_step == 2 ? 70000u : 75000u)) {
         ++g_step;

@@ -28,6 +28,7 @@
 #include "coop/element/quiescence_drain.h"  // SupersedePosCorrection: the release pose is the newest
 #include "coop/element/registry.h"
 #include "coop/net/session.h"
+#include "coop/player/chair_seat.h"
 #include "coop/player/players_registry.h"
 #include "coop/props/container_act_host.h"  // overlap::OnBound: an overlap put waits for a prop's bind
 #include "coop/props/pile_look.h"
@@ -588,6 +589,7 @@ void RegisterPropMirror(coop::element::ElementId eid,
         coop::roomba_sync::OnBound(static_cast<uint32_t>(eid), actor, cls.c_str());  // a cleaner copy joins the brush list and takes its held state
         coop::rdrone_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a remote drone copy takes its held state
         coop::miner_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a mining rig copy takes the state the host sent before it was here
+        coop::chair_seat::OnBound(static_cast<uint32_t>(eid));  // a chair copy takes the players the host said sit on it
         coop::bucket_sync::OnBound(static_cast<uint32_t>(eid), actor);  // a bucket or bag copy takes the row the host sent before it was here
         coop::dingus_sync::OnBound(actor, key);  // a dingus copy under a found key goes quiet at its bind, on every role
         coop::fishing_sync::OnPropBound(static_cast<uint32_t>(eid));  // a catch told before it was here hangs on its line

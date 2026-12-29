@@ -77,6 +77,8 @@
 #include "coop/interactables/desk_short_sync.h"
 #include "coop/world/world_sound_sync.h"
 #include "coop/interactables/atv_passenger.h"
+#include "coop/player/chair_aim.h"
+#include "coop/player/chair_seat.h"
 #include "coop/interactables/atv_passenger_judge.h"
 #include "coop/interactables/atv_riders.h"
 #include "coop/interactables/garbage_bin_sync.h"
@@ -216,7 +218,7 @@
 #include "coop/world/world_relay_sync.h"
 #include "coop/world/shared_scare_sync.h"
 #include "coop/creatures/kerfur_camera.h"   // a client's Omega camera on its laptop list
-#include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
+#include "coop/world/arir_ship_photo.h"  // the visit ship's photo
 #include "coop/world/arir_ship_sync.h"   // the Ariral ship in the sky
 #include "coop/world/arir_tower_ship_sync.h"   // the tower's Ariral ship is the host's
 #include "coop/world/event_box_authority.h"   // a shared event box fires on the host alone
@@ -236,8 +238,6 @@
 #include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
 #include "coop/world/hexpillar_sync.h"    // the basalt pillars are the host's
 #include "coop/creatures/nisse_sync.h"    // the Nisse are the host's
-#include "coop/creatures/furfur_haunt.h"  // the player each Furfur haunts
-#include "coop/creatures/furfur_sight.h"  // the Furfur's sightings
 #include "coop/props/snowball_scale.h"     // a rolling snowball's size
 #include "coop/props/child_prop_break.h"   // the broken child props
 #include "coop/props/velocity_stick.h"     // a thrown blade's stick
@@ -252,7 +252,6 @@
 #include "coop/world/host_event_presence.h"   // a host-only event counts on every client
 #include "coop/props/shrimp_eater_authority.h"   // the Arirals eat a shrimp no player is near or watching
 #include "coop/world/cave_rock_sync.h"   // the Antibreather cave's entrance
-#include "coop/player/chair_seat.h"      // a player sitting on a chair
 #include "coop/interactables/camera_watch_sync.h"
 #include "coop/interactables/camera_aim_sync.h"
 #include "coop/interactables/camera_arrival.h"
@@ -368,6 +367,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::atv_riders::OnDisconnect(edge);  // after the lane's end, so the seat table's exits reached the riders' subscribers
     coop::atv_passenger_judge::OnDisconnect();  // the riders seen dead or fallen
     coop::atv_passenger::OnDisconnect(edge);  // a session end stands a seated rider up; on LastPeerLeft the host keeps its seat
+    coop::chair_seat::OnDisconnect();  // who sat where
     coop::drone_sync::OnDisconnect();
     coop::order_sync::OnDisconnect();
     coop::coingun_sync::OnDisconnect();  // dump the lane summary + drop the sold-set, the awaited asks and the cached gun
@@ -517,7 +517,8 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::bucket_pour::OnDisconnect();  // the blobs held, the budgets
     coop::cave_rock_sync::OnDisconnect();
     coop::shrimp_eater_authority::OnDisconnect();
-    coop::arir_rep_sync::OnDisconnect();
+    coop::arir_ship_photo::OnDisconnect();
+    coop::chair_aim::OnDisconnect();  // the seat this player held still
     coop::scout_target::OnDisconnect();
     coop::hole_sync::OnDisconnect();
     coop::firetank_sync::OnDisconnect();
@@ -530,7 +531,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::anomaly_ask::OnDisconnect();
     coop::hexpillar_sync::OnDisconnect();
     coop::nisse_sync::OnDisconnect();
-    coop::furfur_sight::OnDisconnect();
     coop::velocity_stick::OnDisconnect();
     coop::snowball_scale::OnDisconnect();
     coop::skullzone_sync::OnDisconnect();
@@ -539,10 +539,8 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::evil_ending_sync::OnDisconnect();
     coop::run_end_deliver::OnDisconnect();
     coop::nest_feed::OnDisconnect();
-    coop::furfur_haunt::OnDisconnect();
     coop::wolfgang_sync::OnDisconnect();
     coop::birch_sync::OnDisconnect();
-    coop::chair_seat::OnDisconnect();
     coop::agrav_sync::OnDisconnect();  // the props told lifted
     coop::camera_arrival::OnDisconnect();
     coop::camera_watch_sync::OnDisconnect();

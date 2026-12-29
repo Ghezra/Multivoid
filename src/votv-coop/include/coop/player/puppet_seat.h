@@ -1,5 +1,5 @@
 // coop/player/puppet_seat.h -- the one owner of a remote player's body sitting in a seat of an ATV, the driver's or a
-// passenger's.
+// passenger's, or on a chair.
 //
 // The seat table (coop/interactables/atv_seat_table) says which ATV a peer sits on; this owner keeps that as a target per
 // peer slot and acts on it at the events that can change the answer: the seat change, the body's birth, a ragdoll rise or stop.
@@ -24,11 +24,9 @@ namespace coop::puppet_seat {
 using Resolver = bool (*)(const std::wstring& key, uint8_t seatIndex, void*& atv, ue_wrap::reflection::SlotId& atvIdx,
                           ue_wrap::FVector& loc, ue_wrap::FRotator& rot);
 void SetResolver(Resolver fn);
-
-// A chair a peer sits on (coop/player/chair_seat) is filed under a key that starts with this, and resolved by the chair
-// resolver instead: the live chair, its object index and where the body goes on it. The rest is the ATV seat's own path.
-inline constexpr const wchar_t* kChairKeyPrefix = L"chair:";
-void SetChairResolver(Resolver fn);
+// The same for a seat on a prop (coop/player/chair_seat), asked for every key that begins with `prefix`, a string that lives as
+// long as the process. Below, "the ATV" is that prop.
+void SetChairResolver(Resolver fn, const wchar_t* prefix);
 
 // What the owner did for a slot, told to the observer after each outcome: released, attached, held (a target and no body yet)
 // or failed (no live ATV, no seat transform, or an attach that did not run). `offsetCm` is the body's distance from the ATV's

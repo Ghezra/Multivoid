@@ -1,16 +1,18 @@
 // coop/world/arir_rep_sync.h -- the Arirals' reputation is the host's, and every player's machine holds it.
 //
-// The reputation is one float in the save slot, `arirReputation`, and lib_C's `addAriralRep` (clamped) is its only
-// writer. Its callers are the world's: the treehouse's anti-steal box and its surroundings check, a graffiti's end, a
-// fire tank's, a gray boar's and theEvil's deaths, the follower's pickups, the ship and float photos, the player's wake.
-// Every peer ran them against its own copy, so each machine drifted to its own value, and what a client read from it
-// (a brownie trail's note, the shrimp eaters' tier) was its own. HOST: the value is sent (EventCue 105, x = the value)
-// when an addAriralRep returns that moved it, and to a joiner (a load writes it from the save, which a joiner gets). CLIENT:
-// its own addAriralRep is refused, and the host's value is written in; what its own player did (its wake, its swing at
-// the follower, its photo of the visit ship) is asked of the host (ArirRepIntent), which makes it as its own, a photo
-// once. The host reads each cause itself: a wake it saw from the slot's rest reports, of the amount its own
-// ariralRepHandler.calcRep gives; a follower within the swing's reach; the visit ship within the photo's. A per-slot
-// IntentBucket bounds the asks, and each refusal is counted by its cause (RefusalTally). Game thread.
+// The reputation is one float in the save slot, `arirReputation`, and lib_C's `addAriralRep` (clamped to 100 either way)
+// is its only writer in play. HOST: the value goes to every client when an addAriralRep moved it (EventCue 105, x the
+// value), and to a joiner. CLIENT: its own addAriralRep is refused, since the host runs the world's callers for itself,
+// and the host's value is written in. What a client's own player does to it, the host makes as its own:
+//   - a wake: the game's wakeup() gives or takes 5 at either end of the scale. The host learns of the wake from the
+//     slot's rest reports (coop/player/sleep_sync), a rest that ends in a nightmare included, and reads the amount from
+//     its own reputation. A death asleep and a leave are no wake.
+//   - a swing beside the following Ariral, which its own `playerSwing` answers with 2 off. A copy never hears a swing, so
+//     the client names each Ariral it swung beside (AriralSwingAsk); the host judges the ask (a tool that swings in the
+//     sender's hand, alive, the Ariral in its reach, a pace) and runs that Ariral's own playerSwing with the sender as its
+//     player (coop/creatures/served_player).
+//   - a photo of the visit ship (coop/world/arir_ship_photo).
+// Game thread.
 
 #pragma once
 
@@ -18,26 +20,46 @@
 
 namespace coop::net {
 class Session;
-struct ArirRepIntentPayload;
+struct AriralSwingAskPayload;
 struct EventCuePayload;
 }  // namespace coop::net
 
 namespace coop::arir_rep_sync {
 
-// The EventCue id; the cue registry's ids are append-only.
+// The EventCue id; the ids are append-only.
 inline constexpr uint32_t kCueArirRep = 105;
 
+// The watches, once per process; called every pump tick.
 void Install(coop::net::Session* session);
+
+// HOST: one queued swing of each client. Every pump tick.
+void Tick();
 
 // HOST: the value to a joiner at its ready edge.
 void SendJoin(int slot);
 
-// A client's receiver: true when the cue was this lane's.
+// CLIENT: true when the cue was this lane's.
 bool OnCue(const coop::net::EventCuePayload& p);
 
-// HOST: a change a client's own player made (ArirRepIntent), judged and made as the host's own.
-void OnIntent(coop::net::Session& session, int slot, const coop::net::ArirRepIntentPayload& p);
+// HOST: a client swung beside an Ariral. The dispatch has checked the role, the slot and the size.
+void OnSwingAsk(int senderSlot, const coop::net::AriralSwingAskPayload& p);
+
+// HOST: the reputation moved by `amount` before the game's own scaling, through its addAriralRep. False when it did not run.
+bool AddOnHost(float amount);
 
 void OnDisconnect();
+
+namespace dev {  // for the drill
+struct Counts {
+    uint32_t wakes = 0;    // HOST: wakes that moved the reputation
+    uint32_t asked = 0;    // CLIENT: swings told
+    uint32_t swings = 0;   // HOST: swings run
+    uint32_t refused = 0;  // HOST: swings refused
+};
+Counts Read();
+bool ReadValue(float& out);  // this machine's own copy of the reputation
+bool Add(float amount);      // lib_C's addAriralRep, as the game calls it here
+bool Set(float value);       // HOST: the reputation written, and the clients told as by any change
+}  // namespace dev
 
 }  // namespace coop::arir_rep_sync

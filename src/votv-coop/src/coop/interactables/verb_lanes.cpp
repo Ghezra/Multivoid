@@ -61,7 +61,7 @@ void Tick(coop::net::Session& session) {
     { ue_wrap::ScopedWalkTimer _w{"sync:camera_toggle"}; coop::camera_toggle_intent::Tick(session); }  // HOST: run one queued camera request a tick a client
     coop::oven_repair_judge::Tick(session);  // HOST: judge one queued oven step or repair a tick a client
     coop::grime_judge::Tick(session);        // settle its destroy hold; HOST: judge a client's queued grime falls up to its budget
-    coop::atm_intent::Tick();    // settle the ATM watches
+    coop::atm_intent::Tick(session);    // HOST: run the queued ATM asks
     coop::prop_nametag::Tick();         // the unbound tags retried, the sweeps
     coop::award_share::Tick(session);   // HOST: pay the queued award claims
     coop::keypad_verbs::Tick(session);  // HOST: run queued keypad intents

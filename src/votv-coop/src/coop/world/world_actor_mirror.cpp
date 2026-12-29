@@ -7,6 +7,8 @@
 
 #include "world_actor_detail.h"  // co-located private header (src tree, not include/)
 
+#include "coop/creatures/firetank_sync.h"  // the Firetank's flame and its box's fall
+#include "coop/creatures/furfur_haunt.h"  // a showing that came before its copy
 #include "coop/creatures/piramid_sync.h"  // the heading, look and wisp-target consumers
 #include "coop/dev/births_drill.h"   // [dev] the births drill: a mirror made
 #include "coop/dev/wa_keep_drill.h"  // [dev] the keep drill: a mirror materialized
@@ -313,6 +315,7 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
     coop::flyover_sync::OnMirrorMaterialized(spawned);  // the mothership flies its ships on its own tick
     coop::prop_act_state::Retry(spawned, payload.elementId);  // a look that came before its copy (a snowman's at a join)
     EndSavedTwin(spawned, classW, payload.elementId);
+    coop::firetank_sync::OnMirrorMaterialized(spawned, payload.birth, payload.birthLen);  // the box falls, the flame shows
     coop::piramid_sync::OnMirrorMaterialized(spawned);  // the pyramid's beams, look-at and hover run on its own tick
     // A pose-driven mirror must not also simulate: the two fight and the mirror drifts off the
     // host's transform. The coin simulates with its sphere and the jellyfish with its capsule, each its
@@ -321,6 +324,7 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
         if (WaLineSaid()) UE_LOGI("world-actor[client OnSpawn]: eid=%u '%ls' -- %d simulating component(s) stopped, the pose "
                 "drive moves it", payload.elementId, classW.c_str(), stopped);
     coop::world_actor_sync::NoteMirrorActor(spawned, /*add=*/true);
+    coop::furfur_haunt::OnMirrorMaterialized(spawned, payload.elementId);  // a showing that came before its copy
     // The instrument. This line fires once per mirror, keyed by eid, so the birth seam is where
     // host and client can be paired; the host logs its own points and material at its enrol.
     // Both halves read the material because producer and instrument read the points through the

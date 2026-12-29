@@ -11,14 +11,13 @@
 #include "coop/building/building_ask.h"
 #include "coop/world/halloween_sync.h"
 #include "coop/world/easter_sync.h"
-#include "coop/world/arir_rep_sync.h"
+#include "coop/world/arir_ship_photo.h"
 #include "coop/interactables/camera_screen_sync.h"  // a camera's name and a TV's camera, the host's
 #include "coop/interactables/camera_aim_sync.h"  // a camera turned by any player, the host's
 #include "coop/interactables/camera_watch_sync.h"  // a camera watched by any player, the host's  // the bay window's grime picture, the host's  // a frame's or poster's custom picture name, the host's
 #include "coop/props/rdrone_sync.h"  // a remote drone's flight, switch and energy, the host's
 #include "coop/items/wall_preview_sync.h"  // a wall builder's aiming preview
 #include "coop/world/cave_rock_sync.h"
-#include "coop/player/chair_seat.h"
 #include "coop/world/agrav_sync.h"
 #include "coop/world/anomaly_ask.h"
 #include "coop/player/level_visit_cave.h"
@@ -216,22 +215,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
         ::coop::cave_rock_sync::OnState(p);
         break;
     }
-    case net::ReliableKind::ChairSeatState:
-    case net::ReliableKind::ChairSeatIntent: {
-        // ChairSeatState HOST->ALL, ChairSeatIntent CLIENT->HOST (coop/player/chair_seat). Exact length.
-        const bool intent = msg.kind == net::ReliableKind::ChairSeatIntent;
-        if (intent != (session.role() == net::Role::Host) || msg.payloadLen != sizeof(net::ChairSeatPayload)) {
-            UE_LOGW("event_feed: a chair seat message the wrong way or the wrong length from slot %d -- dropping",
-                    msg.senderPeerSlot);
-            break;
-        }
-        net::ChairSeatPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.op > net::kChairSeatGetUp) break;
-        if (intent) ::coop::chair_seat::OnIntent(msg.senderPeerSlot, p);
-        else ::coop::chair_seat::OnState(p);
-        break;
-    }
     case net::ReliableKind::AgravState: {
         // HOST->ALL (coop/world/agrav_sync). Exact length, a count within the rows.
         net::AgravStatePayload p{};
@@ -245,15 +228,14 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
         ::coop::agrav_sync::OnState(p);
         break;
     }
-    case net::ReliableKind::ArirRepIntent: {
-        // CLIENT->HOST. The cause, the amount and the sender's standing are the lane's to judge.
-        if (session.role() != net::Role::Host || msg.payloadLen != sizeof(net::ArirRepIntentPayload)) {
-            UE_LOGW("event_feed: a malformed or misdirected ArirRepIntent from slot %d -- dropping", msg.senderPeerSlot);
+    case net::ReliableKind::ShipPhotoAsk: {
+        // CLIENT->HOST. The ship, the sender's reach and the once are the lane's to judge (coop::arir_ship_photo).
+        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
+            msg.payloadLen != sizeof(net::ShipPhotoAskPayload)) {
+            UE_LOGW("event_feed: a malformed or misdirected ShipPhotoAsk from slot %d -- dropping", msg.senderPeerSlot);
             break;
         }
-        net::ArirRepIntentPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        ::coop::arir_rep_sync::OnIntent(session, msg.senderPeerSlot, p);
+        ::coop::arir_ship_photo::OnAsk(msg.senderPeerSlot);
         break;
     }
     case net::ReliableKind::AnomalyAsk: {

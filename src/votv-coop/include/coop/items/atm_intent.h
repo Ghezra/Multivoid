@@ -1,17 +1,16 @@
-// coop/items/atm_intent.h -- a client's ATM deposit and withdrawal, run on the host.
-//
-// A client's withdrawal (ue_wrap/devices/atm.h) took the points off its own mirror only, the host's next balance row put
-// them back, and its bills were real: free points. Both verbs are the host's now (an AtmAsk, the ATM named by where it
-// stands: a placed actor with no element id).
-//   * WITHDRAW: at the ATM's withdraw's first hint (an any-class addHint watch, the ATM its caller) the client reads and
-//     zeroes the withdrawal list, so its copy spawns no bill, and asks. The host checks the reach and the busy flag,
-//     prices the counts with its own screen against its own balance, takes the price and runs the ATM's withdraw with
-//     those counts; the bills reach every peer as the host's props. The screen's own debit on the client is cancelled
-//     (lib_C::addPoints from ui_atm_C), so a busy ATM that never asks leaves no debit; a refusal resends the balance.
-//   * DEPOSIT: a client's playerUsedOn at an ATM with a listed bill in hand is cancelled and asked. The host reads the
-//     bill from its record of the asker's hand, runs the ATM's own playerUsedOn for the asker's puppet and grants only
-//     when its balance rose; the bill stays in hand until then (destroyed on a grant). NOT money-safe against a modified
-//     client, like the vending coin (coop/props/prop_act_vending.h). Game thread.
+// coop/items/atm_intent.h -- a client's ATM deposit and withdrawal, run on the host. A client's withdrawal
+// (ue_wrap/devices/atm.h) took the points off its own mirror only, the host's next balance row put them back, and its bills
+// were real: free points. Both verbs are asked of the host (AtmAsk, the ATM named by where it stands).
+//   * WITHDRAW: the ATM's own withdraw and the screen's debit (lib_C::addPoints from ui_atm_C) are cancelled on a client. The
+//     host prices the counts with its own screen and balance, takes the price and runs the ATM's withdraw: its bills are the
+//     host's props. A client's puppet pockets none (its game mode is null), so they stand by the ATM for the taking.
+//   * DEPOSIT: a listed bill used on an ATM is asked and stays in hand. The host reads it from its record of the asker's hand,
+//     once for a hold (coop/player/hand_spend), runs the ATM's playerUsedOn for the asker's puppet and grants only when its
+//     balance rose; the grant is hand_carry's consumed word on the bill's pledge.
+
+// The judge runs per asker from a bounded queue: its world ready, its player alive, the ATM in reach. A refusal is counted by
+// reason and answered with the balance, or a deposit's refusal. NOT money-safe against a modified client, like the vending
+// coin (coop/props/prop_act_vending.h). Join: nothing; the balance is balance_sync's and the bills are props. Game thread.
 
 #pragma once
 
@@ -25,12 +24,13 @@ struct AtmAnswerPayload;
 
 namespace coop::atm_intent {
 
+// The three watches are registered at the first call.
 void Install(coop::net::Session* session);
 
-// Per frame: the two watches registered and settled.
-void Tick();
+// Per frame, on the host: each asker's queue served.
+void Tick(coop::net::Session& session);
 
-// HOST: a client's ask.
+// HOST: a client's ask, its fields checked and queued.
 void OnAsk(coop::net::Session& session, const coop::net::AtmAskPayload& p, uint8_t senderSlot);
 
 // CLIENT: the host's answer to a deposit of this peer's.
@@ -41,7 +41,7 @@ void OnDisconnect();
 // What this peer did this session, for the drill.
 struct Counts {
     // CLIENT
-    uint32_t withdrawsAsked = 0;   // a withdrawal's counts sent, and its own list zeroed
+    uint32_t withdrawsAsked = 0;   // a withdrawal's counts sent, its own withdraw cancelled
     uint32_t depositsAsked = 0;    // a held bill asked
     uint32_t billsSpent = 0;       // a held bill destroyed on the host's grant
     uint32_t depositsRefused = 0;  // a deposit the host refused

@@ -138,6 +138,30 @@ the same way through its `GetPlayerPawn(0)`, the target its `getTarget` follows 
 once the follower had slapped a puppet. `[V]` (`coop/dev/entity_probe`, `feedstay`: served slot 1 beside it; red
 `hunt_arir_off`: never served).
 
+The Arirals' reputation, one number in the save, is the host's (`coop/world/arir_rep_sync`): each change goes to every
+player and to a joiner, and a guest's own game changes nothing. A guest's wake at either end of the scale and its swing
+beside the following Ariral count as the host's own do `[V]` by `arir_rep_drill`.
+A guest's photo of the visit ship is asked of the host, which pays it once a visit (`coop/world/arir_ship_photo`).
+
+### The Furfur
+
+The Furfur (`wendussy_C`) stalks one player from afar and fades once that player spots it. Its
+graph reads "the player" through player 0's camera, so the host chooses whom each one haunts,
+met at its first `move` or `appear`, and answers its camera reads with that player's body
+(`coop/creatures/served_player`, the camera seam). The natural one picks a random player each time
+it hides. A wend skull's ten haunt its burner: the client whose light the host ran on it, the
+player whose press started its microwave, the player dragging or holding it, or the player who
+last let go of it; the nearest player when none is known. The one a toilet bears at 03:33 is its
+own player's `[?]`: the host's haunts the host, and a client's runs on that client alone. The host does not draw a Furfur
+that haunts a client; it tells that client alone when it shows or vanishes, and the client's copy
+shows and fades. A client's copy never runs its own `move` or `appear`, and neither does the Furfur the map
+places in every game (the host's crosses as a copy). Its own sight test still
+runs: the copy fades and the client asks the host by the copy's id, and the host's judge (the
+sender alive, the Furfur haunting it, shown and within 300 m of its body) runs the Furfur's own
+`disappear`, whose bones and totem cross (`coop/creatures/furfur_haunt`, `furfur_sight`). `[V]` the
+`furfur_drill` arms.
+No pick falls on a dead player, and a Furfur whose player dies takes another at its next `move`.
+
 ### Which spawners a client refuses
 
 A connected client ticks no shared-world spawner and rolls no shared-world spawn RNG: shared
@@ -179,7 +203,7 @@ prop only when that one has no id (`[V]`, `auditleft`: three bulbs 50 cm apart, 
 | the super fog's Thunder Wisp and the TriFO (`HoelUfo_C`, `ufo_trifo_C`) | the super fog's `spawnUfo` refused on a client | the super fog (`superFog_C`) and the signal screen (`analogDScreenTest_C`) mint them inside their graphs, so neither crossed; they are catch sources now, scoped to these two, and both classes cross as world-actor mirrors. A client runs its own super fog while the host's stands (`coop/world/weather_fog`), its own Thunder Wisp refused, and the Wisp's zap on a puppet is delivered. `[V]` (`coop/dev/entity_probe`, mode `real`: before, neither reached a client; after, each peer had the one super fog, the host's Thunder Wisp and the host's TriFO, a joiner too) |
 | the Hole Repair's guards and Igetis (`kavotia_C`, `igetis_C`) | a guard's whole graph but its aim and its charge's pitch, and the Igetis's BeginPlay, tick, approach spheres and `throw`, refused on a client | the patrol controller mints both on the host; they cross as its catch, the guards on the npc lane, the Igetis on the world-actor lane. The Hole's bottom room crosses as its place every 5 s (`EventCue` 117), and a client's own controller, loaded from its save, has its box refused and ends once the host's heartbeat (118) stops (`coop/world/hole_sync`). `[V]` (`coop/dev/week6_drill`, arm `hole`, red `week6_red=hole_host`: before, slot 1 had no room, guard or Igetis; after, it had the room, the 30 guards and the Igetis, which ended with the host's.) A guard's sense and charge give up on a puppet's body, which their trace hits, so the host's guards never targeted a client, and a shot's own trace passes through that body: the host now hands a guard with no target the nearest client's body within 50 m (a client by the Igetis calms them, as the host's player does), its trace to a client's body reads clear (it may fire through cover), each shot crosses (`EventCue` 119 and 120) and fires a beam copy on a client, its damage a thousandth and a Rozital shot's hit on that client's player refused, and a shot whose line crosses a client's body is that client's addDamage. The Igetis's montage start crosses (121) and its copy plays it; the capsule it throws is a prop. `[V]` (arm `hole`: before, slot 1 among the guards took no hit and saw no shot; after, it saw the shots, took the host's hits of 10 and died; its Igetis played the montage) |
 | the Grays at the transformer (`graysforest`) | the Grays' gameplay entries refused on a client (above) | on the host a Gray taken by any player's body runs its controller's Despawn, which punched `getMainPlayer` -- the host's player -- so a client walking into them knocked the host down. While Grays stand the controller is served a client (`coop/creatures/served_player`), the toucher's slot at the touch, and its punch on a puppet is delivered; the controller's ATV zap crosses (`EventCue` 124) (`coop/creatures/gray_sync`). `[V]` (`coop/dev/week6_drill`, arm `grays`: before, slot 1 onto a Gray knocked the host down; after, slot 1 ragdolled and the host did not; slot 1's ATV took the zap) |
-| the Gray Firetank and its box (`firetank_C`, `firetankDeploy_C`) | the box's `spawnParts`, and the Firetank's tick, drive, sight, fire, `Activate` and flame overlaps, refused on a client | the tank saucer's drop, the box's spawn and the boar invasion are catch sources, so the box and the Firetank cross as world-actor mirrors. The flame (`flamethrower_C`) is its own actor: its `Activate` crosses (122 and 123) and a client's copy shows its effect and loop with its burning tick off (`coop/creatures/firetank_sync`); its ignite of a puppet reaches the owner as a third player-hit verb. `[V]` (arm `droptank`: before, slot 1 had no saucer, box or Firetank; after, it had all three, saw the flame and burned to death) |
+| the Firetank and its box (`firetank_C`, `firetankDeploy_C`) | the box's `spawnParts`, and the Firetank's drive, sight, fire and collisions, refused on a client | listed world actors, so the host's cross, the Gray Invasion's too. The box's height and its fall so far come with the copy's birth, and the copy falls by its own tick. The flame is switched by the host's (`EventCue` 122) and burns nobody on a copy; its ignite of a guest's body goes to that guest, once a second. One in the host's save is enrolled as a guest joins, and the guest's own load of it refused (`coop/creatures/firetank_sync`). Open: a guest's blow does not hurt it, a guest it runs over is not thrown down, its copy's treads and arm do not move, and the saucer that drops the box is the host's alone. `[V]` (`firetank_drill`) |
 | the Gray Invasion's spawns (`boarInvasion_C`) | as above | the boars cross as props; the Firetanks and the Ariral shooters it mints cross as its catch. `[V]` (arm `boars`: slot 1's boars and shooters tracked the host's; no Firetank came in 4 minutes) |
 | gray controller, balls follower, super egger, the gore slithers' spawner | the mint and activation bodies, and the slithers' `spawn`, refused | the bodies do more than bear (`spawn` puts a dirt hole and props beside its slither), so they are refused whole, with the creature birth rule behind them (`coop/world/shared_births`); the blue brain cheese's tick, its slither roll, is refused on every copy, the held one too (`coop/props/food_tick_gate`) `[?]` |
 | black orb spawner | tick refused | its tick counts the local player's laps around it and, past 240, mints an orb 200 m from that player's camera: a client's own would be a private orb. The host counts each client's laps by the same rule, from the client's streamed eye, and mints that client's orb, which crosses as any orb (`coop/creatures/orb_authority`) |
@@ -486,6 +510,7 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 | the kerfur's identity across forms | the host | one id, rebound in place, one transition signal |
 | the kerfur's conversions and commands | the host | a client's verb is a request the host performs |
 | the colour of a coloured kerfur box and of the coloured Kerfus | the host | a client's pick is a request the host performs; the prop's state tells it |
+| which player a Furfur haunts, its showing and vanishing | the host | told to the haunted client alone; a client's sighting is a request |
 
 ## Wire messages
 
@@ -506,6 +531,7 @@ pat and the join is the drill's, `kdress_drill`; the forged asks and pats are `h
 | `KerfurDressState`, `KerfurDressIntent` | the host to all; a client to the host | an Omega's whole outfit (up to eight rows), with a flag for a pat to show; a client's pat (the put-on and take-off ride `PropActRequest`) |
 | `KerfurCommandAnswer` | the host to the requester | the host's refusal of a command (busy, gone, murderous, out of reach, queue full, not an Omega, unavailable) or its wait for a body of the sender, as an enum the client words itself |
 | `CreatureShow` | the host to all and to a joiner | a parked creature's id and one show of it: a sound or an effect at a place, a montage, an audio component's play or stop, a particle burst, a look `[V]`; an effect on a component, a sound heard everywhere, a particle's stop `[?]` |
+| `FurfurSeen`, `FurfurState` | a client to the host; the host to one client | a copy of a Furfur this client spotted, by its id; a Furfur that haunts that client shows at a place or vanishes |
 
 ## Late join
 
@@ -520,6 +546,9 @@ A creature's running montage, looping sound and look are read from it and sent t
 spawn; on his side they wait for the mirror's bind, and a montage goes on from where the host's has come
 to `[V]` (`show_drill`). What an Omega holds is one of its looks, shown once both the copy and the prop's mirror
 are bound `[?]`.
+
+A joiner's copies of the Furfur stay hidden until the host shows one that haunts it; a showing that lands before its copy
+is held and taken as the copy is born.
 
 ## Known limits
 
@@ -557,3 +586,5 @@ are bound `[?]`.
 | the dingus | `coop/props/dingus_sync` with `dingus_judge`; `ue_wrap/actors/dingus` |
 | the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |
 | tests | `harness/autotest/autotest_kwisp_probe.cpp`, `harness/autotest/autotest_wisplane.cpp`, `coop/dev/wisp_drill` (the coloured wisps' copies and touches, both peers, `wisp_drill`), `coop/dev/kerfur_convert_drill` (an Omega, gamer or coloured kerfur turned off and on by a client and by the host, or by a host alone), `coop/dev/kerfur_colour_drill` (a guest sees the host's coloured kerfur and Omega: brain off, colour, looks, rejoin and end, `kerfur_colour_drill`, red arms `omega_red`) `[V]` and, as `=held`, what a kerfur holds on both peers, and as `=strike` a guest's blow at an Omega `[?]`, `coop/dev/kerfur_serve_drill` (a client's commands to the Omega run for that client), `coop/dev/kerfus_drill` (a kerfus a client turns on follows it), `coop/dev/kdress_drill` (an Omega's outfit and pat: put-on, take-off, pat, born and join), `coop/dev/hostile_drill_kdress` (forged Omega outfit asks and pats) and `coop/dev/births_drill` (who bears a creature, on the host and on a guest, both peers, `births_drill`) |
+| the Furfur | `coop/creatures/furfur_haunt`, `coop/creatures/furfur_sight`, `ue_wrap/actors/furfur`; `coop/dev/furfur_drill` |
+| the Arirals' reputation | `coop/world/arir_rep_sync`; `coop/dev/arir_rep_drill`, reds in `arir_rep_red` |

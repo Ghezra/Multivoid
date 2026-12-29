@@ -1054,7 +1054,7 @@ msgstr ""
 msgid "Another game was starting with the same player key at that moment, so hosts see you as a new player this time. Restart the game. Nothing is wrong with your key file."
 msgstr ""
 
-#: src/coop/player/chair_seat.cpp src/coop/props/container_act_request.cpp src/coop/props/doll_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp
+#: src/coop/props/container_act_request.cpp src/coop/props/doll_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp
 msgid "Another player is using that item."
 msgstr ""
 
@@ -3831,7 +3831,7 @@ msgstr ""
 msgid "That backpack can't be taken right now; try again in a moment."
 msgstr ""
 
-#: src/coop/creatures/nest_feed.cpp src/coop/player/chair_seat.cpp src/coop/props/arir_gun_sync.cpp src/coop/props/container_act_request.cpp src/coop/props/fishing_sync.cpp src/coop/props/garbage_gun_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/world/easter_sync.cpp src/coop/world/halloween_sync.cpp src/coop/world/hexpillar_sync.cpp
+#: src/coop/creatures/nest_feed.cpp src/coop/props/arir_gun_sync.cpp src/coop/props/container_act_request.cpp src/coop/props/fishing_sync.cpp src/coop/props/garbage_gun_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/world/easter_sync.cpp src/coop/world/halloween_sync.cpp src/coop/world/hexpillar_sync.cpp
 msgid "That can't be done right now."
 msgstr ""
 
@@ -3887,7 +3887,7 @@ msgstr ""
 msgid "That item is gone."
 msgstr ""
 
-#: src/coop/creatures/nest_feed.cpp src/coop/player/chair_seat.cpp src/coop/props/doll_sync.cpp src/coop/props/garbage_gun_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp src/coop/world/easter_sync.cpp src/coop/world/halloween_sync.cpp src/coop/world/hexpillar_sync.cpp
+#: src/coop/creatures/nest_feed.cpp src/coop/props/doll_sync.cpp src/coop/props/garbage_gun_sync.cpp src/coop/props/prop_act_lines.cpp src/coop/props/rdrone_sync.cpp src/coop/world/easter_sync.cpp src/coop/world/halloween_sync.cpp src/coop/world/hexpillar_sync.cpp
 msgid "That item is too far away."
 msgstr ""
 
@@ -3927,7 +3927,7 @@ msgstr ""
 msgid "That plush cannot be buried."
 msgstr ""
 
-#: src/coop/player/chair_seat.cpp
+#: src/coop/player/chair_aim.cpp
 msgid "That seat is taken."
 msgstr ""
 

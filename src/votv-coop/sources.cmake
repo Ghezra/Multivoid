@@ -35,6 +35,7 @@ set(VOTVCOOP_SOURCES
     src/coop/player/remote_player_ragdoll_seams.cpp
     src/coop/player/peer_ragdoll_asset.cpp
     src/coop/player/puppet_passenger.cpp
+    src/coop/player/chair_seat.cpp
     src/coop/player/local_death_edge.cpp
     src/coop/player/client_model.cpp
     src/coop/player/skin_effects.cpp
@@ -177,6 +178,8 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/kerfus_lanes.cpp
     src/coop/creatures/kerfus_state.cpp
     src/coop/creatures/served_player.cpp
+    src/coop/creatures/furfur_haunt.cpp
+    src/coop/creatures/furfur_sight.cpp
     src/coop/interactables/keypad_sync.cpp
     src/coop/interactables/keypad_verbs.cpp
     src/coop/interactables/sleepingbag_sync.cpp

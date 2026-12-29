@@ -14,7 +14,10 @@
 #include "coop/dev/sit_probe.h"
 
 #include "coop/config/config.h"
+#include "coop/player/chair_aim.h"
 #include "coop/player/chair_seat.h"
+#include "coop/props/prop_element_tracker.h"
+#include "coop/props/remote_prop.h"
 #include "coop/session/teleport_client.h"
 #include "entity_probe_detail.h"
 #include "coop/dev/director/aimed_grab.h"
@@ -30,7 +33,7 @@
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/devices/atv.h"
-#include "ue_wrap/devices/sit_prop.h"
+#include "ue_wrap/devices/sit_box.h"
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_attach.h"
 #include "ue_wrap/engine/engine_mainplayer.h"
@@ -314,11 +317,16 @@ void HostTick(uint64_t t) {
 // sees 2 taken, aims at 2 (refused) and then at 1. An aim is the lane's press gate, then the game's sit 300 ms on when
 // the gate lets it through. Every peer, each 2 s from 44 s to 90 s (`[SOFA]`): the cushion each slot's body is nearest
 // and the claims it holds per cushion; green reads 0 2 1 on every peer. At 80 s each player stands (the host at 84 s).
-// The red arm is sofa_seat_off.
 constexpr const wchar_t* kSofaClass = L"prop_sitCouchL_C";
 void* g_sofa = nullptr;
 int g_sofaStep = 0;   // a client's: 0 waiting, 1 refused tried, 2 sat tried
 bool g_sofaUp = false;
+
+int Cushions() {
+    int n = 0;
+    while (ue_wrap::sit_box::At(g_sofa, n)) ++n;
+    return n;
+}
 
 void* FindSofa(const FVector& from) {
     void* best = nullptr;
@@ -332,21 +340,33 @@ void* FindSofa(const FVector& from) {
 }
 
 uint32_t SofaEid() {
-    return g_sofa ? coop::chair_seat::EidOfProp(g_sofa) : 0xFFFFFFFFu;
+    if (!g_sofa) return 0u;
+    auto eid = coop::prop_element_tracker::GetPropElementIdForActor(g_sofa);
+    if (eid == coop::element::kInvalidId) eid = coop::remote_prop::ResolveMirrorEidByActor(g_sofa);
+    return eid == coop::element::kInvalidId ? 0u : static_cast<uint32_t>(eid);
+}
+
+// Whether a player but `except` sits on that cushion, by the host's word here.
+bool SeatTaken(uint32_t eid, int seat, int except) {
+    for (int s = 0; s < 3; ++s) {
+        const coop::chair_seat::Seat at = coop::chair_seat::SeatOf(s);
+        if (s != except && eid && at.eid == eid && at.box == seat) return true;
+    }
+    return false;
 }
 
 // Aim at cushion `seat`: the lane's own press gate, then (when it lets the press through) the game's sit on that box.
 struct PendingSit { void* box = nullptr; uint64_t at = 0; int seat = -1; const char* who = ""; } g_pendingSit;
 
 void AimAt(void* me, int seat, const char* who) {
-    void* const box = ue_wrap::sit_prop::BoxAt(g_sofa, seat);
+    void* const box = ue_wrap::sit_box::At(g_sofa, seat);
     if (!box) { UE_LOGI("[SOFA] %s: cushion %d has no box", who, seat); return; }
     FVector b{}, p0{}, p1{};
     ue_wrap::FRotator r{};
     E::TryGetActorLocation(box, b);
     E::TryGetActorRotation(box, r);
     E::TryGetActorLocation(me, p0);
-    const bool refused = coop::chair_seat::OnAimSit(me, box);
+    const bool refused = coop::chair_aim::PressTaken(me, box);
     E::TryGetActorLocation(me, p1);
     UE_LOGI("[SOFA] %s: aims at cushion %d -- %s; box (%.0f,%.0f,%.0f) yaw %.0f; body (%.0f,%.0f,%.0f) -> (%.0f,%.0f,%.0f)",
             who, seat, refused ? "REFUSED before the sit" : "let through", b.X, b.Y, b.Z, r.Yaw, p0.X, p0.Y, p0.Z, p1.X,
@@ -357,7 +377,9 @@ void AimAt(void* me, int seat, const char* who) {
 
 void PendingSitTick(void* me) {
     if (!g_pendingSit.box || Now() < g_pendingSit.at) return;
-    const bool ran = R::IsLive(g_pendingSit.box) && Sit(me, g_pendingSit.box);
+    // The game would name its nearest box; the probe names a neighbour's, so only the aim can bring the right one.
+    void* const other = ue_wrap::sit_box::At(g_sofa, (g_pendingSit.seat + 1) % Cushions());
+    const bool ran = R::IsLive(g_pendingSit.box) && E::WriteMainPlayerLookAtActor(me, g_pendingSit.box) && other && Sit(me, other);
     UE_LOGI("[SOFA] %s: the sit on cushion %d %s", g_pendingSit.who, g_pendingSit.seat, ran ? "ran" : "did NOT run");
     g_pendingSit = PendingSit{};
 }
@@ -377,16 +399,16 @@ void SofaLog(uint64_t t, int me) {
         int nearest = -1;
         float nearD = 250.f;
         if (body && E::TryGetActorLocation(body, at))
-            for (int i = 0; i < ue_wrap::sit_prop::BoxCount(g_sofa); ++i) {
+            for (int i = 0; i < Cushions(); ++i) {
                 FVector b{};
-                if (!E::TryGetActorLocation(ue_wrap::sit_prop::BoxAt(g_sofa, i), b)) continue;
+                if (!E::TryGetActorLocation(ue_wrap::sit_box::At(g_sofa, i), b)) continue;
                 const float d = std::sqrt((at.X - b.X) * (at.X - b.X) + (at.Y - b.Y) * (at.Y - b.Y));
                 if (d < nearD) { nearD = d; nearest = i; }
             }
         bodies += " " + (nearest < 0 ? std::string("-") : std::to_string(nearest));
     }
-    for (int seat = 0; seat < ue_wrap::sit_prop::BoxCount(g_sofa); ++seat)
-        claims += coop::chair_seat::SeatTaken(eid, seat, -1) ? " T" : " .";
+    for (int seat = 0; seat < Cushions(); ++seat)
+        claims += SeatTaken(eid, seat, -1) ? " T" : " .";
     void* on = nullptr;
     E::ReadMainPlayerSittingOn(coop::players::Registry::Get().Local(), on);
     UE_LOGI("[SOFA] slot %d t=%llu: bodies by slot 0 1 2 at cushion%s; claims%s; this player %s", me, t / 1000ull,
@@ -417,7 +439,7 @@ void SofaTick(coop::net::Session* session, uint64_t t) {
             if (coop::RemotePlayer* p = coop::players::Registry::Get().Puppet(0); p && p->valid()) E::TryGetActorLocation(p->actor(), c);
         g_sofa = FindSofa(c);
         if (g_sofa) UE_LOGI("[SOFA] slot %d: the sofa %p, %d cushions, eid %u", slot, g_sofa,
-                            ue_wrap::sit_prop::BoxCount(g_sofa), SofaEid());
+                            Cushions(), SofaEid());
     }
     if (!g_sofa) return;
     if (host && t >= 40000u) {
@@ -442,7 +464,7 @@ void SofaTick(coop::net::Session* session, uint64_t t) {
     const int wait = slot == 1 ? 0 : 2, mine = slot == 1 ? 2 : 1;
     if (!host && slot <= 2 && t >= 46000u) {
         static uint64_t s_at = 0;
-        if (g_sofaStep == 0 && coop::chair_seat::SeatTaken(eid, wait, slot)) { g_sofaStep = 1; s_at = Now() + 1500; AimAt(me, wait, "client"); }
+        if (g_sofaStep == 0 && SeatTaken(eid, wait, slot)) { g_sofaStep = 1; s_at = Now() + 1500; AimAt(me, wait, "client"); }
         else if (g_sofaStep == 1 && Now() >= s_at) { g_sofaStep = 2; AimAt(me, mine, "client"); }
     }
     if (!g_sofaUp && t >= (host ? 84000u : 80000u)) {

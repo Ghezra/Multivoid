@@ -87,6 +87,7 @@
 #include "coop/dev/late_join_drill.h"  // [dev] the bind wait's tallies per kind, on a joiner once its join is idle
 #include "coop/dev/cord_pos_drill.h"  // [dev] a corded maker that binds on a joiner keeps the floor while hidden
 #include "coop/dev/award_drill.h"  // [dev] an award pays once per save, whoever completes it
+#include "coop/dev/atm_drill.h"          // [dev] a client's ATM use is the host's
 #include "coop/dev/coffee_drill.h"  // [dev] the coffee devices pressed on a client and the maker's state, judged by the host's word
 #include "coop/dev/grid_drill.h"  // [dev] the power grid: a client's presses and repair, the host's break and lockout
 #include "coop/dev/tower_drill.h"  // [dev] the coordinate towers: the host's break, a client's repair, a joiner's copy
@@ -181,6 +182,7 @@
 #include "coop/dev/dingus_drill.h"   // [dev] the dingus drill: a dingus found on one peer is found on every peer
 #include "coop/dev/flood_drill.h"   // [dev] the basement flood is the host's on every peer: burst, mend, far, join
 #include "coop/dev/pyramid_drill.h"   // [dev] the walking pyramid's brain is the host's and its gather reaches the client
+#include "coop/dev/chair_drill.h"   // [dev] players on one sofa: sit, join
 #include "coop/dev/soltomia_drill.h"   // [dev] the garage Soltomia on every machine: show, join
 #include "coop/dev/printer_drill.h"   // [dev] a 3D print is the host's job and every peer draws it: host-print, client-print, stand-in, join-mid
 #include "coop/dev/printer_model_drill.h"  // [dev] a printer model the guest lacks crosses, shows and is refused when broken
@@ -207,6 +209,8 @@
 #include "coop/dev/detector_drill.h"   // [dev] the metal detector lane: a client's checks reach the host, a forged far one does not
 #include "coop/dev/vending_drill.h"   // [dev] a vending machine's coins, buys and stock are the host's
 #include "coop/dev/building_laid_drill.h"   // [dev] the laid pieces are the building family's
+#include "coop/dev/firetank_drill.h"  // [dev] the Firetank reaches a guest
+#include "coop/dev/furfur_drill.h"   // [dev] the Furfur haunts one player, and its sighting is the host's
 #include "coop/dev/cremator_fuel_drill.h"   // [dev] the cremator's fuel, valve and nozzle are the host's
 #include "coop/dev/erie_drill.h"   // [dev] the living Erie is the host's
 #include "coop/dev/state_events_drill.h"   // [dev] the balance, alarm and drive slots told by the game's events
@@ -303,6 +307,7 @@ void Install(coop::net::Session& session) {
     coop::dev::cord_drill::Install(&session);  // [dev] the cord drill (no-op unless cord_drill is set)
     coop::dev::cord_pos_drill::Install(&session);  // [dev] the late-mirror drill (no-op unless cord_pos_drill is set)
     coop::dev::award_drill::Install(&session);  // [dev] the awards drill (no-op unless award_drill is set)
+    coop::dev::atm_drill::Install(&session);  // [dev] the ATM drill (no-op unless atm_drill is set)
     coop::dev::coffee_drill::Install(&session);  // [dev] the coffee drill (no-op unless coffee_drill is set)
     coop::dev::prop_act_drill::Install(&session);  // [dev] the act drill's phase says it is armed (no-op unless prop_act_drill is set)
     coop::dev::bulk_drill::Install(&session);  // [dev] the bulk drill's Dev stream types (no-op unless bulk_drill=1)
@@ -481,6 +486,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::cord_drill::Tick();  // [dev] the cord drill (a latched read when off)
     coop::dev::cord_pos_drill::Tick();  // [dev] the late-mirror drill (a latched read when off)
     coop::dev::award_drill::Tick();  // [dev] the awards drill (a latched read when off)
+    coop::dev::atm_drill::Tick();  // [dev] the ATM drill (a latched read when off)
     coop::dev::coffee_drill::Tick();  // [dev] the coffee drill (a latched read when off)
     coop::dev::grid_drill::Tick(&session);  // [dev] the power grid drill (a latched read when off)
     coop::dev::tower_drill::Tick(&session);  // [dev] the coordinate towers drill (a latched read when off)
@@ -518,6 +524,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::drive_selftest::Tick();  // [dev] rack-lane e2e circles (single bool read when off; 5 s self-throttle)
     coop::dev::rack_birth_drill::Tick();  // [dev] the rack birth drill (a latched read when off)
     coop::dev::burn_revive_drill::Tick();  // [dev] the burn revive drill (a latched read when off)
+    coop::dev::firetank_drill::Tick(&session);  // [dev] the Firetank's drill (a latched enum read when off)
     coop::dev::gameover_drill::Tick();  // [dev] the game-over drill (a latched enum read when off)
     coop::dev::dead_body_drill::Tick(&session);  // [dev] the dead body drill (a latched read when off)
     coop::dev::end_drill::Tick(&session);  // [dev] the end drill (a latched read when off)
@@ -545,6 +552,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::fieldmask_drill::Tick(&session);  // [dev] the record field-mask drill (a latched enum read when off)
     coop::dev::flood_drill::Tick(&session);  // [dev] the basement flood drill (a latched enum read when off)
     coop::dev::pyramid_drill::Tick(&session);  // [dev] the walking pyramid drill (a latched enum read when off)
+    coop::dev::chair_drill::Tick(&session);  // [dev] the chair drill (a latched enum read when off)
     coop::dev::soltomia_drill::Tick(&session);  // [dev] the garage Soltomia drill (a latched enum read when off)
     coop::dev::printer_drill::Tick(&session);  // [dev] the 3D printer drill (a latched enum read when off)
     coop::dev::printer_model_drill::Tick(&session);  // [dev] the printer model drill (a latched enum read when off)
@@ -566,6 +574,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::detector_drill::Tick(&session);  // [dev] the metal detector drill (a latched enum read when off)
     coop::dev::vending_drill::Tick(&session);  // [dev] the vending machine drill (a latched enum read when off)
     coop::dev::building_laid_drill::Tick(&session);  // [dev] the laid pieces drill (a latched enum read when off)
+    coop::dev::furfur_drill::Tick(&session);  // [dev] the Furfur drill (a latched enum read when off)
     coop::dev::cremator_fuel_drill::Tick(&session);  // [dev] the cremator fuel drill (a latched enum read when off)
     coop::dev::erie_drill::Tick(&session);  // [dev] the Erie drill (a latched enum read when off)
     coop::dev::state_events_drill::Tick(&session);  // [dev] the state events drill (a latched enum read when off)

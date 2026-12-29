@@ -86,15 +86,12 @@ The receive check scales a pose's velocity down, keeping the pose, when its line
 
 ### Sitting on a chair
 
-The game's sit (`mainPlayer_C::sit`, from a chair's `sitBox_C`) attaches the sitter to the chair; each peer reads its own
-`sittingOn` for the edges. The host judges a client's `ChairSeatIntent` (within 5 m, the seat free, the chair in no hand)
-and tells every peer who sits where (`ChairSeatState`); the others attach the sitter's body to their copy of the chair in
-the ATV passenger's pose; a pose bit shows that pose until the seat arrives. A sitter's own copy is frozen while it sits;
-a grab of the chair or a refusal makes the host stand the sitter up (`coop/player/chair_seat`). A seat is one sit box: a
-sofa's cushions are numbered along the first box's right (`ue_wrap/devices/sit_prop`), alike on every peer; a press on
-a cushion another holds is refused before the sit with a chat line, one on a free cushion puts the player at its front
-and files that cushion (`coop/interactables/claim_deny_gate`, [Ghezra/Multivoid#69](https://github.com/Ghezra/Multivoid/pull/69)).
-`[V]` (`coop/dev/sit_probe`: a client's grabbed chair stood it up; `sofa`, three peers, all drew cushions 0 2 1.)
+The host files who sits on which seat of which prop, a seat being one of its sit boxes (`coop/player/chair_seat`). Each player's
+own sit and stand are read as the game runs them; a client asks, and a sit on a taken seat, on a prop in another's hand or out
+of reach is undone with a line that says why. Every other peer hangs the body on its own copy of the prop, as on an ATV
+(`puppet_seat`), and a copy bound later takes it then. A prop another player takes in hand stands its sitter up.
+The game seats a player on a sofa's nearest cushion; its sit is given the one the player aims at, and a press at a taken one
+is swallowed with a line. A sitter's own copy of the prop is frozen while it sits (`coop/player/chair_aim`). `[V]` (`chair_drill`)
 
 ### What the player holds and toggles
 
@@ -534,7 +531,7 @@ The roster, kick and ban, the host's commands, the rights a friend is given and 
 | Kind | Direction | Carries |
 |---|---|---|
 | `PoseSnapshot` (stream) | each peer | position, yaw, pitch, head delta, speed, state bits, three vitals, and the mover the player stands on (a base id and the offset from it; the host checks the claim) |
-| `ChairSeatIntent`, `ChairSeatState` | a client to the host; the host to all | a sit on or a stand from a chair, by its element id; who sits where, and the word to get up |
+| `ChairSeatAsk`, `ChairSeatState` | a client to the host; the host to all | a player's seat on a prop, or its stand; the host's refusal goes to the sitter alone |
 | `RagdollPose` (stream) | each peer, while ragdolled | pelvis transform and velocity; a velocity over its cap is scaled down to it and the pose kept |
 | `Join`, `RosterRow` | each peer; the host | identity, nickname, skin, preferences; who occupies each slot |
 | `SkinChange`, `NameplateChange`, `NickColorChange` | each peer, relayed | the three preferences |
@@ -598,3 +595,4 @@ unless `[dev] sub_level_block`, but the Sandbox menu's "Go to main map" from the
 | another map (the backrooms, the dimensions) | `coop/player/level_visit`, `coop/player/level_visit_maps`, `ue_wrap/world/level_instance`, `harness/autotest/autotest_level_visit.cpp` (the drill) |
 | inventory | `coop/items/player_inventory_sync` |
 | tests | `harness/autotest/autotest_death.cpp` (the drill) + `death_state_probe.cpp` (the reads it and `autotest_runend.cpp` share), `death_fade_arm.cpp` (the picture after a revive), `autotest_damage.cpp`, `autotest_playerdmg.cpp`, `autotest_ragdoll.cpp`, `autotest_puppetframe.cpp`; the hurt tint drill (`coop/dev/hurt_tint_drill`, two players, red arm); the revive after a Bad Sun's death (`coop/dev/gameover_drill`, arms `guest` and `alone`, red `death_gameover_off`) |
+| a seat on a chair | `coop/player/chair_seat`, `coop/player/puppet_seat`, `ue_wrap/devices/sit_box`, `coop/dev/chair_drill` |

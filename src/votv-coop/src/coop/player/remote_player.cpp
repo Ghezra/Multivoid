@@ -9,7 +9,7 @@
 
 #include "coop/dev/atv_riders_arm.h"
 #include "coop/dev/puppet_head_probe.h"
-#include "coop/player/chair_seat.h"
+#include "coop/player/chair_pose.h"
 #include "coop/player/client_model.h"
 #include "coop/player/local_body.h"
 #include "coop/player/skin_registry.h"
@@ -507,7 +507,7 @@ void RemotePlayer::Destroy() {
     coop::skin_effects::OnBodyDestroyed(actor_);
     // IsLiveAt: if the puppet was GC-freed and its address recycled, plain IsLive would pass
     // and DestroyActor would destroy the foreign object at that address.
-    coop::chair_seat::ForgetPose(actor_);
+    coop::chair_pose::Forget(actor_);
     if (R::IsLiveAt(actor_, internalIdx_)) E::DestroyActor(actor_);
     actor_ = nullptr;
     internalIdx_ = {};
@@ -564,7 +564,7 @@ void RemotePlayer::ApplyToEngine() {
         return;
     case PeerRagdoll::Drive::StoppedNow:
         bodyYaw_.Reset(curYaw_);
-        coop::chair_seat::ForgetPose(actor_);  // the ragdoll's restore leaves the AnimBP standing: the seat bit is applied again below
+        coop::chair_pose::Forget(actor_);  // the ragdoll's restore leaves the AnimBP standing: the seat bit is applied again below
         NoteRagdollStopped();
         break;
     case PeerRagdoll::Drive::Inactive:
@@ -575,8 +575,8 @@ void RemotePlayer::ApplyToEngine() {
     // movement drive or footstep is written. curPos_ keeps tracking the wire, so the first apply after the seat lets go
     // resumes from the owner's pose. The cone and the head look below still run.
     const bool seated = coop::puppet_seat::HoldsBody(slot_);
-    // On a chair: the seat pose, and the body drawn at the seat (coop/player/chair_seat).
-    const bool chair = coop::chair_seat::PuppetPose(actor_, seated, (curStateBits_ & coop::net::kStateBitSeated) != 0);
+    // On a chair: the seat pose, and the body drawn at the seat (coop/player/chair_pose).
+    const bool chair = coop::chair_pose::Apply(actor_, seated, (curStateBits_ & coop::net::kStateBitSeated) != 0);
     float shownYaw = bodyYaw_.Yaw();
     if (seated) {
         // The cone's yaw is measured against the body's actual world yaw, which the ATV turns.
@@ -588,7 +588,7 @@ void RemotePlayer::ApplyToEngine() {
         // mainPlayer_C, so no actor-level Z or yaw offset exists.
         // The yaw is bodyYaw_ (the presentation), not curYaw_ (the wire truth): standing, the body holds so the
         // head can lead.
-        E::SetActorLocationAndRotation(actor_, chair ? coop::chair_seat::SeatedBodyAt(WorldPosForWrite(), shownYaw) : WorldPosForWrite(),
+        E::SetActorLocationAndRotation(actor_, chair ? coop::chair_pose::BodyAt(WorldPosForWrite(), shownYaw) : WorldPosForWrite(),
                                        ue_wrap::FRotator{0.f, shownYaw, 0.f});
     }
 

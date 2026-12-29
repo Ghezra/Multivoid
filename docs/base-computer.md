@@ -21,18 +21,28 @@ set the group's money to anything; it was retired whole rather than clamped
 (`coop/world/balance_sync`). A client's own earnings are therefore not shared unless a lane
 carries them as an intent.
 
-The ATM is two such intents (`coop/items/atm_intent`). A client's withdrawal used to take the points off its own copy
-only, while its bills were real: the host's next balance put the points back, and depositing those bills paid the shared
-balance, so a client could print money. Now the client's copy spawns no bill. At the withdraw's first hint it reads and
-zeroes the ATM's withdrawal list and asks the host, which checks the reach and that the ATM is idle, prices the counts
-with its own screen against its own balance, takes the price and runs the ATM's withdraw, so the bills are the host's
-props. The screen's own debit on the client (its `addPoints` from the screen) is cancelled, since the host takes the
-price, so an ATM still busy with that client's last withdrawal, which starts no new one, leaves no debit behind; a refusal
-sends the asker the host's balance. A client's bill used on
-the ATM is cancelled and asked; the host reads the bill from its record of the asker's hand, runs the ATM's own deposit
-for the asker's puppet and grants only when its balance rose, and the bill stays in the asker's hand until the grant
-spends it. Like the vending coin, a deposit trusts the hand lane's record, which a modified client states. `[V]`
-`coop/dev/entity_probe`, `atm`; red `atm_intent_off`.
+### The ATM
+
+A client's ATM withdrawal used to take the points off its own copy only, while its bills were real: the host's
+next balance put the points back, and depositing those bills paid the shared balance, so a client could print
+money. Both verbs are the host's now (`coop/items/atm_intent`). The ATM's own withdraw is cancelled on a
+client, so its copy is never busy and spawns no bill, and its `list` (the screen's counts) is asked of the
+host (`AtmAsk`); the screen's own debit on the client is cancelled, since the host takes the price. A client's
+bill used on the ATM is cancelled and asked too, and stays in its hand until the host answers (`AtmAnswer`); a
+grant is `hand_carry`'s consumed word on the bill's pledge. The host serves each asker's asks from a bounded
+queue: the asker's world is ready, its player alive and the ATM within reach (`IntentTarget`). A withdrawal is
+priced with the host's own screen against its own balance, and the list must be the host's (its length and a
+hash of its names); the host takes the price and runs the ATM's withdraw, so the bills are the host's props.
+The game's ATM pockets each bill for a player standing at it; a client's puppet has no game mode and pockets
+none, so a client's bills stand by the ATM for it to take.
+
+A deposit's bill is read from the host's record of the asker's hand; the host runs the ATM's own deposit for
+the asker's puppet and grants only when its balance rose, once for each hold. A refusal is counted by reason
+and answered with the host's balance, or with a deposit's refusal. Like the vending coin, a deposit trusts the
+hand lane's record, which a modified client states.
+
+`[V]` `coop/dev/atm_drill` (`atm_drill=withdraw|deposit|twice|forge`, `rig: VERDICT atm`; reds `atm_intent_off`,
+`atm_spend_off`, `atm_list_check_off`).
 
 ### Achievements and advancements
 
@@ -326,6 +336,7 @@ with its holder (`coop/interactables/laptop_parts_reset`) `[V]` by the drills `p
 | a coin gun sale | the client names the prop; the host prices, mints and destroys | an ask; the client sells nothing itself |
 | a device's floppy slot | the host | a 1 Hz digest-gated poll; a peer claims the outcome of its own insert or eject, and the host's canonical is the answer |
 | the reset of the computer's loose parts | the host | a client asks, the host performs; the parts it moved stream until they rest |
+| an ATM withdrawal or deposit | the host prices, takes or pays, and runs the ATM | an intent; a deposit is answered |
 
 ## Wire messages
 
@@ -401,5 +412,5 @@ an error line.
 | the GPU mining rig | `coop/props/miner_sync`, `ue_wrap/actors/miner`; `coop/dev/miner_drill` |
 | the floppy slot | `coop/interactables/floppy_slot_sync`, `coop/interactables/floppy_slot_eject_back`, `coop/interactables/floppy_slot_wire`, `coop/interactables/laptop_buffer_sync`, `ue_wrap/devices/floppy_slot`, `ue_wrap/devices/serverbox`, `ue_wrap/devices/laptop` |
 | the inbox | `coop/world/email_sync`, `ue_wrap/world/email`, `coop/session/join_seed` |
-| the economy | `coop/world/balance_sync`, `coop/world/award_share`, `coop/items/order_sync`, `coop/items/order_queue_sync`, `coop/items/coingun_sync`, `coop/interactables/upgrade_sync`, `ue_wrap/world/economy`, `ue_wrap/world/awards`, `ue_wrap/world/order_economy`, `ue_wrap/world/store_catalog`, `ue_wrap/world/upgrades` |
+| the economy | `coop/world/balance_sync`, `coop/world/award_share`, `coop/items/order_sync`, `coop/items/order_queue_sync`, `coop/items/coingun_sync`, `coop/items/atm_intent`, `coop/interactables/upgrade_sync`, `ue_wrap/world/economy`, `ue_wrap/world/awards`, `ue_wrap/world/order_economy`, `ue_wrap/world/store_catalog`, `ue_wrap/world/upgrades` |
 | tests and probes | `coop/dev/award_drill`, `coop/dev/order_selftest`, `coop/dev/floppy_selftest` |

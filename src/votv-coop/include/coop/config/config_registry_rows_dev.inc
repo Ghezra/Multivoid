@@ -501,9 +501,6 @@ CFG_STRING(throw_drill, "throw_drill", "dev", "", "VOTVCOOP_THROW_DRILL", false,
     "crate, which stocks itself when born (its red: container_birth_stock=1 on the host); red and gone -- with "
     "container_birth_skip_slice=1 on the client, the copy stays empty (red) or the host kicks the thrower (gone). "
     "The host's DONE line ends it.")
-CFG_FLAG(atm_intent_off, "atm_intent_off", "dev", false, "VOTVCOOP_ATM_INTENT_OFF",
-    "Developer red: a client's ATM withdrawal and deposit are not asked of the host; they run on its own copy, as "
-    "before (entity_probe atm's red).")
 CFG_FLAG(cargo_lift_ride_off, "cargo_lift_ride_off", "dev", false, "VOTVCOOP_CARGO_LIFT_RIDE_OFF",
     "Developer red: the props on the host's moving cargo lift are not streamed for the ride; a parked client copy then "
     "stays at the stop it stood at (coop/interactables/cargo_lift).")
@@ -830,12 +827,6 @@ CFG_FLAG(krampus_park_off, "krampus_park_off", "dev", false, "VOTVCOOP_KRAMPUS_P
 CFG_FLAG(laser_hit_off, "laser_hit_off", "dev", false, "VOTVCOOP_LASER_HIT_OFF",
     "Developer red of the entity probe's bunnyhit (every peer): a laser's hit on a client's puppet is not delivered, as before, so "
     "the angry bunny's lasers hurt no client (coop/creatures/creature_hit).")
-CFG_FLAG(furfur_haunt_off, "furfur_haunt_off", "dev", false, "VOTVCOOP_FURFUR_HAUNT_OFF",
-    "Developer red of the entity probe's furfur (every peer): no Furfur haunts a client. The host's reads its own camera "
-    "and shows on its screen, and each client's copies place and show themselves (coop/creatures/furfur_haunt).")
-CFG_FLAG(furfur_sight_off, "furfur_sight_off", "dev", false, "VOTVCOOP_FURFUR_SIGHT_OFF",
-    "Developer red of the entity probe's furfur (every peer): a client's sighting of the Furfur is refused as before, so "
-    "its copy stays in view and the host's does not vanish (coop/creatures/furfur_sight).")
 CFG_FLAG(bed_fire_off, "bed_fire_off", "dev", false, "VOTVCOOP_BED_FIRE_OFF",
     "Developer red of the entity probe's bedfire (the CLIENT): a client's cigarette fire in the bed is not asked of the "
     "host and stays the client's alone, as before (coop/world/bed_fire).")
@@ -922,10 +913,6 @@ CFG_FLAG(hunt_arir_off, "hunt_arir_off", "dev", false, "VOTVCOOP_HUNT_ARIR_OFF",
     "Developer red arm of the entity probe's feedstay mode (the HOST): never set. The hunting Ariral is not served the nearest "
     "player: its target stays the host's, and the host log has no `hunt_target: HOST npc_arirFollower_C hunts slot 1` line "
     "while slot 1 stands beside it.")
-CFG_FLAG(sofa_seat_off, "sofa_seat_off", "dev", false, "VOTVCOOP_SOFA_SEAT_OFF",
-    "Developer red arm of the sit probe's sofa mode (every peer): never set. A seat is the prop alone, as before "
-    "Ghezra/Multivoid PR 69: every sitter is seat 0, so the host refuses slot 1 on a free cushion and the [SOFA] lines "
-    "never read the three players on three cushions.")
 CFG_ENUM(argy_drill, "argy_drill", "dev", "off", "off|run|red", "VOTVCOOP_ARGY_DRILL",
     "Drill (BOTH peers), the argy ritual's spawner (coop/world/argy_spawner): the host lays the five shrimp its script "
     "wants, pinned, and sets the hour to 0; the client walks with the director to within 10 m of the middle shrimp, "

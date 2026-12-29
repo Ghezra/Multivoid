@@ -1529,13 +1529,14 @@ enum class ReliableKind : uint16_t {
     // HOST->ALL: the Antibreather cave's entrance rock shut or open (coop/world/cave_rock_sync), when it changes and to a
     // joiner. Not pre-world. CaveRockPayload.
     CaveRockState = 648,
-    // A chair a player sits on (coop/player/chair_seat). HOST->ALL: who sits on which chair, when it changes and every
-    // seat to a joiner (op 0 sit, op 1 stand), and the word to a sitter to get up (op 2), when another player takes its
-    // chair or the host refused its sit. CLIENT->HOST: this client's player sat down on a chair (op 0) or got up (op 1);
-    // the host judges the reach, the seat (the chair and its sit box) free and the chair not held, and files it. Not
-    // pre-world. ChairSeatPayload.
+    // HOST->CLIENTS: a player sits on a prop's seat, or on none; and to one sitter alone, that it may not, which stands it up
+    // (coop/player/chair_seat). A copy not bound yet takes its sitters at its bind. Late join: every seat taken, at the
+    // joiner's world-ready, ahead of the prop snapshot. Never relayed; not pre-world. ChairSeatPayload.
     ChairSeatState = 649,
-    ChairSeatIntent = 650,
+    // CLIENT->HOST: this client's player sat down on a prop's sit box, or stood up from it. The host judges a sit (the seat
+    // free, the prop in nobody's hand, the sender near it and alive) and answers a refusal with ChairSeatState to the sender
+    // alone. Never relayed; not pre-world. ChairSeatPayload.
+    ChairSeatAsk = 650,
     // Where a keyed prop rests (coop/props/prop_rest_sync). CLIENT->HOST: the host element ids of props this client's
     // own copy moved with no stream on, now at rest; the host answers the sender alone. Never relayed. Not pre-world.
     // PropRestQueryPayload. HOST->CLIENT: the host's own pose of each asked prop it holds at rest, in no hand and under
@@ -1550,11 +1551,10 @@ enum class ReliableKind : uint16_t {
     // pre-world. Late join: none, the float lasts seconds and its props rest where the joiner's world loads them.
     // AgravStatePayload.
     AgravState = 660,
-    // Client to host: a change to the Arirals' reputation this client's own player made (coop/world/arir_rep_sync): its
-    // wake, its swing at the follower, its photo of the visit ship. The client's own addAriralRep is refused; the host
-    // judges the sender (world ready, the cause's own amount, one a second, a photo once) and makes the change, whose
-    // value then goes to every peer. Never relayed. Not pre-world. Late join: none, an ask is an act. ArirRepIntentPayload.
-    ArirRepIntent = 661,
+    // Client to host: this client's player photographed the Ariral visit ship (coop/world/arir_ship_photo). Its own +15 to
+    // the Arirals' reputation is refused; the host judges the ship and the reach, and pays it once a session, the host's own
+    // photo counted. Never relayed. Not pre-world. Late join: none, an ask is an act. ShipPhotoAskPayload.
+    ShipPhotoAsk = 661,
     // Client to host: this client's own game ran an Anomalous entity's act that is the host's to run (its own copy is
     // cancelled): op 1, its dirt hole dug up the basalt pillar's buried stone at `x, y, z`; op 2, its player woke with
     // the Christmas tree up (the Nisse). The host judges the sender's reach and runs the act on its own copy. Never
@@ -1753,13 +1753,14 @@ enum class ReliableKind : uint16_t {
     // which crosses as a world actor. Never relayed; not pre-world. FireAskPayload.
     FireAsk = 731,
     // 732 and 733 were the fork's own dreamer kinds, now DreamerState and DreamerClaim below: not to be used again.
-    // CLIENT->HOST: this client saw the Furfur (wendussy_C) and its copy vanished here (coop/creatures/furfur_sight). The
-    // host makes the wendussy at that place vanish as the game's own sighting does (its bones and totem cross). Never
-    // relayed; not pre-world. FurfurSeenPayload.
+    // CLIENT->HOST: this client's copy of a Furfur (wendussy_C) was spotted by its own sight test and faded here
+    // (coop/creatures/furfur_sight): its world-actor id. The host queues it per sender, judges it (alive, the Furfur haunting the
+    // sender, shown, within reach) and runs the Furfur's own disappear, whose bones and totem cross; a refusal is answered with
+    // FurfurState. Never relayed; not pre-world. FurfurSeenPayload.
     FurfurSeen = 734,
-    // HOST->ONE: a Furfur that haunts this client showed at a place, or vanished (coop/creatures/furfur_haunt). Only the
-    // haunted client is sent it; its copy shows or fades, and every other copy stays hidden. Never relayed; not pre-world.
-    // FurfurStatePayload.
+    // HOST->ONE CLIENT: a Furfur that haunts this client showed at a place, or vanished (coop/creatures/furfur_haunt); also the
+    // answer to a refused FurfurSeen. Only the haunted client is sent a showing; its copy shows or fades. Host authored: a
+    // client's copy is refused at the host's receive edge; never relayed; not pre-world. FurfurStatePayload.
     FurfurState = 735,
     // HOST->ALL: a thrown blade's stick (velocityStuck_C), the host's, or its unstick (coop/props/velocity_stick). Never
     // relayed; not pre-world. VelocityStickPayload.
@@ -2098,6 +2099,10 @@ enum class ReliableKind : uint16_t {
     // arbitrates the name as at the Join and answers on the roster row, whose nick every peer applies. Never relayed; not
     // pre-world.
     NickChange = 753,
+    // Client to host: the sender's player swung beside this following Ariral, which its own copy never hears. The host judges
+    // the hand, the reach and the pace and runs the Ariral's own answer for the sender (coop/world/arir_rep_sync). Never
+    // relayed; not pre-world. Late join: none, a request is an act. AriralSwingAskPayload.
+    AriralSwingAsk = 754,
     // CLIENT->HOST: mark this point for everybody (PingAskPayload). The host takes one per player per 4.5 s, drops a point that is
     // not a world point, and sends Ping to every client, the asker included. The message names no slot: the connection does.
     // Never relayed; not pre-world.
@@ -3599,14 +3604,14 @@ static_assert(sizeof(FloodPayload) == 40, "FloodPayload must be 40 bytes");
 
 // KerfurDressState / KerfurDressIntent. An Omega by its NPC element id; `names` holds `count` row names of
 // list_kerfurdrip, ASCII, each NUL-terminated, back to back (op 0: the whole outfit; ops 1 and 2: one row; op 3: none).
-// A chair seat (ChairSeatState, ChairSeatIntent).
-inline constexpr uint8_t kChairSeatSit = 0, kChairSeatStand = 1, kChairSeatGetUp = 2;
+// A player's seat on a prop (ChairSeatAsk, ChairSeatState).
+inline constexpr uint8_t kChairSit = 0, kChairStand = 1, kChairRefused = 2;   // `op`; the last is the host's alone
 struct ChairSeatPayload {
-    uint32_t eid;     // 4 -- the chair prop's element id (ops 0 and 1)
-    uint8_t  op;      // 1 -- kChairSeat*
-    uint8_t  slot;    // 1 -- the sitter (the host's ops; an intent's is the sender's own, unread)
-    uint8_t  seat;    // 1 -- which of the prop's own sit boxes (a sofa's cushion, 0 for a one-seat prop)
-    uint8_t  _pad;    // 1 -- zero
+    uint32_t eid;     // 4 -- the prop's element id; 0 in the host's stand
+    uint8_t  box;     // 1 -- which of its sit boxes (ue_wrap/devices/sit_box)
+    uint8_t  slot;    // 1 -- the sitter; an ask is always the sender's own, and this is not read
+    uint8_t  op;      // 1 -- kChair*
+    uint8_t  reason;  // 1 -- a refusal's PropActReason, else 0
 };
 static_assert(sizeof(ChairSeatPayload) == 8, "ChairSeatPayload must be 8 bytes");
 
@@ -3656,18 +3661,17 @@ static_assert(sizeof(AgravStatePayload) == 220, "AgravStatePayload must be 220 b
 static_assert(sizeof(AgravStatePayload) <= 256 - 20 - 8,
               "AgravStatePayload must fit in one reliable datagram (kMaxReliablePayload)");
 
-// What a client's own player did to the Arirals' reputation (ArirRepIntent): the amount and its cause.
-namespace arir_rep_cause {
-inline constexpr uint8_t kWake = 0;        // the gamemode's wakeup: five either way
-inline constexpr uint8_t kSwing = 1;       // a swing at the follower: two off
-inline constexpr uint8_t kShipPhoto = 2;   // a photo of the day 13 visit ship: fifteen, once
-}  // namespace arir_rep_cause
-struct ArirRepIntentPayload {
-    float   rep;       // 4
-    uint8_t cause;     // 1 -- arir_rep_cause
-    uint8_t _pad[3];   // 3 -- zero
+// A photo of the Ariral visit ship (ShipPhotoAsk): the act is all there is to say.
+struct ShipPhotoAskPayload {
+    uint32_t reserved;   // 4 -- 0
 };
-static_assert(sizeof(ArirRepIntentPayload) == 8, "ArirRepIntentPayload must be 8 bytes");
+static_assert(sizeof(ShipPhotoAskPayload) == 4, "ShipPhotoAskPayload must be 4 bytes");
+
+// The following Ariral a client swung beside (AriralSwingAsk).
+struct AriralSwingAskPayload {
+    uint32_t elementId;
+};
+static_assert(sizeof(AriralSwingAskPayload) == 4, "AriralSwingAskPayload must be 4 bytes");
 
 // An Anomalous entity's act a client asks of the host (AnomalyAsk): which, and where.
 inline constexpr uint8_t kAnomalyAskDigPillar = 1;   // the basalt pillar's stone, dug up at the place
@@ -4185,12 +4189,13 @@ static_assert(sizeof(KeyedTogglePayload) == 40, "KeyedTogglePayload must be 40 b
 static_assert(sizeof(KeyedTogglePayload) <= 256 - 20 - 8,
               "KeyedTogglePayload must fit in one reliable datagram");
 
-// A client's sighting of the Furfur (FurfurSeen): where its copy of the wendussy stood.
+// A client's sighting of a Furfur (FurfurSeen): its copy's world-actor id, and whether it was on screen (the dream's test).
 struct FurfurSeenPayload {
-    float x, y, z;       // 12 -- the copy's world location
-    uint32_t reserved;   // 4  -- 0
+    uint32_t eid;        // 4 -- its WorldActor element id
+    uint8_t onScreen;    // 1 -- 0 or 1
+    uint8_t pad[3];      // 3 -- 0
 };
-static_assert(sizeof(FurfurSeenPayload) == 16, "FurfurSeenPayload must be 16 bytes");
+static_assert(sizeof(FurfurSeenPayload) == 8, "FurfurSeenPayload must be 8 bytes");
 
 // A feed of Wolfgang's egg pile (NestFeedAsk) and its answer (NestFeedAnswer).
 struct NestFeedPayload {

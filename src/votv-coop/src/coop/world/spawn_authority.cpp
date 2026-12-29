@@ -20,6 +20,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/creatures/furfur_sight.h"  // OwnsDisappear
 #include "coop/net/session.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/script_gate.h"
@@ -88,11 +89,9 @@ UE_FACT_FN(kRowTimerVisionNisse, "spawn_authority", L"tomtenisse_C", L"timerVisi
 UE_FACT_FN(kRowDoesntMoveNisse, "spawn_authority", L"tomtenisse_C", L"doesntMove", Declared);
 UE_FACT_FN(kRowUpdateMoveNisse, "spawn_authority", L"tomtenisse_C", L"updateMove", Declared);
 UE_FACT_FN(kRowFiretankDeploySpawnParts, "spawn_authority", L"firetankDeploy_C", L"spawnParts", Declared);
-UE_FACT_FN(kRowFiretankTick, "spawn_authority", L"firetank_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowFiretankUpdate, "spawn_authority", L"firetank_C", L"Update", Declared);
 UE_FACT_FN(kRowFiretankSenseUpdate, "spawn_authority", L"firetank_C", L"senseUpdate", Declared);
 UE_FACT_FN(kRowFiretankFire, "spawn_authority", L"firetank_C", L"fire", Declared);
-UE_FACT_FN(kRowFiretankActivate, "spawn_authority", L"firetank_C", L"Activate", Declared);
 UE_FACT_FN(kRowFiretankMoveTo, "spawn_authority", L"firetank_C", L"moveTo", Declared);
 UE_FACT_FN(kRowFiretankSeeBegin, "spawn_authority", L"firetank_C",
            L"BndEvt__testTank_seeZone_K2Node_ComponentBoundEvent_0_ComponentBeginOverlapSignature__DelegateSignature",
@@ -406,14 +405,12 @@ constexpr Row kRows[] = {
     // firetankDeploy_C (graystank's box, a world-actor mirror): its spawnParts, 20 s after it lands, mints the box's
     // parts (props) and the Firetank; the host's cross. firetank_C (a world-actor mirror): its begin play builds the
     // wheels and arms the timers; their bodies are refused -- Update and moveTo (the drive), senseUpdate and the
-    // seeZone overlaps (the target), fire (the flame and its damage), Activate (the engine) -- with the tick, the two
-    // flame cubes' overlaps (the burn) and the back-off hit. Its speech and its health noise stay.
+    // seeZone overlaps (the target), fire (the flame and its damage), the two cubes' overlaps (the shove and the ram) and
+    // the back-off hit. Its engine's start, its speech and its rattle stay (coop/creatures/firetank_sync has the flame).
     {&kRowFiretankDeploySpawnParts, "firetankDeploy.spawnParts"},
-    {&kRowFiretankTick, "firetank.ReceiveTick"},
     {&kRowFiretankUpdate, "firetank.Update"},
     {&kRowFiretankSenseUpdate, "firetank.senseUpdate"},
     {&kRowFiretankFire, "firetank.fire"},
-    {&kRowFiretankActivate, "firetank.Activate"},
     {&kRowFiretankMoveTo, "firetank.moveTo"},
     {&kRowFiretankSeeBegin, "firetank.seeZoneBegin"},
     {&kRowFiretankSeeEnd, "firetank.seeZoneEnd"},
@@ -473,12 +470,13 @@ constexpr Row kRows[] = {
     {&kRowMicrowaveWendSkull,             "wendSkull.microwave"},
     {&kRowAttemptExplodePuffball,         "puffballMature.attemptExplode"},
     {&kRowBeginPlayPuffBurst,             "puffballExplosion.ReceiveBeginPlay"},
-    // The host's minted bodies are inert on a client's mirror where they act on the shared world. A dodecahedron's laser shoots at
-    // its begin play and every 0.05 s after: it damages whatever it hits, pushes physics bodies and bounces itself. A wendussy
-    // mints a totem every 30 s (spawnTotem), which crosses from the host; its vanishing in view is coop/creatures/furfur_sight's.
-    // The toilet's wendussy is a client's own and leaves by disappear, so only a mirror is refused that one.
-    // Its scare, its owner (player 0) and its camera reads stay the local player's own. A wasp swarm only chases and
-    // stings player 0, the local player, and the dreamer and spore bodies hold no other world effect, so they run.
+    // The host's minted bodies are inert on a client's mirror where they act on the shared world. A dodecahedron's laser
+    // shoots at its begin play and every 0.05 s after: it damages whatever it hits, pushes physics bodies and bounces
+    // itself. A wendussy mints a totem every 30 s (spawnTotem), which crosses from the host; its showing and its vanishing
+    // (disappear) are coop/creatures/furfur_haunt's and furfur_sight's, and this row refuses the vanishing only while that
+    // lane's own watch is not made. A wasp swarm only chases and stings player 0, the local player, and the dreamer and
+    // spore bodies hold no other world effect, so they run. The toilet's wendussy is a client's own and leaves by disappear, so only a mirror is refused
+    // that one.
     {&kRowBeginPlayLaser,                 "doohickeyLazer.ReceiveBeginPlay"},
     // The angry bunny's copy keeps its shot timer on a client and fired lasers of its own at the local player, which shot
     // nothing (their begin play is refused above) but played its shot sound: the host's lasers cross and hit (creature_hit).
@@ -642,6 +640,8 @@ SG::Verdict OnRowPre(const SG::Call& call) {
         coop::world_actor_sync::MaterializingActor() != call.object)
         return SG::Verdict::Run;
     if (kRows[row].entry >= 0 && g_entry.Of(call) != kRows[row].entry) return SG::Verdict::Run;
+    // The Furfur's disappear is the sight lane's to judge while its own watch is made; this row is its fallback.
+    if (kRows[row].row == &kRowDisappearWendussy && coop::furfur_sight::OwnsDisappear()) return SG::Verdict::Run;
     const std::uint64_t n = ++g_refused[row];
     if ((n & (n - 1)) == 0)
         UE_LOGI("spawn_authority[%s]: client-refuse %p (call #%llu)", kRows[row].tag, call.object,

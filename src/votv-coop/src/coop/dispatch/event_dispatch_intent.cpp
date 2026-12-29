@@ -17,8 +17,6 @@
 #include "coop/creatures/kerfur_convert_host.h"
 #include "coop/creatures/roach_sync.h"    // CLIENT->HOST local roach consumption intent
 #include "coop/world/bed_fire.h"         // CLIENT->HOST a client's cigarette fire in the bed
-#include "coop/creatures/furfur_haunt.h"  // HOST->ONE a haunting Furfur shows or vanishes
-#include "coop/creatures/furfur_sight.h"  // CLIENT->HOST a client saw the Furfur
 #include "coop/props/snowball_scale.h"  // a rolling snowball's size, the host's
 #include "coop/props/child_prop_break.h"  // a level building's child prop the host broke
 #include "coop/props/velocity_stick.h"  // a thrown blade's stick, the host's
@@ -41,6 +39,7 @@
 #include "coop/props/remover_request.h"  // CLIENT->HOST the tool gun's remover; HOST->CLIENT its answer
 #include "coop/items/broom_stroke.h"
 #include "coop/comms/ping.h"  // CLIENT->HOST mark a spot; HOST->CLIENTS the mark
+#include "coop/world/arir_rep_sync.h"  // CLIENT->HOST a swing beside the following Ariral
 #include "coop/world/explosion_request.h"  // CLIENT->HOST a shot and an explosion request, strictly checked and queued
 #include "coop/world/explosion_sync.h"  // CLIENT->HOST a shared prop's explosion, judged and made natively
 #include "coop/props/prop_act_fire_ask.h"  // CLIENT->HOST a light on a salt rocket, judged and performed on the host
@@ -285,6 +284,19 @@ bool HandleIntentEvent(net::Session& session,
             msg.payloadLen != sizeof(net::PropExplosionRequestPayload))
             break;
         coop::explosion_sync::OnPropRequest(static_cast<int>(msg.senderPeerSlot), msg.payload, msg.payloadLen);
+        break;
+    }
+    case net::ReliableKind::AriralSwingAsk: {
+        // CLIENT->HOST: this client's player swung beside an Ariral. Never relayed; coop/world/arir_rep_sync judges it.
+        net::AriralSwingAskPayload p{};
+        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
+            msg.payloadLen != sizeof(p)) {
+            UE_LOGW("event_feed: AriralSwingAsk dropped (role, slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::arir_rep_sync::OnSwingAsk(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::AtvExplodeRequest: {
@@ -633,32 +645,6 @@ bool HandleIntentEvent(net::Session& session,
         net::VelocityStickPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::velocity_stick::OnStick(p, static_cast<uint8_t>(msg.senderPeerSlot), ask);
-        break;
-    }
-    case net::ReliableKind::FurfurSeen: {  // CLIENT->HOST -- a client saw the Furfur; the host's vanishes
-                                           // (coop/creatures/furfur_sight).
-        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
-            msg.payloadLen != sizeof(net::FurfurSeenPayload)) {
-            UE_LOGW("event_feed: FurfurSeen dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::FurfurSeenPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::furfur_sight::OnSeen(p, static_cast<uint8_t>(msg.senderPeerSlot));
-        break;
-    }
-    case net::ReliableKind::FurfurState: {  // HOST->ONE -- a Furfur haunting this client shows or vanishes
-                                            // (coop/creatures/furfur_haunt).
-        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
-            msg.payloadLen != sizeof(net::FurfurStatePayload)) {
-            UE_LOGW("event_feed: FurfurState dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::FurfurStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::furfur_haunt::OnState(p);
         break;
     }
     case net::ReliableKind::FireAsk: {  // CLIENT->HOST -- a client's cigarette fire in the bed; the host judges and

@@ -34,15 +34,15 @@ void* Screen(void* atm);
 // Whether the ATM is running a withdrawal (`isBusy`). False when unread.
 bool IsBusy(void* atm);
 
-// The screen's bill list and the ATM's withdrawal list, read in their element order: false when the map does not read as
-// a packed one (a free slot in it, or more than `maxBills` entries).
+// The screen's bill list, read in its element order: false when the map does not read as a packed one (a free slot in it,
+// or more than `maxBills` entries). ReadBillMap: the same read of a list held elsewhere, withdraw's own `list` parameter at
+// `map` in its frame.
 bool ReadScreenBills(void* screen, std::vector<Bill>& out, size_t maxBills);
-bool ReadWithdrawList(void* atm, std::vector<Bill>& out, size_t maxBills);
+bool ReadBillMap(const uint8_t* map, std::vector<Bill>& out, size_t maxBills);
 
-// The counts written in place into the screen's bill list or the ATM's withdrawal list, in element order (`counts` must
-// be exactly the list's length). False when the list does not read.
+// The counts written in place into the screen's bill list, in element order (`counts` must be exactly the list's length).
+// False when the list does not read.
 bool WriteScreenCounts(void* screen, const std::vector<int32_t>& counts, size_t maxBills);
-bool WriteWithdrawCounts(void* atm, const std::vector<int32_t>& counts, size_t maxBills);
 
 // The screen's getBillCost for the bill at `index` of its list. False when the call does not run.
 bool BillCost(void* screen, int32_t index, int32_t& cost);

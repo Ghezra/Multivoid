@@ -120,7 +120,7 @@ bool OnCue(const N::EventCuePayload& p) {
     }
     if (Visible(ship)) return true;
     // The ship's own trigger, as the event's box runs it: appear(true), and its photo bound to this player's camera, so a
-    // photo this player takes pays (asked of the host by coop/world/arir_rep_sync).
+    // photo this player takes pays (asked of the host by coop/world/arir_ship_photo).
     ue_wrap::ParamFrame f(R::FindDispatchFunctionCached(R::ClassOf(ship), L"runTrigger"));
     ++g_applying;
     const bool ran = f.valid() && f.Set<void*>(L"owner", ship) && f.Set<int32_t>(L"index", 0) && ue_wrap::Call(ship, f);

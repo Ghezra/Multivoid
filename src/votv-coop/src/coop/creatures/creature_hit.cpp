@@ -4,6 +4,7 @@
 
 #include "coop/creatures/erie_hunt_sync.h"
 #include "coop/creatures/npc_mirror_brain.h"
+#include "coop/creatures/firetank_sync.h"
 #include "coop/element/element.h"
 #include "coop/element/registry.h"
 
@@ -52,6 +53,7 @@ bool IsRufus(void* actor) {
 }
 
 bool IsDelivered(void* actor) {
+    if (coop::firetank_sync::IsFlame(actor)) return true;  // a Firetank's flame, whose copy burns nobody
     if (ue_wrap::ambient_creature::IsWalker(actor)) return true;  // a prop, not an Npc, and its copy's timers are off
     if (IsRozitalShot(actor)) return true;
     // A Firetank, a world-actor mirror on a client whose drive, sight and flame are refused (coop/world/spawn_authority).

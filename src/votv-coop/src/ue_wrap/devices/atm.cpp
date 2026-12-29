@@ -38,11 +38,6 @@ uint8_t* ScreenList(void* screen) {
     return MapAt(screen, s);
 }
 
-uint8_t* WithdrawList(void* atm) {
-    static R::InstanceOffset s{L"withdrawList"};
-    return MapAt(atm, s);
-}
-
 // The map's elements and their count when it is packed (no free slot) and holds at most `maxBills`.
 bool Packed(uint8_t* map, size_t maxBills, uint8_t*& data, int32_t& num) {
     data = nullptr;
@@ -118,13 +113,12 @@ bool IsBusy(void* atm) {
 }
 
 bool ReadScreenBills(void* screen, std::vector<Bill>& out, size_t maxBills) { return ReadList(ScreenList(screen), out, maxBills); }
-bool ReadWithdrawList(void* atm, std::vector<Bill>& out, size_t maxBills) { return ReadList(WithdrawList(atm), out, maxBills); }
+bool ReadBillMap(const uint8_t* map, std::vector<Bill>& out, size_t maxBills) {
+    return ReadList(const_cast<uint8_t*>(map), out, maxBills);
+}
 
 bool WriteScreenCounts(void* screen, const std::vector<int32_t>& counts, size_t maxBills) {
     return WriteCounts(ScreenList(screen), counts, maxBills);
-}
-bool WriteWithdrawCounts(void* atm, const std::vector<int32_t>& counts, size_t maxBills) {
-    return WriteCounts(WithdrawList(atm), counts, maxBills);
 }
 
 bool BillCost(void* screen, int32_t index, int32_t& cost) {

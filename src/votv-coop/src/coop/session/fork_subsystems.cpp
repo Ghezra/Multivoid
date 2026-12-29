@@ -30,7 +30,6 @@
 #include "coop/interactables/camera_screen_sync.h"
 #include "coop/interactables/camera_watch_sync.h"
 #include "coop/items/wall_preview_sync.h"       // a wall builder's aiming preview on every peer
-#include "coop/player/chair_seat.h"      // a player sitting on a chair
 #include "coop/props/vacuum_pull.h"
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam is every player's, its hits the host's
 #include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host
@@ -52,8 +51,6 @@
 #include "coop/props/wire_sync.h"  // a wire, its circuit and its parts, the host's
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
 #include "coop/world/agrav_sync.h"
-#include "coop/creatures/furfur_haunt.h"  // each Furfur haunts one player, seen by it alone
-#include "coop/creatures/furfur_sight.h"  // a client's sighting of the Furfur makes it vanish
 #include "coop/props/snowball_scale.h"     // a rolling snowball's size, the host's
 #include "coop/props/child_prop_break.h"   // a child prop the host broke goes everywhere
 #include "coop/props/velocity_stick.h"     // a thrown blade's stick, the host's
@@ -65,7 +62,7 @@
 #include "coop/player/run_end_deliver.h"  // a client's run-ending run on the host's copy goes to it
 #include "coop/creatures/nest_feed.h"       // a feed of Wolfgang's egg pile, the host's
 #include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
-#include "coop/world/arir_rep_sync.h"   // the Arirals' reputation is the host's
+#include "coop/world/arir_ship_photo.h"  // a client's photo of the visit ship pays once
 #include "coop/world/arir_ship_sync.h"   // the Ariral ship in the sky
 #include "coop/world/arir_tower_ship_sync.h"   // the tower's Ariral ship is the host's
 #include "coop/world/cave_rock_sync.h"   // the Antibreather cave's entrance
@@ -108,9 +105,9 @@ void Install(coop::net::Session& session) {
     coop::bucket_pour::Install(&session);  // a client's tipped bucket pours on the host
     coop::rdrone_sync::Install(&session);  // the remote drone is the host's; a ridden sled its rider's to sync
     coop::arir_ship_sync::Install(&session);  // the Ariral ship in the sky
-    coop::arir_rep_sync::Install(&session);  // the Arirals' reputation is the host's
     coop::scout_target::Install(&session);  // the Rozital scouts hunt and pin any player
     coop::hole_sync::Install(&session);      // the Hole Repair opens on every machine
+    coop::arir_ship_photo::Install(&session);  // a client's photo of the visit ship pays once
     coop::firetank_sync::Install(&session);  // the Firetank's flame on every machine
     coop::wisp_zap_sync::Install(&session);  // the Thunder Wisp's zap on every machine
     coop::boar_war_sync::Install(&session);  // the boar war's rumble on every machine
@@ -126,7 +123,6 @@ void Install(coop::net::Session& session) {
     coop::anomaly_ask::Install(&session);    // a client asks the host to run an Anomalous act
     coop::hexpillar_sync::Install(&session); // the basalt pillars are the host's
     coop::nisse_sync::Install(&session);     // the Nisse are the host's
-    coop::furfur_sight::Install(&session);   // a client's sighting of the Furfur
     coop::velocity_stick::Install(&session);  // a thrown blade's stick, the host's
     coop::snowball_scale::Install(&session);  // a rolling snowball's size, the host's
     coop::skullzone_sync::Install(&session);  // the skull ritual, the host's
@@ -136,12 +132,10 @@ void Install(coop::net::Session& session) {
     coop::evil_ending_sync::Install(&session);   // the Evil's ending, every player's
     coop::run_end_deliver::Install(&session);    // a client's run-ending, delivered to it
     coop::nest_feed::Install(&session);       // a feed of Wolfgang's egg pile
-    coop::furfur_haunt::Install(&session);   // the player each Furfur haunts
     coop::wolfgang_sync::Install(&session);  // Wolfgang is the host's
     coop::birch_sync::Install(&session);     // the Killer Birch is the host's
     coop::shrimp_eater_authority::Install(&session);  // the Arirals' shrimp eating
     coop::cave_rock_sync::Install(&session);  // the Antibreather cave's entrance
-    coop::chair_seat::Install(&session);  // a player sitting on a chair
     coop::agrav_sync::Install(&session);  // the Ariral's float, the props it lifts on every peer
     coop::fishing_sync::Install(&session);  // a fishing rod: every player's line, its bait and its catch, the rolls the host's
     coop::wall_preview_sync::Install(&session);  // a wall builder's preview: its holder sends it, each mirror shows it
@@ -165,9 +159,7 @@ void DisconnectSlot(coop::net::Session& session, int slot) {
     (void)session;
     coop::photo_sync::OnPeerGone(static_cast<uint8_t>(slot));  // a picture it had half sent
     coop::wall_preview_sync::OnPeerLeft(static_cast<uint8_t>(slot));  // the leaver's preview goes
-    coop::chair_seat::OnPeerLeft(slot);  // the chair it sat on is free
     coop::building_ask::OnPeerLeftSlot(slot);  // and its half-sent asks
-    coop::furfur_haunt::OnPeerGone(static_cast<uint8_t>(slot));  // the Furfur that haunted it takes another
     coop::erie_carry_sync::OnPeerLeftSlot(slot);
     coop::camera_watch_sync::OnPeerLeftSlot(slot);  // the leaver watches nothing
     coop::evil_ending_sync::OnPeerLeftSlot(slot);  // the Evil's ending waits for it no more
@@ -211,8 +203,6 @@ void Tick(coop::net::Session& session) {
     // The fork-only lanes' ticks.
     coop::birch_sync::Tick();
     coop::bucket_pour::Tick();
-    coop::chair_seat::Tick();
-    coop::firetank_sync::Tick();
     coop::wisp_zap_sync::Tick();
     coop::madness_sync::Tick();
     coop::erie_hunt_sync::Tick();
@@ -225,8 +215,6 @@ void Tick(coop::net::Session& session) {
     coop::kerfur_camera::Tick(session);
     coop::nisse_sync::Tick();
     coop::snowball_scale::Tick();
-    coop::furfur_sight::Tick();
-    coop::furfur_haunt::Tick();
     coop::rdrone_sync::Tick();
     coop::wolfgang_sync::Tick();
 }
