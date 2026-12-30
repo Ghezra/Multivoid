@@ -9,7 +9,6 @@
 
 // The arms:
 //   cig -- a lit joint's (cig_boof_C) `dropped` spawns prop_boof_C, kept as a prop only when the inventory refuses it;
-//   poo -- effect_poo_C's audio end spawns prop_poo_Child_C at the player (poo_red leaves the drain's admission out);
 //   tpchamber -- trigger_tpChamberSpawn_C.runTrigger spawns the chamber: refused on the client while the host's own runs,
 //          and the client must hold the host's copy (tpchamber_red leaves the refusal out);
 //   rune, waterrune -- the host's rock (prop_rock_C, named rock) falls into airRuneBox_C or waterRuneTrigger_C, whose

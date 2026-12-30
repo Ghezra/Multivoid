@@ -59,7 +59,7 @@ void PosterPutStep(bool host, uint64_t t) {
     } else if (slot1 && s_step >= 2 && s_step <= 4 && t >= 68000u + 4000u * static_cast<uint64_t>(s_step - 2)) {
         ++s_step;
         void* const hand = GrabbedProp(me);
-        // What the put's ask reads off the held poster (coop/building/building_ask's AskPosterPut).
+        // What the put's ask reads off the held poster (coop/building/roll_ask).
         if (hand) {
             const auto obj = [&](const wchar_t* n) {
                 const int32_t o = R::FindPropertyOffset(R::ClassOf(hand), n);

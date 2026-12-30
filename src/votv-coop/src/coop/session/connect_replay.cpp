@@ -7,7 +7,6 @@
 #include "coop/props/child_prop_break.h"
 #include "coop/world/argy_spawner.h"
 #include "coop/world/balance_sync.h"
-#include "coop/props/open_container_sync.h"
 #include "coop/props/doll_sync.h"
 #include "coop/interactables/comp_sync.h"
 #include "coop/interactables/console_state_sync.h"
@@ -37,6 +36,7 @@
 #include "coop/interactables/floppy_slot_sync.h"
 #include "coop/interactables/floppybox_sync.h"  // the disc crate LIFO lane
 #include "coop/props/container_contents_sync.h"  // the world-container GObjStack slice
+#include "coop/props/velocity_stick.h"
 #include "coop/interactables/signal_catch_sync.h"
 #include "coop/interactables/signal_sync.h"
 #include "coop/player/hand_item.h"  // hotbar hand-item display axis (connect replay)
@@ -64,6 +64,7 @@
 #include "coop/world/arir_rep_sync.h"
 #include "coop/world/arir_tower_ship_sync.h"
 #include "coop/world/flood_sync.h"
+#include "coop/world/madness_sync.h"
 #include "coop/props/printer_sync.h"
 #include "coop/creatures/kerfur_dress_sync.h"
 #include "coop/world/arir_ship_sync.h"
@@ -72,7 +73,6 @@
 #include "coop/world/host_event_presence.h"
 #include "coop/world/cave_rock_sync.h"
 #include "coop/world/flyover_sync.h"
-#include "coop/world/hexpillar_sync.h"
 #include "coop/world/lake_glow_sync.h"
 #include "coop/world/sirenpost_sync.h"
 #include "coop/world/fridge_knock_sync.h"
@@ -80,6 +80,8 @@
 #include "coop/world/flesh_rain_sync.h"
 #include "coop/world/skele_chair_sync.h"
 #include "coop/world/alien_dropper_sync.h"
+#include "coop/world/church_state_sync.h"
+#include "coop/world/skullzone_sync.h"
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/craft_sync.h"
 #include "coop/world/wanderer_sync.h"
@@ -153,6 +155,7 @@
 #include "coop/world/spill_sync.h"
 #include "coop/world/vent_crawler_sync.h"
 #include "coop/world/weather_sync.h"
+#include "coop/world/world_speed_sync.h"
 #include "ue_wrap/core/log.h"
 #include "coop/world/soltomia_sync.h"
 #include "coop/session/fork_subsystems.h"  // Ghezra/Multivoid's lanes at a joiner's world-ready
@@ -184,6 +187,7 @@ void ConnectReplayForSlot(int slot) {
         coop::building_join::SendJoinGone(slot);  // and the walls, nails, posters and rugs the same way (read from the world, before the rows below are made)
         coop::prop_nametag::SendJoinTags(slot);  // and every tag put on this session, ahead of the snapshot's props: a copy its save loaded takes it, one the snapshot births waits for it
         coop::chair_seat::SendJoin(slot);  // and who sits on which chair, the same way: its copy takes its sitters at its bind
+        coop::madness_sync::SendJoin(slot);  // and the madness event, ahead of its guns: a gun's copy ends itself in a world without the event
     }
     // Every dish code, sent here and held by the join gate until the snapshot completes, so a set that goes whole lands
     // before its Complete and a joined client holds the host's codes, a midnight since the capture
@@ -191,6 +195,7 @@ void ConnectReplayForSlot(int slot) {
     coop::dish_hashcode_sync::QueueConnectBroadcastForSlot(slot);
     coop::prop_snapshot::TriggerForSlot(slot);
     coop::child_prop_break::OnPeerWorldReady(static_cast<uint8_t>(slot));  // every bunkhouse door broken in this world
+    coop::velocity_stick::OnPeerWorldReady(slot);  // every stuck blade's pose and what it hangs from
     coop::bucket_sync::OnPeerWorldReady(slot);  // every bucket's water and concrete
     coop::prop_rest_sync::OnPeerWorldReady(slot);  // and in 30 s, once its world settled, every keyed prop's rest pose
     coop::prop_drive_host::OnPeerWorldReady();  // every driven prop's pose again, so the joiner parks the resting ones the delta gate would never send it
@@ -220,7 +225,7 @@ void ConnectReplayForSlot(int slot) {
     coop::flood_sync::SendJoin(slot);                            // and the basement's pipes and flood
     coop::generator_sync::SendJoin(slot);                        // and every portable generator
     coop::soltomia_sync::SendJoin(slot);                         // and the garage Soltomia, read as it stands
-    coop::open_container_sync::SendJoin(slot);                   // and every open container's glued props
+    coop::world_speed_sync::SendJoin(slot);                      // and a time clock's world speed, while it stands
     coop::doll_sync::SendJoin(slot);                             // and every ragdoll's place
     coop::printer_sync::SendJoin(slot);                          // and every printed object
     coop::arir_ship_sync::SendJoin(slot);                        // and the Ariral ship, while it is up
@@ -234,9 +239,11 @@ void ConnectReplayForSlot(int slot) {
     coop::screen_visit_sync::SendJoin(slot);                     // and the main desk's visitors that stand
     coop::skele_chair_sync::SendJoin(slot);                      // and the skeleton in the centre chair
     coop::flesh_rain_sync::SendJoin(slot);                       // and a flesh rain, while one falls
+    coop::church_state_sync::SendJoin(slot);                     // and the angry church's state
+    coop::skullzone_sync::SendJoin(slot);                        // and the skull ritual's state
+    coop::fridge_knock_sync::SendJoin(slot);                     // and the basement fridge, while it is mid-knock
     coop::craft_sync::SendJoin(slot);                            // and every recipe the host's save learned
     coop::wanderer_sync::SendJoin(slot);                         // and the Anomalous wanderers' places
-    coop::hexpillar_sync::SendJoin(slot);                        // and every basalt pillar's rise
     coop::flyover_sync::SendJoin(slot);                          // and the drop saucers the host has
 
     coop::fridge_knock_sync::SendJoin(slot);                     // and the basement fridge, while it is mid-knock

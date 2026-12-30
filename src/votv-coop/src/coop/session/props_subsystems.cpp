@@ -4,10 +4,10 @@
 
 #include <cstdint>
 
-#include "coop/props/open_container_sync.h"
 #include "coop/props/doll_sync.h"
 #include "coop/dev/cleanup_trace.h"  // each call named as it runs when the row is set
 #include "coop/props/bracket_position_wait.h"
+#include "coop/props/velocity_stick.h"
 #include "coop/props/container_birth.h"
 #include "coop/props/container_act_host.h"
 #include "coop/props/container_act_request.h"
@@ -99,6 +99,7 @@ void OnDisconnect() {
     COOP_CLEANUP_STEP("disconnect", coop::props::hacksaw_cut::OnDisconnect());
     COOP_CLEANUP_STEP("disconnect", coop::prop_stick_sync::OnDisconnect());  // drop commit-pending stick records
     COOP_CLEANUP_STEP("disconnect", coop::prop_pry_sync::OnDisconnect());  // the session's pry counters and its pried-keys record
+    COOP_CLEANUP_STEP("disconnect", coop::velocity_stick::OnDisconnect());  // the stuck blades known and the stick counters
     COOP_CLEANUP_STEP("disconnect", coop::prop_pry_host::OnDisconnect());  // the host's pry counters (a sender's queue goes with its slot)
     COOP_CLEANUP_STEP("disconnect", coop::child_prop_break::OnDisconnect());  // the refusals; the broken doors go with the world
     COOP_CLEANUP_STEP("disconnect", coop::prop_act_state::OnDisconnect());  // the states held, the told states and the tallies
@@ -120,7 +121,6 @@ void OnDisconnect() {
     COOP_CLEANUP_STEP("disconnect", coop::props::prop_can_state::OnDisconnect());  // its counters (what is known of every can goes with the world)
     COOP_CLEANUP_STEP("disconnect", coop::prop_throw::OnDisconnect());  // the thrower's records of its own throws
     COOP_CLEANUP_STEP("disconnect", coop::pack_trash_intent::OnDisconnect());  // with no session the game's own bagging stands
-    COOP_CLEANUP_STEP("disconnect", coop::open_container_sync::OnDisconnect());
     COOP_CLEANUP_STEP("disconnect", coop::doll_sync::OnDisconnect());
     COOP_CLEANUP_STEP("disconnect", coop::trash_collect_sync::OnDisconnect());
     COOP_CLEANUP_STEP("disconnect", coop::trash_channel::OnDisconnect());  // drop the per-eid trash sync-time-context map

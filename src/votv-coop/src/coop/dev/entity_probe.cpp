@@ -407,10 +407,6 @@ void Tick(coop::net::Session* session) {
         PinnedStep(*session, host, t);
         return;
     }
-    if (NailHeldMode()) {
-        NailHeldStep(*session, host, t);
-        return;
-    }
     if (LiftItemsMode()) {
         LiftItemsStep(*session, host, t);
         return;
@@ -445,10 +441,6 @@ void Tick(coop::net::Session* session) {
     }
     if (BreakerMode()) {
         BreakerStep(*session, host, t);
-        return;
-    }
-    if (NailHammerMode()) {
-        NailHammerStep(*session, host, t);
         return;
     }
     if (CamNameMode()) {

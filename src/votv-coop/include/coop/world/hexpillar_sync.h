@@ -1,50 +1,54 @@
-// coop/world/hexpillar_sync.h -- the basalt pillars are the host's.
+// coop/world/hexpillar_sync.h -- the basalt pillars (hexpillar_C) are the host's, on every player's machine.
 //
-// Digging the stone (prop_hexpillar_C) up runs its digUp, which mints a hexpillar_C. A pillar rises in its own tick
-// (`a`, 0 to 1, drawn by `upd`) and, as it rises, mints the next pillar beside it, `i` times; each machine ran its own,
-// so the host's spread reached no client. HOST: the pillars cross as world-actor mirrors (the stone and each pillar are
-// catch sources), save-loaded ones enrolled at their births (coop/world/ambient_births); a rising pillar's `a` is sent
-// as it moves, and every pillar's to a joiner at its world-ready (EventCue 131 its place, 132 its `a`). CLIENT: a
-// mirror's tick is parked, so it never spreads, and it draws the host's `a` (one that came before its mirror waits for
-// it); its own pillars end at their births. Its dig of the stone is cancelled and asked of the host (AnomalyAsk op 1,
-// coop/world/anomaly_ask); its swing at a pillar is a hit intent (coop/creatures/hit_target_creature), and an
-// explosion's reach of a mirror is the host's. Game thread.
+// A dug-up hexagonal stone turns into a pillar. A pillar grows for minutes by random steps and seeds more beside it, so each
+// machine's own would differ. They are world actors (coop/world/world_actor_sync): a client's game bears none
+// (coop/world/shared_births, a save load's included), and the host's are mirrored with their tick off. This lane adds:
+//   * the growth: in the birth blob, for a new pillar and a joiner; then one HexPillarGrow a second for those that grew;
+//   * the pillars that stood before the session, enrolled once;
+//   * the end: a client's swing or shot at its copy is asked of the host (coop/creatures/hit_target_creature), and nothing
+//     else hurts the copy (coop/props/prop_damage_gate). The host's own break ends every copy.
+// Growth only rises, so of two values the higher is the newer. Game thread.
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace coop::net {
 class Session;
-struct EventCuePayload;
+struct HexPillarGrowPayload;
 }  // namespace coop::net
 
 namespace coop::hexpillar_sync {
 
-// The EventCue ids; the cue registry's ids are append-only.
-inline constexpr uint32_t kCuePillarAt = 151;    // a pillar's place
-inline constexpr uint32_t kCuePillarRise = 152;  // x = its `a`; applies to the pillar 151 named
-
-inline constexpr const wchar_t* kPillarClass = L"hexpillar_C";
+inline constexpr size_t kBirthBytes = sizeof(float);  // the birth blob: the growth
 
 void Install(coop::net::Session* session);
-
-// The host's enrol of births and a joiner's paced batches; a client's ends of its own births and its wait for a
-// late mirror. A rise is sent from the pillar's own upd. Game thread, once a tick.
 void Tick();
-
-// A client's receiver: true when the cue was this lane's.
-bool OnCue(const coop::net::EventCuePayload& p);
-
-// HOST: a client's dig of the stone at the place (AnomalyAsk op 1).
-void OnDigAsk(uint8_t senderSlot, float x, float y, float z);
-
-// CLIENT: a world actor's copy stands: a pillar takes the rise that came before it (coop/world/world_actor_mirror).
-void OnMirrorMaterialized(void* actor);
-
-// HOST: every pillar's rise, queued for a joiner at its world-ready (coop/session/connect_replay). Game thread.
-void SendJoin(int slot);
-
 void OnDisconnect();
+
+// HOST: the pillar's growth into `out` (kBirthBytes). False when it did not read.
+bool ReadBirth(void* pillar, uint8_t* out);
+
+// CLIENT: the blob onto the copy, between its deferred begin and its finish. False for a blob that is not a growth.
+bool SeedBirth(void* pillar, const uint8_t* blob, uint8_t len);
+
+// CLIENT, the world-actor lane's: a mirror was made (a growth that came before it is drawn), and the host ended one.
+void OnMirrorMaterialized(uint32_t eid, void* actor);
+void OnMirrorEnded(uint32_t eid);
+
+// CLIENT: what grew on the host. The count was checked against the length at the receive edge.
+void OnGrow(const coop::net::HexPillarGrowPayload& p);
+
+// CLIENT: whether `actor` is this machine's copy of a host's pillar.
+bool IsMirror(void* actor);
+
+// HOST: the live pillar the element id names, else null.
+void* HostPillar(uint32_t eid);
+
+namespace dev {
+bool Red(const char* arm);  // [dev] the drill's red arm (the row hexpillar_red)
+void WalkAgain();           // [dev] HOST: what stands is enrolled once more at the next tick
+}  // namespace dev
 
 }  // namespace coop::hexpillar_sync

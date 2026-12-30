@@ -122,6 +122,7 @@ const char* ReasonName(coop::net::PropSyncReason r) {
         case coop::net::PropSyncReason::SwingerParent:  return "swinger parent";
         case coop::net::PropSyncReason::BodyPush:       return "body push";
         case coop::net::PropSyncReason::Ride:           return "ride";
+        case coop::net::PropSyncReason::Tool:           return "tool";
     }
     return "client claim";
 }
@@ -171,6 +172,7 @@ bool ClientClaim(void* actor, coop::net::PropSyncReason reason) {
         return false;
     }
     coop::copy_lock::Unlock(actor, "claimed here");   // a part held at rest has no drive
+    coop::prop_rest_park::GiveUpToAuthor(actor);      // nor has a copy parked with its physics off
     Entry& e = g_table[eid];
     e.ref.Set(actor);
     e.state = State::Pending;

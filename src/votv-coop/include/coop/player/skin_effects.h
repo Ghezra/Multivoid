@@ -38,6 +38,9 @@ namespace coop::skin_effects {
 //     blue/pink/green.
 bool Apply(void* bodyActor, const std::string& skinName);
 
+// Whether the last Apply waited on a class still loading, once: the caller applies its skin again.
+bool TakeWaited();
+
 // A Gamer body (coop/player/gamer_glow) lost a material it paints: its skin is to be applied again.
 bool NeedsReapply(void* bodyActor);
 

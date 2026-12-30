@@ -120,6 +120,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/container_break.cpp
     src/coop/props/hacksaw_cut.cpp
     src/coop/props/body_push.cpp
+    src/coop/props/ride_claim.cpp
     src/coop/props/prop_food_sync.cpp
     src/coop/props/miner_sync.cpp
     src/coop/props/miner_state.cpp
@@ -140,9 +141,6 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/props/prop_can_state.cpp
     src/coop/props/pack_trash_intent.cpp
     src/coop/props/garbage_gun_sync.cpp
-    src/coop/props/open_container_sync.cpp
-    src/coop/building/building_ask.cpp
-    src/coop/building/building_fix_act.cpp
     src/coop/props/vacuum_pull.cpp
     src/coop/interactables/camera_arrival.cpp
     src/coop/world/prank_sync.cpp

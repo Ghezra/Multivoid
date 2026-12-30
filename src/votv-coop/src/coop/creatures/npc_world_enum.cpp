@@ -27,7 +27,6 @@
 #include "creature_show_looks.h"  // HiddenOnHost
 #include "coop/creatures/erie_hunt_sync.h"  // NoteSpawn
 #include "coop/world/bed_fire.h"            // AskFromClient: a guest's cigarette fire is the host's to start
-#include "coop/world/madness_sync.h"        // NoteSpawn
 #include "coop/world/world_actor_sync.h"  // HostEnroll: the drain's world actors
 #include "ue_wrap/engine/engine.h"   // TryGetActorLocation / TryGetActorRotation
 #include "ue_wrap/actors/kerfur.h"   // HasSaveKey -- the walk's savePersisted gate
@@ -285,7 +284,6 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     auto* s = coop::npc_sync::GetSession();
     if (s && s->running() && s->role() == coop::net::Role::Client && srcObj) {
         NoteClientEnd(srcObj, spawned);
-        coop::madness_sync::NoteSpawn(srcObj, spawned, /*host=*/false);
         return;
     }
     // A stopped session keeps its role, and nothing drains the queue without a running one.
@@ -293,7 +291,6 @@ void OnBeginDeferredExSpawn(void* /*context*/, void* srcObj, void* spawned) {
     // A creature lane whose lifecycle is disabled still catches the world actors: its own gate is in the drain.
     if (!coop::npc_sync::IsInstalled()) return;
     if (srcObj) {
-        coop::madness_sync::NoteSpawn(srcObj, spawned, /*host=*/true);
         coop::erie_hunt_sync::NoteSpawn(srcObj, spawned, /*host=*/true);
     }
     void* cls = R::ClassOf(spawned);

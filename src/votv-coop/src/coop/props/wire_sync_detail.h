@@ -77,6 +77,7 @@ bool EndOfHit(void* actor, void* component, const ue_wrap::FVector& at, N::WireE
 bool EndValid(const N::WireEnd& e);
 // The actor an end names on this peer, null when it is not here.
 void* EndActor(const N::WireEnd& e);
+bool RunsBetween(void* wire, const N::WireEnd& a, const N::WireEnd& b);  // the wire is tied to both of these ends
 // The actor, component and place an end names on this peer.
 bool Resolve(const N::WireEnd& e, void*& actor, void*& comp, ue_wrap::FVector& at);
 // This peer's copy of a wire between two ends, made as the wire tool makes one; null when an end is not here or the

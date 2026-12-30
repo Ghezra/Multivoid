@@ -21,10 +21,12 @@
 #include "coop/world/hole_sync.h"  // the Hole Repair's guards and Igetis
 #include "coop/world/host_event_presence.h"  // a host-only event counts on every client
 #include "coop/world/lake_glow_sync.h"  // the lake glow is the host's roll
+#include "coop/world/madness_sync.h"  // the madness combat event for every player
 #include "coop/world/obelisk_sync.h"  // the warning obelisk falls on every machine
 #include "coop/world/sirenpost_sync.h"  // the siren post in one place for every player
 #include "coop/world/spawner_roll_intent.h"
 #include "coop/world/wanderer_sync.h"  // the ghost log, booth, sheet ghost and William in one place
+#include "coop/world/world_speed_sync.h"  // a time clock's world speed is the host's
 #include "ue_wrap/core/walk_timer.h"  // per-sync [WALK-TIME] attribution (diagnostic)
 
 namespace coop::subsystems::world_events {
@@ -42,8 +44,10 @@ void Install(coop::net::Session& session) {
     coop::arir_tower_ship_sync::Install(&session);  // the tower's Ariral ship is the host's
     coop::ariral_float_sync::Install(&session);  // the Ariral float on every machine
     coop::obelisk_sync::Install(&session);  // the warning obelisk falls on every machine
+    coop::madness_sync::Install(&session);  // the madness combat event for every player
     coop::event_box_authority::Install(&session);  // a shared event box fires on the host alone
     coop::cookier_sync::Install(&session);  // the Cookier's walk on every machine
+    coop::world_speed_sync::Install(&session);  // a time clock's world speed is the host's
     coop::flyover_sync::Install(&session);  // the sixth week's flyovers on every machine
     coop::hole_sync::Install(&session);  // the Hole Repair's guards hunt every player
     coop::sirenpost_sync::Install(&session);  // the siren post in one place for every player
@@ -57,7 +61,7 @@ void Tick(coop::net::Session& session) {
     namespace PP = coop::dev::perf_probe;
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:event_lanes"};
       coop::arir_rep_sync::Tick(); coop::host_event_presence::Tick(); coop::arir_tower_ship_sync::Tick(); coop::obelisk_sync::Tick();
-      coop::flyover_sync::Tick(); coop::sirenpost_sync::Tick(); coop::wanderer_sync::Tick(); coop::hole_sync::Tick(); }  // the events' lanes: the event count, the tower ship, the obelisk, the event box, the flyovers, the siren post, the wanderers, the Hole Repair
+      coop::madness_sync::Tick(); coop::flyover_sync::Tick(); coop::sirenpost_sync::Tick(); coop::wanderer_sync::Tick(); coop::hole_sync::Tick(); }  // the events' lanes: the event count, the tower ship, the obelisk, the event box, the flyovers, the siren post, the wanderers, the Hole Repair
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:furfur"}; coop::furfur_haunt::Tick(); coop::furfur_sight::Tick(); }  // a burning skull's place, held showings; the sightings' queues
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:ambient_creature"}; coop::ambient_creature_sync::Tick(); }  // the walking trees' size and landing
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:ambient_fixture"}; coop::ambient_fixture_sync::Tick(); }  // the holes' and branches' poll
@@ -80,7 +84,9 @@ void OnDisconnect(DisconnectEdge edge) {
     coop::arir_tower_ship_sync::OnDisconnect();
     coop::ariral_float_sync::OnDisconnect();
     coop::obelisk_sync::OnDisconnect();
+    coop::madness_sync::OnDisconnect();
     coop::event_box_authority::OnDisconnect();
+    coop::world_speed_sync::OnDisconnect();
     coop::flyover_sync::OnDisconnect();
     coop::sirenpost_sync::OnDisconnect();
     coop::furfur_sight::OnDisconnect();

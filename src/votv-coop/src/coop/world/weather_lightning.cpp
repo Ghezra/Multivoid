@@ -5,16 +5,10 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"  // the strike drill's red arms
 #include "coop/element/element.h"
-#include "coop/element/intent_authority.h"
-#include "coop/net/intent_bucket.h"
-#include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
-#include "coop/net/refusal_tally.h"
-#include "coop/player/hand_item.h"
 #include "coop/net/session.h"
 #include "coop/player/level_visit.h"
 #include "coop/player/players_registry.h"
-#include "coop/player/remote_player.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
@@ -27,7 +21,6 @@
 #include "ue_wrap/world/lightning_strike.h"
 
 #include <atomic>
-#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -51,6 +44,7 @@ constexpr int kStrikeTag = 0x5354524b;  // 'STRK'
 bool g_gateAsked = false;       // the watch was registered (or refused, said)
 bool g_saidNoSwitches = false;  // a client refused a strike whose switches did not resolve
 bool g_saidVisiting = false;    // a copy was left unshown because this player is on another map
+int g_ownerSlot = -1;           // HOST: the client whose rod's strike begins now, which has shown its own; -1 for any other
 
 // The spawn path Apply bears a copy through, resolved once per process: the GameplayStatics parts are native, and
 // lightningStrike_C is an import of mainPlayer_C, which is one class object in every world.
@@ -59,25 +53,6 @@ void* g_beginDeferredSpawnFn = nullptr;
 void* g_finishSpawnFn = nullptr;
 void* g_lightningStrikeClass = nullptr;
 bool g_spawnPathRefused = false;  // GameplayStatics lacks a part of the spawn path: a fact of the build
-int g_skipSlot = -1;              // HOST: the slot whose own strike is being made again here (it has its own)
-
-// A held lightning rod's left use (its strike at the aim), watched on a client: the strike that begins inside it is told
-// to the host.
-UE_FACT_FN(kRowRodUse, "weather_lightning", L"prop_lightningRod_C", L"playerHandUse_LMB", Declared);
-constexpr int kTagRodUse = 0x524F4431;   // 'ROD1'
-bool g_inRodUse = false;
-// HOST: a sender's rod strikes, the rod in its hand, at the rod's pace (a strike each 400 ms). No tick of its own: the
-// tally is flushed at each strike.
-constexpr coop::net::IntentBudget kRodBudget{2.0f, 2.5f};
-coop::net::IntentBucket g_rodBucket[coop::net::kMaxPeers];
-coop::net::RefusalTally g_refusals{"weather_lightning"};
-
-sg::Verdict OnRodUsePre(const sg::Call& /*call*/) {
-    const auto* s = g_session.load(std::memory_order_acquire);
-    g_inRodUse = s && s->connected() && s->role() == coop::net::Role::Client;
-    return sg::Verdict::Run;
-}
-void OnRodUsePost(const sg::Call& /*call*/) { g_inRodUse = false; }
 
 // The strike drill's red arms: `no_send`, the host's strikes are not sent; `own_damage`, a client's are not muted.
 bool Red(const char* arm) {
@@ -100,14 +75,12 @@ sg::Verdict OnStrikePre(const sg::Call& /*call*/) {
     return sg::Verdict::Cancel;
 }
 
-// After a strike's begin play. HOST: where it came down, to every client but one whose rod made it. CLIENT: the place of its
-// own rod's strike, to the host. The begin play has by then put the actor on
+// HOST, after the strike's begin play: where it came down, to every client but the one it is of. The begin play has by then put the actor on
 // the ground its trace hit, and its blast has already been captured, so ExplosionSpawn leaves ahead of the strike.
 void OnStrikePost(const sg::Call& call) {
     auto* s = g_session.load(std::memory_order_acquire);
-    if (!s || !s->connected()) return;
-    const bool host = s->role() == coop::net::Role::Host;
-    if (host ? Red("no_send") : !g_inRodUse) return;
+    if (!s || !s->connected() || s->role() != coop::net::Role::Host || Red("no_send")) return;
+    if (g_ownerSlot >= 0 && !s->AnyWorldReadyPeer(g_ownerSlot)) return;  // no one else to show it to
     ue_wrap::FVector at{};
     if (!LS::ReadLocation(call.object, at)) {
         UE_LOGW("weather: a lightning strike's location did not read -- nothing sent");
@@ -119,12 +92,7 @@ void OnStrikePost(const sg::Call& call) {
     p.locX = at.X;
     p.locY = at.Y;
     p.locZ = at.Z;
-    if (!host) {   // this player's rod: shown here already, struck for the world by the host
-        if (s->SendReliable(coop::net::ReliableKind::RodStrike, &p, sizeof(p)))
-            UE_LOGI("weather: CLIENT its lightning rod's strike at (%.0f, %.0f, %.0f) -- told the host", p.locX, p.locY, p.locZ);
-        return;
-    }
-    if (!s->SendReliable(coop::net::ReliableKind::LightningStrike, &p, sizeof(p), g_skipSlot)) {
+    if (!s->SendReliable(coop::net::ReliableKind::LightningStrike, &p, sizeof(p), g_ownerSlot)) {
         UE_LOGW("weather: lightning SendReliable failed -- strike at (%.0f, %.0f, %.0f) NOT broadcast", p.locX,
                 p.locY, p.locZ);
         return;
@@ -163,32 +131,14 @@ void Install(coop::net::Session* session) {
     if (!sg::WatchName(kRowStrikeBeginPlay, kStrikeTag, &OnStrikePre, &OnStrikePost))
         UE_LOGE("weather: the script gate refused the watch on lightningStrike_C.ReceiveBeginPlay -- the host's "
                 "strikes do not cross, and a client's own strikes act on its world");
-    if (!sg::WatchName(kRowRodUse, kTagRodUse, &OnRodUsePre, &OnRodUsePost))
-        UE_LOGE("weather: the watch on a lightning rod's use was refused -- a client's strike stays its own");
 }
 
-void OnRodStrike(int senderSlot, const coop::net::LightningStrikePayload& p) {
-    auto* s = g_session.load(std::memory_order_acquire);
-    if (!s || s->role() != coop::net::Role::Host || senderSlot < 1 || senderSlot >= static_cast<int>(coop::net::kMaxPeers)) return;
-    if (!std::isfinite(p.locX) || !std::isfinite(p.locY) || !std::isfinite(p.locZ)) return;
-    const auto tnow = coop::net::RefusalTally::Clock::now();
-    g_refusals.Flush(tnow);
-    const uint8_t slot = static_cast<uint8_t>(senderSlot);
-    const ue_wrap::FVector strike{p.locX, p.locY, p.locZ};
-    coop::hand_item::ApplyOwedNow(*s, slot);
-    const char* why = nullptr;
-    if (coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead) why = "the sender is dead";
-    else if (!coop::hand_item::HeldClassIsA(slot, L"prop_lightningRod_C") &&
-             !coop::hand_item::LastHeldClassIsA(slot, L"prop_lightningRod_C"))
-        why = "the sender's hand holds no lightning rod";
-    else if (!coop::element::IntentTarget::ForClientIntent(*s, slot, 30000.f).AuthorizeSegment(strike, strike))
-        why = "not within reach";
-    else if (!g_rodBucket[slot].Take(kRodBudget, coop::net::NowMs())) why = "too soon";
-    if (why) return g_refusals.Note(slot, why, tnow);
-    g_skipSlot = senderSlot;   // the striker has its own
-    Apply(p);
-    g_skipSlot = -1;
-    UE_LOGI("weather: HOST made slot %d's rod strike at (%.0f, %.0f, %.0f)", senderSlot, p.locX, p.locY, p.locZ);
+bool StrikeFor(const ue_wrap::FVector& at, int ownerSlot) {
+    if (!TryResolve()) return false;
+    g_ownerSlot = ownerSlot;
+    const bool made = ue_wrap::engine::SpawnActor(g_lightningStrikeClass, at) != nullptr;
+    g_ownerSlot = -1;
+    return made;
 }
 
 void OnDisconnect() {

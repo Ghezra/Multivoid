@@ -436,7 +436,7 @@ void GroupJStep(coop::net::Session& session, bool host, uint64_t t) {
     if (host && t >= 100000u) ArmDone();
 }
 
-// VOTVCOOP_ENTITY_PROBE=seats: a seat's drive claimed by its sitter (coop/props/rdrone_sync). HOST 60 s: a swivel seat and a
+// VOTVCOOP_ENTITY_PROBE=seats: a seat's drive claimed by its sitter (coop/props/ride_claim). HOST 60 s: a swivel seat and a
 // swing seat 3 m before it, 1 m apart, and slot 1 sent 1.5 m before them. Slot 1: 66 s its seat set to the swivel seat (as its
 // sit sets it), 74 s to the swing seat, 82 s cleared. Every peer, each 3 s from 62 s (`[SEATS]`): the seats' places.
 bool SeatsMode() {

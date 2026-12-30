@@ -1,24 +1,27 @@
 // coop/world/church_state_sync.h -- the angry church's anger and harvests, the host's on every copy.
 //
-// Only the host's church rolls herbs, angers and spends its quartz (coop/world/spawn_authority refuses the rest on a
-// client), so a client's church kept the anger and harvests it loaded, and its eyes with them. Here each run of the
-// host's updEyes sends its `angry` and `harvests` (ChurchState) when they changed, and a joiner is sent them once its
-// world is ready; a client writes them into its church and runs its own updEyes. Game thread.
+// Only the host's church rolls its herb (coop/world/spawn_authority refuses a client's trySpawnHerb), so a client's
+// church kept the anger and harvests it loaded, and its eyes with them. Each run of the host's updEyes, the church's own
+// show of both, sends them when they changed (EventCue kCueChurchState: x the anger, 0 or 1, y the harvests); a client
+// writes them into its church and runs its own updEyes. A joiner needs no send: its world is the host's save, which
+// carries both fields. Game thread.
 #pragma once
 
 #include <cstdint>
 
-namespace coop::net { class Session; }
+namespace coop::net { class Session; struct EventCuePayload; }
 
 namespace coop::church_state_sync {
 
+inline constexpr uint32_t kCueChurchState = 204;   // the host's church: x angry (0 or 1), y harvests
+
 void Install(coop::net::Session* session);
 
-// HOST, a joiner's world-ready edge (fork_subsystems::ConnectReplayForSlot): the church's state, to that slot.
-void OnPeerWorldReady(int slot);
+// HOST, at a joiner's world-ready: the church as it stands, which may have changed since the save the joiner loaded.
+void SendJoin(int slot);
 
-// CLIENT: the host's church.
-void OnState(bool angry, int32_t harvests);
+// CLIENT: an EventCue; true when it was this lane's.
+bool OnCue(const coop::net::EventCuePayload& p);
 
 void OnDisconnect();
 

@@ -68,7 +68,9 @@ set(VOTVCOOP_SOURCES_UE_WRAP_1
     src/ue_wrap/actors/container_openers.cpp
     src/ue_wrap/actors/container_view.cpp
     src/ue_wrap/actors/floppy_disc.cpp
+    src/ue_wrap/actors/church.cpp
     src/ue_wrap/actors/sleepingbag.cpp
+    src/ue_wrap/actors/skullzone.cpp
     src/ue_wrap/actors/notebook.cpp
     src/ue_wrap/actors/hook.cpp
     src/ue_wrap/actors/ground_hose.cpp
@@ -121,6 +123,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/world/dirthole_use.cpp
     src/ue_wrap/world/shovel_dirt.cpp
     src/ue_wrap/world/dirthole_item.cpp
+    src/ue_wrap/world/hexpillar.cpp
     src/ue_wrap/world/level_instance.cpp
     src/ue_wrap/world/active_events.cpp
     src/ue_wrap/world/jellyfish_path.cpp
@@ -200,6 +203,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/bucket.cpp
     src/ue_wrap/actors/dingus.cpp
     src/ue_wrap/actors/item_spawn.cpp
+    src/ue_wrap/actors/wisp_zap.cpp
     src/ue_wrap/actors/woodchipper.cpp
     src/ue_wrap/actors/generator_portable.cpp
     src/ue_wrap/actors/gas_can.cpp
@@ -265,10 +269,7 @@ set(VOTVCOOP_SOURCES_UE_WRAP_2
     src/ue_wrap/actors/antibreather.cpp
     src/ue_wrap/actors/creature_look.cpp
     src/ue_wrap/actors/rufus.cpp
-    src/ue_wrap/actors/wisp_zap.cpp
     src/ue_wrap/actors/ground_fire.cpp
-    src/ue_wrap/actors/skullzone.cpp
-    src/ue_wrap/actors/church.cpp
     src/ue_wrap/actors/custom_wall.cpp
     src/ue_wrap/actors/nail.cpp
     src/ue_wrap/actors/fossilhound.cpp

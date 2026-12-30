@@ -27,8 +27,8 @@
 // element (CRPCFunctions.cpp:156-164). A parent that is neither end is not waited on: the copy stays where it is, as MTA
 // drops an attach whose target is absent.
 //
-// LIMIT, until P3 (a client's nail act is a request the host performs): a client's own nail acts are inert, its tools'
-// under building_inert and a nail's own bodies here, so a client cannot build, drive in, damage or destroy any nail.
+// A client's own act on a nail that stands is inert here; a nail its tools make is the host's to make
+// (coop/building/build_place).
 
 namespace coop::building_nail {
 
@@ -84,8 +84,10 @@ bool Tracks(uint32_t nailEid);
 // ---- both ----
 
 // Whether `prop` is pinned: unbroken nails lead from it, through props nailed to props, to an end that is no prop (the
-// world, a wall, the Landscape). A pinned prop is no player's to carry or push (issue #88): the host refuses a client's
-// hold and sync claim of one, and a client lets its own grab of one go. A prop nailed only to props is not pinned.
+// world, a wall, the Landscape). An end with no actor is the world only on a nail the game marked driven into it (its
+// `nailed` and `static`); an unpaired nail's empty end pins nothing. A pinned prop is no player's to carry or push:
+// the host refuses a client's hold and sync claim of one, and a client lets its own grab of one go. A prop
+// nailed only to props is not pinned.
 bool Pinned(void* prop);
 
 namespace selftest {

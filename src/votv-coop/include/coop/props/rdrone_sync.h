@@ -1,5 +1,4 @@
-// coop/props/rdrone_sync.h -- the remote drone is the host's: where it flies, whether it is on, and its energy; and a
-// ridden sled is its rider's to sync, granted by the host.
+// coop/props/rdrone_sync.h -- the remote drone is the host's: where it flies, whether it is on, and its energy.
 //
 // The drone (prop_rdrone_C) hovers by its own tick while it is `active`, its forces and torque turning it toward its
 // `look`, and drains its `energy` (charged by its cord); the laptop's drone app flies it through `move(forward, rot,
@@ -10,9 +9,7 @@
 // (action 8) is asked too, judged by reach. The host claims a running drone's drive, so every copy follows its pose on
 // the drive stream, and sends its `active` and its energy in 5% steps (RdroneState), which a client writes and shows
 // through the drone's own `upd`; a joiner gets every drone at its ready edge.
-// The sled (prop_sled_C) is pushed by its own tick from its rider's keys. The rider's machine claims it through the
-// prop syncer (coop/props/prop_syncer, reason Ride) every tick it rides, so the host grants it and its pose streams to
-// every peer; on the host that is the host's own drive. Game thread.
+// A ridden sled, a seat and a physgun's hold are coop/props/ride_claim's. Game thread.
 #pragma once
 
 #include <cstdint>
@@ -25,10 +22,10 @@ struct RdroneAskPayload;
 
 namespace coop::rdrone_sync {
 
-// Keep the session and register the watches on the drone and the sled. Idempotent.
+// Keep the session and register the watches on the drone. Idempotent.
 void Install(coop::net::Session* session);
 
-// Settles the watches; CLIENT: sends the summed flight asks; every peer: claims the sled its player rides. Per frame.
+// Settles the watches; CLIENT: sends the summed flight asks. Per frame.
 void Tick();
 
 // HOST, at a joiner's world-ready edge: every drone's state, to that slot.

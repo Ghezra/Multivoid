@@ -459,7 +459,7 @@ void SpawnersStep(bool host, uint64_t t) {
     if (host && t >= 96000u) ArmDone();
 }
 
-// VOTVCOOP_ENTITY_PROBE=buildask: a client's building acts, asked of the host (coop/building/building_ask). HOST 60 s: two
+// VOTVCOOP_ENTITY_PROBE=buildask: a client's building acts, asked of the host (coop/building/build_place). HOST 60 s: two
 // boxes, a finished wall, a wall builder and a poster item before it, slot 1 sent 1 m before it. Slot 1, by the game's own
 // bodies on what the host made, each tool taken into its hand first (the host judges the held tool): 64 s a wall builder,
 // 66 s the wall builder's addWall; 68 s a poster, 70 s the poster item's put, its hit on the ground below; 74 s the take of

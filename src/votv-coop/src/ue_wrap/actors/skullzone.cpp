@@ -1,11 +1,12 @@
 // ue_wrap/actors/skullzone.cpp -- see ue_wrap/actors/skullzone.h.
 
-#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/actors/skullzone.h"
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
+#include "ue_wrap/engine/engine_component.h"
+#include "ue_wrap/world/world_instances.h"
 
 #include <cstdint>
 
@@ -23,9 +24,8 @@ bool CallNoArgs(void* zone, const wchar_t* fn) {
 }  // namespace
 
 void* Find() {
-    for (void* o : ue_wrap::object_index::InstancesOf(L"skullzone_C"))
-        if (o && R::IsLive(o) && !R::NameStartsWith(R::NameOf(o), L"Default__")) return o;
-    return nullptr;
+    void* one[1];
+    return world_instances::Find(L"skullzone_C", one, 1) > 0 && one[0] && R::IsLive(one[0]) ? one[0] : nullptr;
 }
 
 bool IsActive(void* zone) {
@@ -33,6 +33,12 @@ bool IsActive(void* zone) {
     uint8_t mask = 0;
     if (!zone || !R::FindBoolProperty(R::ClassOf(zone), L"active", off, mask) || off < 0) return false;
     return (static_cast<const uint8_t*>(zone)[off] & mask) != 0;
+}
+
+bool PortalOpen(void* zone) {
+    const int32_t off = zone ? R::FindPropertyOffset(R::ClassOf(zone), L"eff_hellportal") : -1;
+    void* const portal = off >= 0 ? *reinterpret_cast<void* const*>(static_cast<const uint8_t*>(zone) + off) : nullptr;
+    return portal && R::IsLive(portal) && engine::IsComponentVisible(portal);
 }
 
 bool CallActivate(void* zone) { return CallNoArgs(zone, L"Activate"); }

@@ -58,7 +58,6 @@
 #include "coop/dev/lift_probe.h"
 #include "coop/dev/lightsave_probe.h"
 #include "coop/dev/miner_probe.h"
-#include "coop/dev/open_container_drill.h"
 #include "coop/dev/perf_sweep.h"
 #include "coop/dev/ping_drill.h"
 #include "coop/dev/ping_perf.h"
@@ -102,7 +101,6 @@ void TickForkDrills(coop::net::Session& session) {
     coop::dev::ghost_birth_drill::Tick(&session);
     coop::dev::held_blast_drill::Tick(&session);
     coop::dev::broom_drill::Tick(&session);
-    coop::dev::open_container_drill::Tick(&session);
     coop::dev::food_tick_drill::Tick(&session);
     coop::dev::sibling_drill::Tick(&session);
     coop::dev::ping_drill::Tick(&session);

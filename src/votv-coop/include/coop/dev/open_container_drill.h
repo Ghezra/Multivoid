@@ -1,21 +1,20 @@
-// coop/dev/open_container_drill.h -- every open container's glue, drilled on the rig (flag open_container_drill).
-// Dev layer: drives the game through ue_wrap and the drill chat; it changes no shipped path.
-//
-// HOST: once slot 1's puppet stands, lays one of each open container class in a grid before it, drops a raw patty in
-// each, waits for each patty to be glued (the container's own gather), then moves every container 1 m aside. CLIENT:
-// after the move, reads each container's copy: its patty's copy attached to it and lying over it. The host says
-// `rig: VERDICT open_container`: PASS when every container the host glued is glued on the client. Red:
-// open_container_apply_off=1 on the client. Lines tagged [OC-DRILL]. Game thread.
-
+// coop/dev/open_container_drill.h -- what a bowl, a plate, a basket or a fridge shelf holds rides it on every machine
+// (coop/interactables/garbage_bin_sync). open_container_drill=run|join on BOTH peers. The host lays one of each open
+// container and drops a raw patty into each; once its containers glued them it moves every container by 1 m and says
+// their element ids. Slot 1 says, per container, whether a patty hangs on its copy and stands over it. run: the containers
+// are laid before slot 1. join: they are laid and their patties glued before slot 1 is in. PASS: each patty glued on the
+// host is glued to the client's copy too and moved with it, and none is glued on the client alone. The host says
+// `rig: VERDICT open_container PASS|FAIL|INVALID`; a bound says INVALID only. Red: open_container_off. Dev layer.
 #pragma once
 
-namespace coop::net {
-class Session;
-}
+namespace coop::net { class Session; }
 
 namespace coop::dev::open_container_drill {
 
+// Advances this peer's steps; a latched read when off. Game thread.
 void Tick(coop::net::Session* s);
+
+// The session ended: the drill starts over.
 void OnDisconnect();
 
 }  // namespace coop::dev::open_container_drill

@@ -25,18 +25,16 @@
 namespace coop::ambient_births {
 
 // walkingTree_C, susDirtHole_C, beehiveBranch_C, prop_waspnest_bee_C, arirShipVanishing_C, blackFog_C,
-// murderKerfuroDig_C; the basalt pillar (hexpillar_C, coop/world/hexpillar_sync); Wolfgang's head, young, nesting self,
-// nest, segments, young's segments and egg pile (coop/creatures/wolfgang_sync), whose births alone are asked for.
+// murderKerfuroDig_C; Wolfgang's nest and egg pile
+// (coop/creatures/wolfgang_sync), whose births alone are asked for.
 enum class Class : uint8_t {
-    Tree, Hole, Branch, Nest, Ship, BlackFog, Grave, Pillar, WolfHead, WolfJr, WolfParent, WolfNest, WolfSegment,
-    WolfSegmentJr, WolfEggs
+    Tree, Hole, Branch, Nest, Ship, BlackFog, Grave, WolfNest, WolfEggs
 };
 enum class Kind : uint8_t { Birth, Death };
 
 using Mask = uint32_t;
 constexpr Mask Bit(Class c) { return static_cast<Mask>(1u << static_cast<unsigned>(c)); }
-constexpr Mask kWolfgang = Bit(Class::WolfHead) | Bit(Class::WolfJr) | Bit(Class::WolfParent) | Bit(Class::WolfNest) |
-                           Bit(Class::WolfSegment) | Bit(Class::WolfSegmentJr) | Bit(Class::WolfEggs);
+constexpr Mask kWolfgang = Bit(Class::WolfNest) | Bit(Class::WolfEggs);
 
 struct Event {
     void*   obj;    // a death's object may be freed: compare it, never read through it

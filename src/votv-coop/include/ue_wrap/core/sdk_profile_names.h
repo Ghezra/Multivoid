@@ -119,6 +119,9 @@ inline constexpr const wchar_t* NpcClass_Rufus        = L"rufus_C";
 // (coop/world/shared_scare_sync).
 inline constexpr const wchar_t* NpcClass_Puddle       = L"puddle_C";
 inline constexpr const wchar_t* NpcClass_Noiser       = L"noiser_C";
+// centipedeHead_C (: ACharacter), Wolfgang the cave centipede, with its young (wolfgangJr_C) as a subclass. The host's; a
+// copy births and pulls its own body (coop/creatures/npc_mirror_families).
+inline constexpr const wchar_t* NpcClass_Wolfgang     = L"centipedeHead_C";
 // A prop that walks and hunts (the murder kerfur): a creature family on the prop lanes, its copy's brain off.
 inline constexpr const wchar_t* PropClass_MurderKerfur = L"murderKerfur_C";
 
@@ -160,6 +163,7 @@ inline constexpr const wchar_t* kNpcAllowlist[] = {
     NpcClass_Rufus,
     NpcClass_Puddle,
     NpcClass_Noiser,
+    NpcClass_Wolfgang,          // and its young, by their class chain
 };
 inline constexpr size_t kNpcAllowlistSize = sizeof(kNpcAllowlist) / sizeof(kNpcAllowlist[0]);
 
@@ -205,7 +209,6 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"lockerCorpse_C",             // the gore-in-a-locker scene, minted by the gamemode's locker roll
     L"alienJump_C",                // the eventer's jumping alien prank (coop/world/prank_sync)
     L"saltpile_C",                 // the salt event's pile, its heart a prop
-    L"grime_oil_C",                // the oil prank's stains, minted by its spawners; wipes ride grime_sync by place
     L"greenfire_C",                // a green fire, minted by its spawner's roll on the host
     L"arirGun_shoot_C",            // a wire gun's shots, minted by its wirePass (prop_wireComponent_rozgun_C); a held
     L"tentacleBallShot_C",         //   arir gun's own shot is each peer's (coop/world/shared_births), since every
@@ -219,16 +222,10 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"firetank_C",                 // the Firetank (an APawn: a transform-only mirror is layout-agnostic)
     L"igetis_C",                   // the Igetis, minted by the hole's controller (kavotiaPatrolController_C)
     L"birch_C",                    // the Killer Birch, minted by birchSpawner_C (birch_sync); stamped as its spawner does
-    L"centipedeHead_C",            // Wolfgang's head, her body, her young, her nest and the nesting Wolfgang
-    L"centipedeSegmet_C",          //   (coop/creatures/wolfgang_sync)
-    L"centipedeSegmet_jr_C",
-    L"wolfgangJr_C",
-    L"eggyWolfgang_C",
-    L"parentWolfgang_C",
+    L"eggyWolfgang_C",             // Wolfgang's nest (coop/creatures/wolfgang_sync); Wolfgang itself is a creature
     L"tomtenisse_C",               // a Nisse: the Christmas tree's woken and the vengeful soul mint them (nisse_sync)
     L"fallingBody_C",              // the body saucer's falling flesh body (fallbody)
     L"firetankDeploy_C",           // the Firetank's dropped box, which lands and mints it (graystank)
-    L"hexpillar_C",                // a basalt pillar: the stone's digUp and each pillar's tick mint them (hexpillar_sync)
     L"wolfgangEggs_C",             // the egg pile beside Wolfgang's nest, minted by the cave (nest_feed feeds it)
     L"plungerProjectile_C",        // a thrown plunger's flight; a guest's waits for the host's (coop/shots/shot_hosted)
     L"fireball_C",                 // the fireball gun's fireball, held the same way. The krampus's throwFireball,
@@ -242,6 +239,8 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"erieChop_C",
     L"erieRise_C",
     L"fire_white_C",
+    L"hexpillar_C",                // a basalt pillar, from a dug stone or a pillar's own tick; its growth rides the birth blob
+                                   // and HexPillarGrow (coop/world/hexpillar_sync)
     L"cookier_C",                  // the Cookier, placed in the map: the host's, enrolled for its walk (coop/world/cookier_sync)
     L"halloweenPumpkin_C",         // the Halloween mode's pumpkins, minted by its master at a world's start: enrolled after
                                    // the mint (coop/world/halloween_sync)

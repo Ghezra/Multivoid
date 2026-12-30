@@ -54,6 +54,11 @@ void FreeStackOn(void* actor);
 // only those ahead of it within `aimCm` of its line, is given its physics, and what rests on or in each.
 void FreePulled(const ue_wrap::FVector& at, float radius, const ue_wrap::FVector* aim, float aimCm);
 
+// CLIENT: this client begins to author `actor` (a ride, a beam, a push it claims): a copy parked here gets its physics back
+// and is parked no longer. A copy that takes no lock, as one a player sits on, is parked with its physics off, and a claim
+// that freed the lock alone left the rider on a sled that did not move.
+void GiveUpToAuthor(void* actor);
+
 // A drive or a hand now moves `actor`: it is no longer parked at rest here.
 void Forget(void* actor);
 

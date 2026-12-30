@@ -291,6 +291,7 @@ set(VOTVCOOP_SOURCES
     src/coop/creatures/creature_show_table.cpp
     src/coop/creatures/creature_show_wire.cpp
     src/coop/creatures/creature_hit.cpp
+    src/coop/creatures/wisp_zap_sync.cpp
     src/coop/creatures/hit_target_creature.cpp
     src/coop/creatures/creature_class.cpp
     src/coop/creatures/npc_pose_drive.cpp
@@ -352,6 +353,8 @@ set(VOTVCOOP_SOURCES
     src/coop/building/building_watch.cpp
     src/coop/building/building_apply.cpp
     src/coop/building/building_inert.cpp
+    src/coop/building/build_place.cpp
+    src/coop/building/wall_act.cpp
     src/coop/building/roll_act.cpp
     src/coop/building/roll_ask.cpp
     src/coop/building/roll_bound.cpp
@@ -479,6 +482,7 @@ set(VOTVCOOP_SOURCES
     src/coop/interactables/desk_input_sync.cpp
     src/coop/interactables/deck_play_sync.cpp
     src/coop/interactables/physmods_sync.cpp
+    src/coop/interactables/radar_mods_sync.cpp
     src/coop/interactables/oven_progress_sync.cpp
     src/coop/interactables/oven_repair_judge.cpp
     src/coop/interactables/drive_payload_sync.cpp

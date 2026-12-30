@@ -12,6 +12,7 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/hand_item.h"          // LocalHandActor (place detect: exclude the hand display)
+#include "coop/object_content/content_dev.h"  // [dev] the reds of a new paper's birth
 #include "coop/props/prop_echo_suppress.h"  // IsMirrorSpawn (exclude host-echo adopt spawns)
 #include "coop/props/join_membership_sweep.h"// RecordSelfAuthored (a player's own prop is never divergence)
 #include "coop/props/prop_lifecycle.h"      // IsPerPlayerPropClass (the host gate)
@@ -380,7 +381,9 @@ void* HostSpawnPlacedProp(const coop::net::PropDropIntentPayload& p, const std::
     // publishing that as canonical would overwrite the author's real state on the author's own
     // machine. The wait is set before a parked record applies, so a class gate asked from the park
     // finds the author's wait, and the record's land clears it and publishes what the host then holds.
-    coop::prop_record_awaits::ExpectRecordFor(actor, key, authorSlot);
+    // A client's new drawable paper sends none: the host's own record is the one, from its birth on.
+    if (!(p.birthFlags & coop::net::drop_birth::kNoRecord) || !ue_wrap::notebook::IsDrawablePaper(actor))
+        coop::prop_record_awaits::ExpectRecordFor(actor, key, authorSlot);
     coop::prop_save_data::ApplyParked(actor, key);
     // A container's contents are not in its record: they come as the author's birth slice.
     coop::props::container_birth::ExpectBirthSlice(actor, authorSlot);
@@ -413,14 +416,8 @@ bool IsTiedBalloon(void* actor) {
     return off >= 0 && R::ToString(*reinterpret_cast<const R::FName*>(static_cast<const char*>(actor) + off)) != L"None";
 }
 
-// A ghost birth drill red (poo_red, roach_red): its class is left out of the births below.
-bool DevRed(const char* arm) { return coop::config::ResolveString(::coop::config_registry::rows::ghost_birth_drill) == arm; }
 // The Monique plush a baguette's eat makes of the baguette beside it (seated, a cigarette lit): born of no player verb.
 bool IsMoniquePlush(void* actor) { return actor && R::ClassNameOf(actor) == L"prop_moniquePlush_C"; }
-// A roach's husk, which a crush on this machine's copy of the infestation leaves (cockroachMaster_C's dedt, tryCrush).
-bool IsDeadRoach(void* a) { return a && R::ClassNameOf(a) == L"prop_deadRoach_C" && !DevRed("roach_red"); }
-// A player's poo, which only that player's poo effect (its sound's end) and a toilet's use make.
-bool IsPlayerPoo(void* a) { return !DevRed("poo_red") && a && R::ClassNameOf(a) == L"prop_poo_Child_C"; }
 
 }  // namespace
 
@@ -524,15 +521,16 @@ void Tick(coop::net::Session* session) {
         // A torn notebook page is spawned by ui_notebook's graph, not by a player drop verb. It still
         // needs the host-authoritative keyed-prop birth route or it exists only for the client that
         // tore it out. Like a menu prop and unlike a freshBirth it is not born into a hand: it falls
-        // where it was torn, so it goes as an ordinary drop intent and its host copy is not put to sleep. A pencil turns a sheet
-        // into a drawable paper the same way (prop_pencil_C's left use, the sheet ended for everyone): that birth goes too,
-        // as does a thrown plunger's (its projectile, landed, leaves a frozen prop_plunger_C stuck where it hit) and a cig
-        // pack's last cig's (the pack ends and leaves its empty pack, the `cigop` row, where it was), a balloon pack's
-        // balloon tied to a nail, the Monique plush a baguette's eat leaves in place of another baguette, a player's poo and a roach's husk.
+        // where it was torn, so it goes as an ordinary drop intent and its host copy is not put to sleep.
+        // A pencil makes a drawable paper of a sheet the same way (prop_pencil_C's use), and no other route bears one unparked.
+        // So do a thrown plunger (its projectile, landed, leaves a frozen prop_plunger_C stuck where it hit), a cig pack's last
+        // cig (the pack ends and leaves its empty pack, the `cigop` row, where it was), a balloon pack's balloon tied to a nail
+        // and the Monique plush a baguette's eat leaves in place of another baguette.
+        const bool isNewPaper = !parked && !e.containerExtract && !e.playerSpawn && !coop::object_content::dev::Red().newBirthOff &&
+                                ue_wrap::notebook::IsDrawablePaper(e.actor);
         const bool isSheetLikeBirth =
-            ue_wrap::notebook::IsNotebookSheet(e.actor) || ue_wrap::notebook::IsDrawablePaper(e.actor) ||
-            IsStuckPlunger(e.actor) || IsEmptyCigPack(e.actor) || IsTiedBalloon(e.actor) || IsMoniquePlush(e.actor) || IsPlayerPoo(e.actor) || IsDeadRoach(e.actor) ||
-            e.verbBirth;
+            isNewPaper || ue_wrap::notebook::IsNotebookSheet(e.actor) || IsStuckPlunger(e.actor) || IsEmptyCigPack(e.actor) ||
+            IsTiedBalloon(e.actor) || IsMoniquePlush(e.actor) || e.verbBirth;
         const bool freshBirth = !parked &&
             (isDiscBirth ||
              (ue_wrap::tape_caddy::EnsureResolved() &&
@@ -624,6 +622,10 @@ void Tick(coop::net::Session* session) {
         p.rotYaw   = ue_wrap::NormalizeAxis(rot.Yaw);
         p.rotRoll  = ue_wrap::NormalizeAxis(rot.Roll);
         p.scaleX = scl.X; p.scaleY = scl.Y; p.scaleZ = scl.Z;
+        // A new paper's record holds its place in THIS save's list of drawings. On the host that place is another paper's, whose
+        // drawing the next save would lose: no record goes, and the host's copy takes a place of the host's own.
+        const bool recordless = isNewPaper && !coop::object_content::dev::Red().newRecordSent;
+        if (recordless) p.birthFlags |= coop::net::drop_birth::kNoRecord;
         const bool sent = session->SendReliable(freshBirth ? coop::net::ReliableKind::ReelEjectIntent
                                                            : coop::net::ReliableKind::PropDropIntent,
                                                 &p, sizeof(p));
@@ -636,7 +638,7 @@ void Tick(coop::net::Session* session) {
         // this prop from the intent and would otherwise author a class-default copy -- a blank
         // tape, an empty disc -- and broadcast that as truth.
         static const bool s_recordWithheld = coop::config::ResolveFlag(coop::config_registry::rows::drop_record_withheld);
-        if (!s_recordWithheld) coop::prop_save_data::Publish(session, e.actor, key);   // [dev] the row: the intent alone
+        if (!s_recordWithheld && !recordless) coop::prop_save_data::Publish(session, e.actor, key);   // [dev] the row: the intent alone
         // And a container's contents, which its record does not carry, once the host's echo binds it.
         coop::props::container_birth::NoteAuthoredBirth(e.actor);
         if (parked) UnparkKey(key);   // consume from BOTH the set AND the FIFO (mirror invariant)
@@ -662,7 +664,7 @@ void Tick(coop::net::Session* session) {
                 p.locX, p.locY, p.locZ,
                 std::sqrt(p.linVel[0] * p.linVel[0] + p.linVel[1] * p.linVel[1] + p.linVel[2] * p.linVel[2]),
                 static_cast<unsigned>(p.throwSeq),
-                !coop::prop_save_data::Covers(e.actor) ? "" : s_recordWithheld ? " record withheld" : " +record");
+                !coop::prop_save_data::Covers(e.actor) ? "" : recordless ? " no record" : s_recordWithheld ? " record withheld" : " +record");
     }
     g_pending.swap(keep);
 }

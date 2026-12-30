@@ -33,7 +33,7 @@ namespace R = ue_wrap::reflection;
 
 // VOTVCOOP_ENTITY_PROBE=skullzone: the skull ritual is the host's. HOST, 50 s on with slot 1 in: seven prop_sskull spawned
 // on a 60 cm circle at the zone, which its gatherSkulls finds within 20 s. Every peer every 2 s logs its
-// zone's active flag, for 120 s; the host's done line ends it. The red arm is VOTVCOOP_SKULLZONE_OFF=1.
+// zone's active flag, for 120 s; the host's done line ends it. The red arm is skullzone_off.
 namespace {
 void* SphereOf(void* zone) {
     const int32_t off = zone ? R::FindPropertyOffset(R::ClassOf(zone), L"sphere") : -1;

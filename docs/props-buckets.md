@@ -445,7 +445,8 @@ wire existed only on the machine that drew it, and every machine ran its own cir
 host makes every wire. A client's drawing is taken down where its second end would attach (`attach_b` is refused and
 the wire destroyed; the tool forgets its wire either way) and its two ends are asked of the host (`WireAsk`); the host's
 own and every granted wire go to all as `WireBorn` with the save key it gives the wire (the game's `GetKey` hands one
-back without keeping it), so the asker's copy comes the way every other peer's does. A client's cut is refused on its
+back without keeping it), so the asker's copy comes the way every other peer's does. A save keeps none of a wire's ends, so
+the host notes them as each is drawn, with nobody connected too, and a joiner's loose copies are tied again. A client's cut is refused on its
 copy and asked (`WireCut`). Only the host's circuits run: a client refuses every wire's `pass` and every part's
 `wirePass`, and asks its spark (once, held, let go), its wire button presses and its wire switch flips (`WirePulse`).
 

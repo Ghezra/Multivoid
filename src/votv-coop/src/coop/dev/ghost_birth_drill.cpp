@@ -70,13 +70,6 @@ constexpr Arm kArms[] = {
      "tpChamberSpawn.runTrigger"},
     {"tpchamber_red", L"prop_teleportChamber_C", nullptr, nullptr, L"trigger_tpChamberSpawn_C", L"runTrigger", false, true,
      "tpChamberSpawn.runTrigger"},
-    {"poo", L"prop_poo_Child_C", nullptr, nullptr, L"effect_poo_C",
-     L"BndEvt__effect_poo_Audio_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature", true, false},
-    {"poo_red", L"prop_poo_Child_C", nullptr, nullptr, L"effect_poo_C",
-     L"BndEvt__effect_poo_Audio_K2Node_ComponentBoundEvent_0_OnAudioFinished__DelegateSignature", true, false},
-    // roach: a roach crushed on the client's own copy of the infestation leaves its husk (roach_red leaves it out).
-    {"roach", L"prop_deadRoach_C", nullptr, nullptr, L"cockroachMaster_C", L"tryCrush", false, false, nullptr, true},
-    {"roach_red", L"prop_deadRoach_C", nullptr, nullptr, L"cockroachMaster_C", L"tryCrush", false, false, nullptr, true},
     // pinecone: the forest's drop by the client's own camera (pinecone_red leaves its admission out).
     {"pinecone", L"prop_food_pinecone_C", nullptr, nullptr, L"pineconeSpawner_C", L"ReceiveTick", false, false, nullptr, false,
      true},

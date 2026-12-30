@@ -142,7 +142,6 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/hostile_drill_world.cpp
     src/coop/dev/hostile_drill_walk.cpp
     src/coop/dev/world_roll_drill.cpp
-    src/coop/dev/strike_drill.cpp
     src/coop/dev/church_roll.cpp
     src/coop/dev/wa_keep_drill.cpp
     src/coop/dev/host_keep_drill.cpp
@@ -273,6 +272,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/dev_lanes.cpp
     src/coop/dev/dev_lanes_end.cpp
     src/coop/dev/physmods_drill.cpp
+    src/coop/dev/radar_mods_drill.cpp
     src/coop/dev/drone_call_drill.cpp
     src/coop/dev/dronesack_drill.cpp
     src/coop/dev/dronesack_drill_take.cpp
@@ -491,8 +491,15 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/possessor_drill.cpp
     src/coop/dev/halloween_drill.cpp
     src/coop/dev/child_prop_drill.cpp
+    src/coop/dev/world_speed_drill.cpp
+    src/coop/dev/church_drill.cpp
+    src/coop/dev/boar_war_drill.cpp
+    src/coop/dev/open_container_drill.cpp
     src/coop/dev/pried_drill.cpp
     src/coop/dev/screen_visit_drill.cpp
+    src/coop/dev/velocity_stick_drill.cpp
+    src/coop/dev/skullzone_drill.cpp
+    src/coop/dev/wisp_zap_drill.cpp
     src/coop/dev/pried_drill_fixture.cpp
     src/coop/dev/pry_drill.cpp
     src/coop/dev/recycled_slot_drill.cpp
@@ -668,6 +675,7 @@ set(VOTVCOOP_DEV_SOURCES
     src/coop/dev/hand_copy_drill.cpp
     src/coop/dev/sleep_speedup_drill.cpp
     src/coop/dev/crowbarpry_drill.cpp
+    src/coop/dev/poo_drill.cpp
     src/coop/dev/miner_drill.cpp
     src/coop/dev/miner_drill_rig.cpp
     src/coop/dev/miner_drill_use.cpp
@@ -784,6 +792,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_creatures.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_building.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_sleep.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_props.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/sources_dev_lightning.cmake)
 # Per-developer local sources: a gitignored file on this box may append its own entries to
 # VOTVCOOP_DEV_SOURCES and add its own include root. Absent from the public tree; a no-op without it.
+# Per-developer local sources: a gitignored file may append to VOTVCOOP_DEV_SOURCES; a no-op without it.
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../ignore_folder/local_dev/local/sources.local.cmake OPTIONAL)

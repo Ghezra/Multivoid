@@ -278,9 +278,9 @@ bool JudgeCup(const State& before, const State& now, const State& client) {
 // kerfur_color_ask_off); mushroom7, the puffball timer is the host's alone (puffball_clear_off); coal_s, a small coal's
 // use on a grill adds one on the host (prop_act_port_ask_off); floppy, a client's take from a filled box is one less on
 // the host (floppybox_ops_off); tripod, a client's switch of a tripod's head flips the host's (prop_switch_host_refuse);
-// pin, a client's pin in a rock is one pinned nail on the host and the client (pin_ask_off); canopener, a client's
+// pin, a client's pin in a rock is one pinned nail on the host and the client (build_place_red=ask_off); canopener, a client's
 // opened can is opened on the host (can_publish_off); timeclock, a client's press changes the host's world speed
-// (world_speed_apply_off; prop_act_port_ask_off: the press is the client's alone); sharknife, a client's slice ends the
+// (prop_act_port_ask_off: the press is the client's alone); sharknife, a client's slice ends the
 // host's carrot (prop_act_port_ask_off); dirtyjar, a wash on both copies leaves one clean jar on each (prop_act_port_gate_off
 // on the client: its own wash runs and it holds two).
 const Arm kArms[] = {

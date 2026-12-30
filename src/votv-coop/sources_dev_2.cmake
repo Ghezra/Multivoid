@@ -13,7 +13,6 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/ghost_birth_drill.cpp
     src/coop/dev/held_blast_drill.cpp
     src/coop/dev/broom_drill.cpp
-    src/coop/dev/open_container_drill.cpp
     src/coop/dev/food_tick_drill.cpp
     src/coop/dev/sibling_drill.cpp
     src/coop/dev/fix1220_drill.cpp
@@ -91,7 +90,6 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/entity_probe_surfwash.cpp
     src/coop/dev/entity_probe_creep.cpp
     src/coop/dev/entity_probe_nailground.cpp
-    src/coop/dev/entity_probe_nailhammer.cpp
     src/coop/dev/entity_probe_breaker.cpp
     src/coop/dev/entity_probe_parked.cpp
     src/coop/dev/entity_probe_camturn.cpp

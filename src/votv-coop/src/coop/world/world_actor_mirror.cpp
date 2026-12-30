@@ -38,6 +38,7 @@
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/engine_physics.h"  // StopActorSimulating
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/world/hexpillar.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/types.h"
 
@@ -278,6 +279,12 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
         UE_LOGW("world-actor[client OnSpawn]: fire_C eid=%u birthLen=%u refused (not the fire's blob, or a value out of bounds) -- "
                 "the mirror is born with the class defaults", payload.elementId, payload.birthLen);
     }
+    // A basalt pillar's BeginPlay draws it at its growth.
+    if (classW == ue_wrap::hexpillar::kClass && payload.birthLen != 0 &&
+        !coop::hexpillar_sync::SeedBirth(spawned, payload.birth, payload.birthLen)) {
+        UE_LOGW("world-actor[client OnSpawn]: hexpillar_C eid=%u birthLen=%u refused (not a growth) -- the mirror is born small",
+                payload.elementId, payload.birthLen);
+    }
     {
         ParamFrame finish(sp.finishSpawnFn);
         if (!finish.valid()) {
@@ -309,7 +316,6 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
     // dead-reckoning model).
     E::SetActorTickEnabled(spawned, false);
     coop::ufo_sync::OnMirrorMaterialized(spawned);  // an ambient UFO animates its own parts and flies again
-    coop::hexpillar_sync::OnMirrorMaterialized(spawned);  // a basalt pillar takes the rise that came before it
     coop::cookier_sync::OnMirrorMaterialized(spawned);  // the Cookier shows and steps
     coop::prop_act_state::Retry(spawned, payload.elementId);  // a state that came before its copy (a snowman's look at a join)
     coop::flyover_sync::OnMirrorMaterialized(spawned);  // the mothership flies its ships on its own tick
@@ -317,6 +323,7 @@ void OnWorldActorSpawn(const coop::net::WorldActorSpawnPayload& payload) {
     coop::firetank_sync::OnMirrorMaterialized(spawned, payload.birth, payload.birthLen);  // the box falls, the flame shows
     coop::hole_sync::OnMirrorMaterialized(spawned);  // the Igetis's beams follow its hands on its own tick
     coop::piramid_sync::OnMirrorMaterialized(spawned);  // the pyramid's beams, look-at and hover run on its own tick
+    coop::hexpillar_sync::OnMirrorMaterialized(payload.elementId, spawned);  // a pillar takes a growth that came first
     // A pose-driven mirror must not also simulate: the two fight and the mirror drifts off the
     // host's transform. The coin simulates with its sphere and the jellyfish with its capsule, each its
     // root; whatever component a mirrored class simulates with is stopped, found from its members.
@@ -357,6 +364,7 @@ void OnWorldActorDestroy(const coop::net::EntityDestroyPayload& payload) {
         return;
     }
     const coop::element::ElementId eid = static_cast<coop::element::ElementId>(payload.elementId);
+    coop::hexpillar_sync::OnMirrorEnded(payload.elementId);
     // A spawn still waiting on its class's load for this eid ends here: it is never spawned.
     if (coop::element::class_load_wait::Cancel("WorldActorSpawn", payload.elementId)) {
         UE_LOGI("world-actor[client OnDestroy]: eid=%u -- its spawn was waiting on a class load and is cancelled; it "

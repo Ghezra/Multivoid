@@ -134,6 +134,19 @@ void* EndActor(const N::WireEnd& e) {
     return actor && R::IsLive(actor) ? actor : nullptr;
 }
 
+// attach_a on another wire's second end takes that wire's own second actor, attach_b on a first end its first.
+bool RunsBetween(void* wire, const N::WireEnd& a, const N::WireEnd& b) {
+    const auto actorOf = [](void* w, const wchar_t* field) {
+        void** const p = w ? Field<void*>(w, field) : nullptr;
+        return p ? *p : nullptr;
+    };
+    void* ea = EndActor(a);
+    void* eb = EndActor(b);
+    if (a.kind == N::kWireEndWire) ea = actorOf(ea, L"actor_b");
+    if (b.kind == N::kWireEndWire) eb = actorOf(eb, L"actor_a");
+    return ea && eb && actorOf(wire, L"actor_a") == ea && actorOf(wire, L"actor_b") == eb;
+}
+
 bool Resolve(const N::WireEnd& e, void*& actor, void*& comp, FVector& at) {
     comp = nullptr;
     actor = EndActor(e);

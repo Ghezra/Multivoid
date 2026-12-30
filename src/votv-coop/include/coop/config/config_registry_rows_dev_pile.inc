@@ -101,13 +101,6 @@ CFG_FLAG(broom_drill, "broom_drill", "dev", false, "VOTVCOOP_BROOM_DRILL",
     "Drill (BOTH peers): the host drops a rock before the client, which aims its broom at its copy and swings once. The host "
     "says `rig: VERDICT broom`: PASS when the host's rock moved and the client's copy rests where the host's does. Red: "
     "broom_stroke_refuse_off=1 on the client. Lines tagged [BROOM-DRILL].")
-CFG_FLAG(open_container_apply_off, "open_container_apply_off", "dev", false, "VOTVCOOP_OPEN_CONTAINER_APPLY_OFF",
-    "Never set in a shipped run: a client ignores the host's open container glue, so its copies of the glued props are "
-    "never attached (the open container drill's red: it must FAIL).")
-CFG_FLAG(open_container_drill, "open_container_drill", "dev", false, "VOTVCOOP_OPEN_CONTAINER_DRILL",
-    "Drill (BOTH peers): the host lays one of each open container before the client with a patty in each, then moves the "
-    "glued ones 1 m. The host says `rig: VERDICT open_container`: PASS when every container the host glued is glued on "
-    "the client too. Red: open_container_apply_off=1 on the client. Lines tagged [OC-DRILL].")
 CFG_FLAG(food_tick_gate_off, "food_tick_gate_off", "dev", false, "VOTVCOOP_FOOD_TICK_GATE_OFF",
     "Never set in a shipped run: the food tick gate refuses nothing, so a client's food copies run their own ticks (the "
     "food tick drill's red: it must FAIL).")
@@ -124,14 +117,11 @@ CFG_FLAG(puffball_clear_off, "puffball_clear_off", "dev", false, "VOTVCOOP_PUFFB
 CFG_STRING(sibling_drill, "sibling_drill", "dev", "", "VOTVCOOP_SIBLING_DRILL", false,
     "Drill (BOTH peers): one-class lanes, by arm (kerfur_col, mushroom7, coal_s, floppy, tripod, pin, canopener, timeclock, sharknife, dirtyjar, husk, jarorigin, coffee, crystal, vein, boar, stick_screwdriver, stick_saw, stick_flamingo, stick_duende, stick_torch, igp, popcorn, egg, grenade, erie, fish, gravgun, arg2b, arg2g, arg2r, fire_coal, fire_ball, fire_gascan, fire_prop, gamer, fixture, fish_die, fish_hit). The host lays the arm's prop before the "
     "client, which acts on its copy and reads its state. The host says `rig: VERDICT sibling-<arm>`. Reds: "
-    "omega_red=ask (kerfur_col, client), puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1, pin_ask_off=1, can_publish_off=1, world_speed_apply_off=1, prop_act_port_gate_off=1 (dirtyjar, client), prop_act_touch_slice_off=1 (sharknife, host), step_own_off=1 (husk, host), prop_act_port_gate_off=1 (jarorigin, client), prop_act_port_ask_off=1 (coffee, client), prop_act_state_off=1 (crystal, host), prop_act_born_off=1 (vein, host), boar_serve_off=1 (boar, host), VOTVCOOP_VSTICK_OFF=1 (stick_*, both), explosion_send_off=1 (igp, popcorn, egg, grenade, host), hand_tool_author_off=1 (erie, fish, client), prop_act_port_gate_off=1 (gravgun, client), prop_act_state_off=1 (arg2*, fire_*, host), kerfur_inline_off=1 (gamer, client), fixture_damage_host_off=1 (fixture, fish_hit, both), prop_act_state_off=1 (fish_die, host). "
+    "omega_red=ask (kerfur_col, client), puffball_clear_off=1, prop_act_port_ask_off=1, floppybox_ops_off=1, prop_switch_host_refuse=1, build_place_red=ask_off (pin, client), can_publish_off=1, prop_act_port_gate_off=1 (dirtyjar, client), prop_act_touch_slice_off=1 (sharknife, host), step_own_off=1 (husk, host), prop_act_port_gate_off=1 (jarorigin, client), prop_act_port_ask_off=1 (coffee, client), prop_act_state_off=1 (crystal, host), prop_act_born_off=1 (vein, host), boar_serve_off=1 (boar, host), velocity_stick_off=1 (stick_*, both), explosion_send_off=1 (igp, popcorn, egg, grenade, host), hand_tool_author_off=1 (erie, fish, client), prop_act_port_gate_off=1 (gravgun, client), prop_act_state_off=1 (arg2*, fire_*, host), kerfur_inline_off=1 (gamer, client), fixture_damage_host_off=1 (fixture, fish_hit, both), prop_act_state_off=1 (fish_die, host). "
     "Lines tagged [SIBLING].")
 CFG_FLAG(floppybox_ops_off, "floppybox_ops_off", "dev", false, "VOTVCOOP_FLOPPYBOX_OPS_OFF",
     "Never set in a shipped run: a client's own take from or put into a floppy box is not sent to the host (the sibling "
     "drill's floppy red: it must FAIL).")
-CFG_FLAG(pin_ask_off, "pin_ask_off", "dev", false, "VOTVCOOP_PIN_ASK_OFF",
-    "Never set in a shipped run: a client's pin makes its pinned nail on its own copy alone, not asked of the host (the "
-    "sibling drill's pin red: it must FAIL).")
 CFG_FLAG(holder_drill_red, "holder_drill_red", "dev", false, "VOTVCOOP_HOLDER_DRILL_RED",
     "The holder drill's red (HOST): the host's own player also uses the first world arm's copy, so its own view turns "
     "and the drill must FAIL.")
@@ -242,9 +232,6 @@ CFG_FLAG(plant_edit_send_off, "plant_edit_send_off", "dev", false, "VOTVCOOP_PLA
 CFG_FLAG(prop_act_touch_slice_off, "prop_act_touch_slice_off", "dev", false, "VOTVCOOP_PROP_ACT_TOUCH_SLICE_OFF",
     "Never set in a shipped run: the host leaves a client's asked food slice unrun (the sibling drill's sharknife red: it "
     "must FAIL).")
-CFG_FLAG(world_speed_apply_off, "world_speed_apply_off", "dev", false, "VOTVCOOP_WORLD_SPEED_APPLY_OFF",
-    "Never set in a shipped run: a client ignores the host's world speed and keeps its own (the sibling drill's "
-    "timeclock red: it must FAIL).")
 CFG_STRING(fix1220_drill, "fix1220_drill", "dev", "", "VOTVCOOP_FIX1220_DRILL", false,
     "Drill (BOTH peers): the bug-report arms (Ghezra/Multivoid issues 94-101), a comma list run in order (nick, water, sat_near, sat_note). The host says "
     "`rig: VERDICT fix1220_<arm>`. Lines tagged [FIX1220]. Each arm names its red in its own row.")

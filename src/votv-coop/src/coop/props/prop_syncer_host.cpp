@@ -5,6 +5,7 @@
 // named below are reference/mtasa-blue/Server/mods/deathmatch/logic/CUnoccupiedVehicleSync.cpp.
 
 #include "coop/props/prop_syncer_host.h"
+#include "coop/props/ride_claim.h"
 
 #include "coop/building/building_nail.h"        // Pinned: a nail holds the prop to the world
 #include "coop/config/config.h"
@@ -349,7 +350,7 @@ void OnClaim(coop::net::Session& s, const coop::net::PropSyncClaimPayload& p, ui
     void* actor = ResolveProp(p.eid);
     if (!actor) return Refuse(s, p, slot, PropSyncRefusal::Unknown);
     if (coop::prop_drive_host::InAHand(actor)) return Refuse(s, p, slot, PropSyncRefusal::InHand, actor);
-    // A nail pins it to the world: no player moves it, the client's push included (issue #88).
+    // A nail pins it to the world: no player moves it, the client's push included.
     if (coop::building_nail::Pinned(actor)) return Refuse(s, p, slot, PropSyncRefusal::Pinned, actor);
     // A host verb or push in flight wins (MTA's persistent syncer); another client's row is not stolen (MTA steals
     // from a non-persistent syncer, :498-501, which would ping-pong two pushers here). The sender's own row is
@@ -364,7 +365,11 @@ void OnClaim(coop::net::Session& s, const coop::net::PropSyncClaimPayload& p, ui
     // MTA tests the dimension here too (CUnoccupiedVehicleSync.cpp:492); VOTV has one level, so the reach stands in for
     // it. A body or a target the helper cannot read (a puppet that is dead, ragdolled or not yet posed) is Unknown, the
     // nearest analogue of a wrong-dimension player, and only a measured distance beyond reach is OutOfReach.
-    switch (EL::IntentTarget::ForClientIntent(s, slot, kReachUU).Authorize(actor).outcome) {
+    // A physgun's hold is judged by the beam's own length, and only while the slot's hand has one.
+    const bool beam = static_cast<coop::net::PropSyncReason>(p.reason) == coop::net::PropSyncReason::Tool &&
+                      coop::ride_claim::HandHasBeam(slot);
+    const float reach = beam ? coop::ride_claim::kBeamUU + kReachUU : kReachUU;
+    switch (EL::IntentTarget::ForClientIntent(s, slot, reach).Authorize(actor).outcome) {
         case EL::IntentOutcome::Ok:         break;
         case EL::IntentOutcome::OutOfReach: return Refuse(s, p, slot, PropSyncRefusal::OutOfReach, actor);
         default:                            return Refuse(s, p, slot, PropSyncRefusal::Unknown, actor);

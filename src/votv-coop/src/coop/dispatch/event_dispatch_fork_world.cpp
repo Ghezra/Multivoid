@@ -8,7 +8,6 @@
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
-#include "coop/building/building_ask.h"
 #include "coop/world/arir_ship_photo.h"
 #include "coop/interactables/camera_screen_sync.h"  // a camera's name and a TV's camera, the host's
 #include "coop/interactables/camera_aim_sync.h"  // a camera turned by any player, the host's
@@ -129,15 +128,6 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
             if (p.key.len > sizeof(p.key.data)) break;
             ::coop::camera_watch_sync::OnAsk(msg.senderPeerSlot, p);
         }
-        break;
-    }
-    case net::ReliableKind::BuildingAsk: {
-        if (!ToHost(session, msg)) { DropWay(msg); break; }
-        // CLIENT->HOST a client's building act (coop/building/building_ask). Chunked; the handler takes the host's alone.
-        if (msg.payloadLen != sizeof(net::BlobChunkPayload)) break;
-        net::BlobChunkPayload chunk{};
-        std::memcpy(&chunk, msg.payload, sizeof(chunk));
-        ::coop::building_ask::OnChunk(chunk, msg.senderPeerSlot);
         break;
     }
     case net::ReliableKind::RdroneState: {

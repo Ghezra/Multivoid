@@ -115,18 +115,18 @@ the faucet away on every peer and left the same two-point hose, untied, on all t
 class loaded already, so the load is not run).
 
 Walls, nails and posters are upstream's building lane (`coop/building`): the host builds them and every client holds the
-host's. The fork's own nail and wall lane gave way to it at the bg420 merge. Upstream cancels a client's own building act
-with a hint; the fork asks the host to do two of them instead (`coop/building/building_ask`, `BuildingAsk`): a wall
-builder's wall, and a nail put in by hand, nailgun or hammer (made on the client, read, ended there without its drop, and
-made and tied on the host from its record). The host checks the asker's tool and reach (30 m) and does the act as the
-game's own body does; upstream's lane carries the result. A refused asker reads why, in the game's own hint, at most once
-in 5 s. A rug's or poster's lay and take-up (`coop/building/roll_act`) and a hit on a wall or a nail
-(`coop/building/hit_target_building`) are upstream's. A wallfixer's fix is a family of the shared request lane
-(`coop/building/building_fix_act`, `PropActFamily::BuildFix`): the copy's own health answers the tool, so it spends
-concrete as the game has it, and a wall that is not whole is mended on the host. A nail with an end that a hand holds or a client moves is refused, since the
-joint would fling it, and a prop that unbroken nails pin to the world, a wall or the ground is no client's to carry or
+host's. A guest's own tool never builds on its machine. The wall builder's `addWall`, and the `nailNail` or `attach` of a
+nail the guest's hand nail, pin, nailgun or hammer has just spawned (told by the calling object, so the nails an event makes
+are left alone), are cancelled at the script gate and asked of the host (`coop/building/build_place`, `BuildPlaceAsk`). The
+host checks that the sender lives, is in reach and holds the tool, or put it away in the last ten seconds, since a nailgun's
+nail lands later; it reads what the piece is made of from the tool's class and never from the ask, and does the act as the
+game's own body does; upstream's lane carries the result. A refused asker reads why (`BuildPlaceRefused`). A rug's or poster's lay and take-up (`coop/building/roll_act`) and a hit on a wall or a nail
+(`coop/building/hit_target_building`) are upstream's. A wallfixer's stroke, and the builder's run and press on an unfinished
+wall, are a family of the shared request lane (`coop/building/wall_act`). `[V]` by `build_place_drill`. A nail in a thing
+that a hand holds is taken out again as a loose nail and the sender gets a line; a thing a guest has set moving, as its
+nailgun's own shot does, becomes the host's with the nail in it. A prop that unbroken nails pin to the world, a wall or the ground is no client's to carry or
 push: the host refuses the hold (PropHoldRefused, no slot) and the push (`pinned`), and a client lets its own grab go
-([#88](https://github.com/Ghezra/Multivoid/issues/88); `[V]` `coop/dev/entity_probe`, `pinned` and `nailheld`, red
+([#88](https://github.com/Ghezra/Multivoid/issues/88); `[V]` `coop/dev/entity_probe`, `pinned`, red
 `nail_guard_off`; a pair nailed to each other is still carried, constraint join c2). A poster put spends its held poster: an ask whose poster is gone, or already
 spent by an earlier ask, puts nothing up, so a client's clicks inside one round trip put up one poster, not one each
 ([#77](https://github.com/Ghezra/Multivoid/issues/77); `[V]` `coop/dev/entity_probe`, `posterput`: three clicks in one frame
@@ -202,7 +202,7 @@ built reach a joiner only through the save.
 
 | Limit | Evidence |
 |---|---|
-| The deployables other than the hook, the rope and the garden hose (nail gun, wall builder, explosives, fishing rod, physgun) are not synced; a nail or a wall placed by one peer reaches the others only through the save at their next join | `[V]` no lane under `coop/props` catches them |
+| The explosives and the fishing rod are not covered here; a nail or a stroke of concrete the host refuses is spent, except a nail in a held thing, which comes back loose; which nail a nailgun or a hammer spends is the guest's word, and a cheat wallfixer changes no wall on a guest | `[V]` `coop/building/build_place`, `coop/building/wall_act` |
 | A hook whose save key the wire cannot carry (over 31 characters), or that has none, is not taken on a client: the press is refused there. The lane's hooks carry 23; the game's own keys and the level's hook were not measured | `[?]` `coop/items/hook_retrieve` |
 | The timed explosives and the fishing rod are not synced | `[V]` no lane carries them |
 | A garden hose reaches the others only once it is finished: while one player lays it, the others see the faucet without it. A sprinkler a hose ties is made static by the coil on the laying peer only | `[V]` `coop/world/ground_hose_sync` sends no laying hose; `prop_sprinkler_C`'s `connectHose` calls `setPropProps`, which the lane does not replay |
@@ -273,10 +273,11 @@ ran on every copy; a client refuses each, and the host's blast, conversion, pose
 asked of the host (op 28), whose copy counts it on the Halloween master. `[V]` (`groupj`, three peers): the boar stood at the
 host's place on slot 1; slot 1's pumpkin take ran on the host.
 A swivel seat or a swing seat a player sits on, and the prop a player paddles from, is that player's to sync while it sits
-(`coop/props/rdrone_sync`, a ride claim as the sled's): the seat's turn, the swing's push and the paddle's stroke were that
+(`coop/props/ride_claim`, reason `Ride`, as the sled's): the seat's turn, the swing's push and the paddle's stroke were that
 player's forces on a copy the host's pose then overwrote. `[V]` (`seats`, three peers): slot 1 seated on each seat had its
 claim granted by the host.
-A prop a player's physgun holds is that player's to sync while it holds it (a claim of its own reason, `Tool`): the
+A prop a player's physgun holds is that player's to sync while it holds it (reason `Tool`, judged by the beam's 100 m and
+only while that player's hand has a physgun; `coop/props/ride_claim`, drill `ride_drill`): the
 physgun's pull was that player's force on a copy the host's pose overwrote. A soft physgun in the world is the host's to
 tick and charge; one in a player's hand turns into a gravity gun there, and that gun is the player's birth (the hand-tool
 frame of `coop/props/prop_spawn_authoring`). `[V]` (`physgun`, three peers): slot 1's hold of a box was granted and its

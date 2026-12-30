@@ -218,11 +218,10 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::HitIntent:
     case ReliableKind::ExplosionRequest:
     case ReliableKind::PropExplosionRequest:
-    case ReliableKind::RodStrike:
     case ReliableKind::GarbageShot:
     case ReliableKind::DollPose:  // a client's drag of a doll; the host's handler takes the client role's only
-    case ReliableKind::BuildingAsk:  // a client's building act, asked of the host
     case ReliableKind::AriralSwingAsk:
+    case ReliableKind::RodStrikeAsk:
     case ReliableKind::AtvExplodeRequest:
     case ReliableKind::PropIgniteIntent:
     case ReliableKind::AtvSeat:
@@ -251,6 +250,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::PryAsk:
     case ReliableKind::ChildPropHitAsk:
     case ReliableKind::ChairSeatAsk:  // a client's player sat down or stood up
+    case ReliableKind::BuildPlaceAsk:
     case ReliableKind::ScoopAsk:
     case ReliableKind::AnomalyAsk:
     case ReliableKind::PumpkinTakeAsk:
@@ -290,7 +290,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CaveRockState:
     case ReliableKind::ChairSeatState:
     case ReliableKind::PropRestPose:
-    case ReliableKind::OpenContainerState:
     case ReliableKind::PrintedState:
 
     case ReliableKind::PrintReply:
@@ -352,8 +351,6 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CameraLightState:
     case ReliableKind::FurfurState:
     case ReliableKind::VelocityStick:
-    case ReliableKind::SkullzoneState:
-    case ReliableKind::ChurchState:
     case ReliableKind::WorldSpeed:
     case ReliableKind::EvilEnding:
     case ReliableKind::RunEndDeliver:
@@ -402,6 +399,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CreatureShow:   // what a host creature showed: a client authors none
     case ReliableKind::HandGive:       // a prop the host made for one guest's hand: a client gives none
     case ReliableKind::ErieCarry:      // the host's word that a guest carries an Erie: a client authors none
+    case ReliableKind::BuildPlaceRefused:   // the host's answer to one guest's wall or nail
     case ReliableKind::RadioJam:       // the host's word that its event jams the radios: a client authors none
     case ReliableKind::SpillState:
     case ReliableKind::SpillPour:
@@ -410,6 +408,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::FishState:
     case ReliableKind::DevLoadFiller:
     case ReliableKind::VentCrawlState:
+    case ReliableKind::HexPillarGrow:
     case ReliableKind::CrematorState:
     case ReliableKind::CargoLiftState:
     case ReliableKind::CrematorHit:

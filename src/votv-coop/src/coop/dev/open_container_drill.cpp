@@ -15,6 +15,7 @@
 #include "coop/session/rig_verdict.h"
 #include "coop/session/world_load_episode.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/actors/item_spawn.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/reflection.h"
@@ -51,7 +52,7 @@ constexpr const wchar_t* kClasses[] = {
     L"prop_openContainer_wastebasket_C",
 };
 constexpr int      kN         = static_cast<int>(sizeof(kClasses) / sizeof(kClasses[0]));
-constexpr uint64_t kBoundMs   = 90000;  // any step to its event; past it the run says INVALID
+constexpr uint64_t kBoundMs   = 120000;  // any step to its event; past it the run says INVALID
 constexpr uint64_t kGlueMs    = 40000;  // the patties' glue: what is not glued by then is not glued
 constexpr uint64_t kNudgeMs   = 15000;  // a patty not glued by then is laid again, lower, at rest
 constexpr uint32_t kLandTicks = 180;    // laid containers to the patties: landed, their tick on (0.5 s after begin play)
@@ -61,12 +62,19 @@ constexpr float    kAheadCm   = 350.f;  // the grid's first row before the puppe
 constexpr float    kMoveCm    = 100.f;  // the host's move of each container
 constexpr float    kOverCm    = 45.f;   // a patty this near its container's centre (in plan) lies in it
 
+enum class Arm : uint8_t { Off, Run, Join };
+Arm Mode() {
+    static const std::string v = coop::config::ResolveEnum(::coop::config_registry::rows::open_container_drill);
+    static const Arm arm = v == "run" ? Arm::Run : v == "join" ? Arm::Join : Arm::Off;
+    return arm;
+}
+
 enum class Step : uint8_t { Arm, Land, Glue, Read, Await, Done };
 Step     g_step = Step::Arm;
 uint64_t g_stepMs = 0;
 uint32_t g_ticks = 0;
 void*    g_box[kN] = {};
-void*    g_patty[kN] = {};
+ue_wrap::CachedObjRef g_patty[kN];   // by slot and serial: a patty gone leaves its address to another object
 uint32_t g_eid[kN] = {};  // CLIENT: the host's containers, by element id
 bool     g_nudged = false;
 
@@ -104,22 +112,33 @@ void ClientSays(const std::string& what) {
     DC::Say(std::string(kHead) + "c1 " + what);
 }
 
+// Is `item` over `box`: within kOverCm of its centre in plan? Asked alike on both machines, since a wide box may hold its
+// patty further out on the host too.
+bool Over(void* item, void* box) {
+    FVector b{}, q{};
+    return At(box, b) && At(item, q) &&
+           std::sqrt((q.X - b.X) * (q.X - b.X) + (q.Y - b.Y) * (q.Y - b.Y)) <= kOverCm;
+}
+
 // The glued set as a mask; the client says its own as "glued=<mask>".
 uint32_t g_hostGlued = 0;
 
 void HostTick(coop::net::Session* s) {
     switch (g_step) {
     case Step::Arm: {
-        if (!coop::host_world_settle::Settled() || !s->IsSlotWorldReady(1)) return;
-        if (!DC::SeenHas(std::string(kHead) + "c1 ready")) return;
+        if (!coop::host_world_settle::Settled()) return;
+        const bool join = Mode() == Arm::Join;
+        if (!join && (!s->IsSlotWorldReady(1) || !DC::SeenHas(std::string(kHead) + "c1 ready"))) return;
         if (g_stepMs == 0) g_stepMs = ::GetTickCount64();  // the bound runs from the client's ready
         coop::RemotePlayer* const rp = coop::players::Registry::Get().Puppet(1);
         FVector at{};
-        if (!rp || !rp->valid() || !rp->HasPose() || !At(rp->GetActor(), at)) {
-            if (Since() > kBoundMs) HostEnds(RV::Outcome::Invalid, "the host's puppet of slot 1 never took a pose");
+        void* const body = join ? coop::players::Registry::Get().Local()
+                                : rp && rp->valid() && rp->HasPose() ? rp->GetActor() : nullptr;
+        if (!At(body, at)) {
+            if (Since() > kBoundMs) HostEnds(RV::Outcome::Invalid, "the player to lay the containers before has no place");
             return;
         }
-        const FVector f = E::GetActorForwardVector(rp->GetActor());
+        const FVector f = E::GetActorForwardVector(body);
         const float fl = std::sqrt(f.X * f.X + f.Y * f.Y) > 0.1f ? std::sqrt(f.X * f.X + f.Y * f.Y) : 1.f;
         const float fx = f.X / fl, fy = f.Y / fl;
         int laid = 0;
@@ -129,7 +148,7 @@ void HostTick(coop::net::Session* s) {
             g_box[i] = ue_wrap::item_spawn::Spawn(kClasses[i], p);
             laid += g_box[i] ? 1 : 0;
         }
-        UE_LOGI("%shost: laid %d of %d containers before slot 1", kHead, laid, kN);
+        UE_LOGI("%shost: laid %d of %d containers before %s", kHead, laid, kN, join ? "the host" : "slot 1");
         if (laid == 0) { HostEnds(RV::Outcome::Invalid, "no container spawned"); return; }
         Next(Step::Land);
         return;
@@ -140,8 +159,8 @@ void HostTick(coop::net::Session* s) {
         for (int i = 0; i < kN; ++i) {
             FVector o{}, ext{};
             if (!g_box[i] || !R::IsLive(g_box[i]) || !E::GetActorBounds(g_box[i], true, o, ext)) continue;
-            g_patty[i] = ue_wrap::item_spawn::Spawn(kPatty, FVector{o.X, o.Y, o.Z + ext.Z + 8.f});
-            dropped += g_patty[i] ? 1 : 0;
+            g_patty[i].Set(ue_wrap::item_spawn::Spawn(kPatty, FVector{o.X, o.Y, o.Z + ext.Z + 8.f}));
+            dropped += g_patty[i].Alive() ? 1 : 0;
         }
         UE_LOGI("%shost: a patty dropped over %d containers", kHead, dropped);
         Next(Step::Glue);
@@ -151,19 +170,23 @@ void HostTick(coop::net::Session* s) {
         uint32_t glued = 0, live = 0;
         for (int i = 0; i < kN; ++i) {
             if (g_box[i] && R::IsLive(g_box[i])) live |= 1u << i;
-            if (GluedTo(g_patty[i], g_box[i])) glued |= 1u << i;
+            if (GluedTo(g_patty[i].Get(), g_box[i])) glued |= 1u << i;
         }
         if (!g_nudged && glued != live && Since() > kNudgeMs) {
             g_nudged = true;
             for (int i = 0; i < kN; ++i) {
                 FVector o{}, ext{};
-                if (glued >> i & 1u || !g_patty[i] || !R::IsLive(g_patty[i]) || !E::GetActorBounds(g_box[i], true, o, ext)) continue;
-                E::SetActorLocation(g_patty[i], FVector{o.X, o.Y, o.Z + ext.Z * 0.4f + 4.f});
+                if (glued >> i & 1u || !g_patty[i].Alive() || !E::GetActorBounds(g_box[i], true, o, ext)) continue;
+                E::SetActorLocation(g_patty[i].Get(), FVector{o.X, o.Y, o.Z + ext.Z * 0.4f + 4.f});
             }
             UE_LOGI("%shost: the patties not glued by %llu s laid again inside their containers", kHead,
                     static_cast<unsigned long long>(kNudgeMs / 1000));
         }
         if (glued != live && Since() < kGlueMs) return;
+        if (Mode() == Arm::Join && !DC::SeenHas(std::string(kHead) + "c1 ready")) {
+            if (Since() > kBoundMs) HostEnds(RV::Outcome::Invalid, "slot 1 never came in");
+            return;
+        }
         g_hostGlued = glued;
         std::string none;
         for (int i = 0; i < kN; ++i)
@@ -187,13 +210,17 @@ void HostTick(coop::net::Session* s) {
             unsigned cg = 0, cn = 0;
             const bool read = std::sscanf(rest.c_str(), "glued=%x over=%x", &cg, &cn) == 2;
             // Judged against the host's glue as it stands now: a container the move woke let go on the host too.
-            uint32_t now = 0;
+            uint32_t now = 0, over = 0;
             for (int i = 0; i < kN; ++i)
-                if (GluedTo(g_patty[i], g_box[i])) now |= 1u << i;
-            const uint32_t lost = now & ~(cg & cn), extra = cg & ~now;
+                if (GluedTo(g_patty[i].Get(), g_box[i])) {
+                    now |= 1u << i;
+                    if (Over(g_patty[i].Get(), g_box[i])) over |= 1u << i;
+                }
+            const uint32_t lost = (now & ~cg) | (over & ~cn), extra = cg & ~now;
             std::string why = "host glued " + std::to_string(Count(g_hostGlued)) + " of " + std::to_string(kN) + ", " +
-                              std::to_string(Count(now)) + " after the move; the client's copies glued and over theirs: " +
-                              std::to_string(Count(now & cg & cn));
+                              std::to_string(Count(now)) + " after the move (" + std::to_string(Count(over)) +
+                              " over their middle); the client's copies: " + std::to_string(Count(now & cg)) +
+                              " glued, " + std::to_string(Count(over & cn)) + " over their middle";
             std::string miss, more;
             for (int i = 0; i < kN; ++i) {
                 if (lost >> i & 1u) miss += (miss.empty() ? "" : ",") + Short(i);
@@ -245,13 +272,10 @@ void ClientTick() {
             void* const box = g_eid[i] ? coop::element::LiveActorOfType(static_cast<coop::element::ElementId>(g_eid[i]),
                                                                         coop::element::ElementType::Prop)
                                        : nullptr;
-            FVector b{};
-            if (!At(box, b)) continue;
             for (void* p : patties) {
-                FVector q{};
-                if (!GluedTo(p, box) || !At(p, q)) continue;
+                if (!GluedTo(p, box)) continue;
                 glued |= 1u << i;
-                if (std::sqrt((q.X - b.X) * (q.X - b.X) + (q.Y - b.Y) * (q.Y - b.Y)) <= kOverCm) over |= 1u << i;
+                if (Over(p, box)) over |= 1u << i;
             }
         }
         char line[64];
@@ -268,10 +292,9 @@ void ClientTick() {
 }  // namespace
 
 void Tick(coop::net::Session* s) {
-    static const bool on = coop::config::ResolveFlag(::coop::config_registry::rows::open_container_drill);
-    if (!on || !s || !s->running() || !s->connected() || g_step == Step::Done) return;
+    if (Mode() == Arm::Off || !s || !s->running() || g_step == Step::Done) return;
     if (s->role() == coop::net::Role::Host) HostTick(s);
-    else if (coop::players::Registry::Get().LocalPeerId() == 1) ClientTick();
+    else if (s->connected() && coop::players::Registry::Get().LocalPeerId() == 1) ClientTick();
 }
 
 void OnDisconnect() {
@@ -282,7 +305,8 @@ void OnDisconnect() {
     g_hostGlued = 0;
     g_nudged = false;
     for (int i = 0; i < kN; ++i) {
-        g_box[i] = g_patty[i] = nullptr;
+        g_box[i] = nullptr;
+        g_patty[i].Reset();
         g_eid[i] = 0;
     }
 }

@@ -79,7 +79,11 @@ enum class Tag : uint16_t {
     kLaid = 66,        // the laid pieces drill: the piece the host names and its point count, the client's seen word
     kCameraLane = 67,  // the camera lanes' drill: the asker's press, the witness's copies, the host's TV
     kEntitySeq = 68,  // the entity probe's arm list: the host's word that the next arm starts, and the last one's length
-    kCount = 69,
+    kBreakBlast = 69,    // the break blast drill: a step's word in the top byte, an element id or a count below it
+    kRadarMods = 70,    // the radar module drill: the host's plug and pull words, the clients' judgements of their copies
+    kOil = 71,           // the oil stains' drill: a step's word in the top byte, a stain's place hash or a count below it
+    kRide = 72,          // the ride drill: a step's word in the top byte, its value below it
+    kCount = 73,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream

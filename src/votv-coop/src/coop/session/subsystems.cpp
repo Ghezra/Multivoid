@@ -2,6 +2,7 @@
 // a new sync feature wires in here.
 
 #include "coop/props/trash_mirror.h"
+#include "coop/props/velocity_stick.h"
 #include "coop/session/subsystems.h"
 #include "coop/session/desk_subsystems.h"
 #include "coop/session/devices_subsystems.h"
@@ -224,6 +225,7 @@
 #include "coop/creatures/furfur_haunt.h"   // a leaver's Furfurs choose again
 #include "coop/creatures/served_player.h"  // an actor the host runs for a client reads that client as its player
 #include "coop/world/storm_target.h"       // one lightning roll, one player
+#include "coop/world/rod_strike.h"          // a guest's lightning rod strikes the host's world
 #include "coop/world/weather_lightning.h"  // one strike for every player, a show only on a client
 #include "coop/items/broom_push.h"
 #include "coop/save/save_block.h"
@@ -276,6 +278,7 @@
 #include "coop/props/scoop.h"  // a shovel's or rake's dig at a trash pile or a grave is the host's
 #include "coop/creatures/erie_carry.h"
 #include "coop/creatures/erie_sync.h"  // the Erie family's world actors: the host's standing ones
+#include "coop/world/hexpillar_sync.h"  // the basalt pillars' growth
 #include "coop/creatures/owner_entity_sync.h"
 #include "coop/creatures/npc_mirror_brain.h"  // a parked family's mirror runs none of its Blueprint graph
 #include "coop/creatures/wisp_field.h"  // the blue wisp's field takes a machine's own player alone
@@ -302,7 +305,11 @@
 #include "coop/world/screen_visit_sync.h"  // the main desk's TARDIS and toilet Duende
 #include "coop/world/alien_dropper_sync.h"  // the horde's saucer, the host's
 #include "coop/world/flesh_rain_sync.h"    // the host's flesh rain on every player
+#include "coop/world/church_state_sync.h"  // the angry church's anger and harvests, the host's
 #include "coop/world/skele_chair_sync.h"   // the skeleton in the centre chair for every player
+#include "coop/world/skullzone_sync.h"     // the skull ritual, the host's for every player
+#include "coop/world/boar_war_sync.h"   // the fossil boar war's rumble for every player
+#include "coop/creatures/wisp_zap_sync.h"   // the Thunder Wisp's zap for every player
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/photo_flash_sync.h"
 #include "coop/props/craft_sync.h"  // a workbench's crafting is the host's
@@ -321,6 +328,7 @@ void InstallLoadWatchers(coop::net::Session& session) {
     coop::explosion_sync::Install(&session);  // the birth seam on every Blueprint deferred spawn: a client's own explosions dissolve, from the load window on; also the request lane's session and client watches
     coop::explosion_parking::Install(&session);  // the explosion copy's parking watches: the four verbs, the rune check, the force narrowing (client session only)
     coop::weather_lightning::Install(&session);  // a strike a joiner's own load bears must not run whole: the mute, from the load window on
+    coop::rod_strike::Install(&session);  // a guest's lightning rod: its use and its strike
     coop::world_load_episode::InstallReplayWatch(session);
     coop::trash_native_hold::Install(&session);  // the join load's clumps held still at their spawn: a catch installed with the world would arm after the load
     coop::spawner_roll_intent::Install(&session);  // a client's spawner rolls refused at birth, from the load window on
@@ -395,6 +403,7 @@ void Install(coop::net::Session& session) {
     coop::puppet_identity::Install();  // a puppet's touch of a grunt, a trigger box or a dream box acts on no machine's player
     coop::scoop::Install(&session);  // a shovel's or rake's dig at a trash pile or a grave is the host's
     coop::erie_sync::Install(&session);  // the Erie family's standing world actors, on the world-actor lane
+    coop::hexpillar_sync::Install(&session);  // the basalt pillars: their growth, and the standing ones
     coop::roach_sync::Install(&session);  // roach infestation: host paged snapshots, client ordinal apply + consumption intents
     coop::owner_entity_sync::Install(&session);  // owner-entity lane: eyer per-peer owned + cross-peer display mirrors
     coop::hook_sync::Install(&session);  // hook lane: owner-phase stream + mirrors, and the ReceiveTick park they depend on
@@ -515,6 +524,7 @@ void Install(coop::net::Session& session) {
     coop::child_prop_break::Install(&session);  // a bunkhouse door's break: the broken and fireDamage watches
     coop::prop_pry_sync::Install(&session);  // a pried plank or radiator: the crowbarOpen watch
     coop::sleep_events::Install(&session);  // the eventer's sleep events: a client's wake and nightmare take them too
+    coop::velocity_stick::Install(&session);  // a thrown blade's stick: the velocityStuck watches
     coop::sleep_sync::Install(&session);  // who rests: each peer's rest state (client -> host -> clients) and the host's sleeping flag
     coop::sleep_rest::Install(&session);  // a rest at the native rate (a client's, or the host's by world.sleep_speedup): the sleep watches, and the factor on the body and effects
     coop::hunger_share::Install();  // the host's shared-hunger rule: written at the roster's and the rule's changes, a new body and an effect's end
@@ -537,7 +547,11 @@ void Install(coop::net::Session& session) {
     coop::screen_visit_sync::Install(&session);  // the main desk's visitors: the TARDIS's appear and the Duende's birth
     coop::alien_dropper_sync::Install(&session);  // the horde's saucer: its steps told, its help each player's
     coop::flesh_rain_sync::Install(&session);   // the flesh rain is the host's roll, and rains on every player
+    coop::church_state_sync::Install(&session);  // the angry church: the host's updEyes runs send its state
     coop::skele_chair_sync::Install(&session);  // the skeleton in the centre chair for every player
+    coop::skullzone_sync::Install(&session);  // the skull ritual: its zone's tick, Activate and bhole
+    coop::boar_war_sync::Install(&session);  // the fossil boar war's rumble for every player
+    coop::wisp_zap_sync::Install(&session);  // the Thunder Wisp's zap for every player
     coop::woodchipper_chip_sync::Install(&session);  // a woodchipper's chipping on every peer
     coop::photo_flash_sync::Install(&session);  // a camera's shutter and flash on every peer
     coop::door_dent_sync::Install(&session);  // a hit door's leaves stand where the host's do
@@ -679,7 +693,7 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:turbine"}; coop::turbine_sync::Tick(); }  // wind turbines: host ~1 Hz driver-float poll / client deferred-apply retry
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:woodchipper"}; coop::woodchipper_sync::Tick(); coop::soltomia_sync::Tick(); coop::kerfur_dress_sync::Tick(); }  // woodchippers: the host's intents and its changed chippers, the burn read once a second / the client's held states; the Omega outfit lane flushes its refusal log
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:generator"}; coop::generator_sync::Tick(); }  // portable generators: the host serves its senders' intents and sends the changes its watches announced / the client retries the states it holds
-    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:scoop"}; coop::scoop::Tick(); coop::erie_sync::Tick(); coop::prop_act_snowman::Tick(session); }  // a shovel's or rake's scoop: the host judges one queued ask a sender; the standing world actors of the Erie family and the snowmen are enrolled once
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:scoop"}; coop::scoop::Tick(); coop::erie_sync::Tick(); coop::prop_act_snowman::Tick(session); coop::hexpillar_sync::Tick(); }  // a shovel's or rake's scoop: the host judges one queued ask a sender; the standing world actors of the Erie family and the snowmen are enrolled once
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:glowstick"}; coop::glowstick_sync::Tick(); }  // a glowstick's stick: the sticks a player ended published, the waits for a struck prop retried
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:atv_host"}; coop::atv_host_sync::Tick(); }  // the ATVs' fuel, health and modules
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:alarm"}; coop::alarm_sync::Tick(); }  // base radar alarm, BOTH roles: host broadcasts changes, client forwards its own
@@ -703,6 +717,8 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:hacksaw_cut"}; coop::props::hacksaw_cut::Tick(); }  // a saw's cut is forgotten at a world change
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:prop_pry"}; coop::prop_pry_host::Tick(session); }  // HOST: judges one queued pry ask a tick a client (an empty queue costs one size check)
     coop::child_prop_break::Tick();  // HOST: serves one queued swing a tick a client (an empty queue costs one size check)
+    coop::velocity_stick::Tick(session);  // HOST: judges the queued blade-stick asks (an empty queue costs one size check)
+    coop::rod_strike::Tick();  // HOST: the guests' lightning rods (an empty queue costs one size check)
     coop::vent_crawler_sync::Tick();  // a client's crawl sounds as their times come
     coop::bucket_sync::Tick();  // the host's rows of the buckets that changed, a client's asks
     coop::printer_sync::Tick();  // the host's printed objects and where they rest, and a client's mirrors of the host's job
@@ -729,6 +745,9 @@ void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:window_draw_stream"}; coop::window_draw_stream::Tick(); }  // bay window: the host numbers and sends its draws, a client sends its own dabs and replays the host's
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:fridge_knock_sync"}; coop::fridge_knock_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:skele_chair_sync"}; coop::skele_chair_sync::Tick(); }
+    coop::skullzone_sync::Tick();  // CLIENT: a ritual cue owed while the zone was not here yet
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:boar_war_sync"}; coop::boar_war_sync::Tick(); }
+    { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:wisp_zap_sync"}; coop::wisp_zap_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:woodchipper_chip_sync"}; coop::woodchipper_chip_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:craft_sync"}; coop::craft_sync::Tick(); }
     { PP::Scope _s{PP::Bucket::Interactable}; ue_wrap::ScopedWalkTimer _w{"sync:detector_sync"}; coop::detector_sync::Tick(); }

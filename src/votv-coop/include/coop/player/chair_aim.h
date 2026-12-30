@@ -21,8 +21,12 @@ bool PressTaken(void* player, void* aimed);
 // In the pre of this player's own sit: seats it on the box of the same prop it looks at.
 void SeatAimed(const ue_wrap::script_gate::Call& sit);
 
-// After this player's sit or unsit: the prop it sits on is frozen, one it left is as it was.
+// After this player's sit or unsit: the prop it sits on is frozen, unless it drives it (coop/props/ride_claim); one it left is
+// as it was.
 void HoldStill(void* player);
+
+// The player drives `prop` now: held still here, it is let go.
+void LetMove(void* prop);
 
 void OnDisconnect();
 

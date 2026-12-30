@@ -239,6 +239,14 @@ bool YieldToLook(void* actor) {
     return true;
 }
 
+void GiveUpToAuthor(void* actor) {
+    Entry* const e = On() ? g_parked.Find(actor) : nullptr;
+    if (!e) return;
+    if (!e->yielded) GiveBody(actor);
+    g_parked.Erase(actor);
+    g_yielded.Erase(actor);
+}
+
 void Forget(void* actor) {
     coop::copy_lock::ReleaseProp(actor);
     g_parked.Erase(actor);

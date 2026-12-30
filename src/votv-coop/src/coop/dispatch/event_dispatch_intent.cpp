@@ -19,10 +19,6 @@
 #include "coop/creatures/roach_sync.h"    // CLIENT->HOST local roach consumption intent
 #include "coop/world/bed_fire.h"         // CLIENT->HOST a client's cigarette fire in the bed
 #include "coop/props/child_prop_break.h"  // a level building's child prop the host broke
-#include "coop/props/velocity_stick.h"  // a thrown blade's stick, the host's
-#include "coop/world/skullzone_sync.h"  // the skull ritual, the host's
-#include "coop/world/church_state_sync.h"  // the angry church's anger and harvests, the host's
-#include "coop/world/world_speed_sync.h"  // a time clock's world speed, the host's
 #include "coop/comms/ping.h"  // a player's ping
 #include "coop/creatures/nest_feed.h"  // a feed of Wolfgang's egg pile, the host's
 #include "coop/interactables/atv_authority.h"  // CLIENT->HOST an ATV seat or takeover request, judged by the host
@@ -40,6 +36,7 @@
 #include "coop/items/broom_stroke.h"
 #include "coop/comms/ping.h"  // CLIENT->HOST mark a spot; HOST->CLIENTS the mark
 #include "coop/world/arir_rep_sync.h"  // CLIENT->HOST a swing beside the following Ariral
+#include "coop/world/rod_strike.h"  // CLIENT->HOST where a guest's lightning rod struck
 #include "coop/world/explosion_request.h"  // CLIENT->HOST a shot and an explosion request, strictly checked and queued
 #include "coop/world/explosion_sync.h"  // CLIENT->HOST a shared prop's explosion, judged and made natively
 #include "coop/props/prop_act_fire_ask.h"  // CLIENT->HOST a light on a salt rocket, judged and performed on the host
@@ -297,6 +294,19 @@ bool HandleIntentEvent(net::Session& session,
         }
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::arir_rep_sync::OnSwingAsk(msg.senderPeerSlot, p);
+        break;
+    }
+    case net::ReliableKind::RodStrikeAsk: {
+        // CLIENT->HOST: where this client's lightning rod struck. Never relayed; coop/world/rod_strike judges it.
+        net::RodStrikeAskPayload p{};
+        if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
+            msg.payloadLen != sizeof(p)) {
+            UE_LOGW("event_feed: RodStrikeAsk dropped (role, slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::rod_strike::OnAsk(msg.senderPeerSlot, p);
         break;
     }
     case net::ReliableKind::AtvExplodeRequest: {
@@ -584,58 +594,6 @@ bool HandleIntentEvent(net::Session& session,
         else coop::nest_feed::OnAnswer(p.eid, p.eaten != 0);
         break;
     }
-    case net::ReliableKind::ChurchState: {  // HOST->CLIENT -- the angry church's state (coop/world/church_state_sync)
-        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
-            msg.payloadLen != sizeof(net::ChurchStatePayload)) {
-            UE_LOGW("event_feed: ChurchState dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::ChurchStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::church_state_sync::OnState(p.angry != 0, p.harvests);
-        break;
-    }
-    case net::ReliableKind::WorldSpeed: {  // HOST->CLIENT -- a time clock's world speed (coop/world/world_speed_sync)
-        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
-            msg.payloadLen != sizeof(net::WorldSpeedPayload)) {
-            UE_LOGW("event_feed: WorldSpeed dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::WorldSpeedPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::world_speed_sync::OnState(p.speed);
-        break;
-    }
-    case net::ReliableKind::SkullzoneState: {  // HOST->CLIENT -- the skull ritual's state (coop/world/skullzone_sync)
-        if (session.role() != net::Role::Client || msg.senderPeerSlot != 0 ||
-            msg.payloadLen != sizeof(net::SkullzoneStatePayload)) {
-            UE_LOGW("event_feed: SkullzoneState dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
-                    static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::SkullzoneStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::skullzone_sync::OnState(p.state);
-        break;
-    }
-    case net::ReliableKind::VelocityStick:       // HOST->CLIENT -- a thrown blade's stick or unstick, the host's
-    case net::ReliableKind::VelocityStickAsk: {  // CLIENT->HOST -- this client's blade stuck (coop/props/velocity_stick)
-        const bool ask = msg.kind == net::ReliableKind::VelocityStickAsk;
-        const bool fromOk = ask ? (session.role() == net::Role::Host && msg.senderPeerSlot >= 1 &&
-                                   msg.senderPeerSlot < net::kMaxPeers)
-                                : (session.role() == net::Role::Client && msg.senderPeerSlot == 0);
-        if (!fromOk || msg.payloadLen != sizeof(net::VelocityStickPayload)) {
-            UE_LOGW("event_feed: %s dropped (role, sender slot %d or length %zu)", ask ? "VelocityStickAsk" : "VelocityStick",
-                    msg.senderPeerSlot, static_cast<size_t>(msg.payloadLen));
-            break;
-        }
-        net::VelocityStickPayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        coop::velocity_stick::OnStick(p, static_cast<uint8_t>(msg.senderPeerSlot), ask);
-        break;
-    }
     case net::ReliableKind::FireAsk: {  // CLIENT->HOST -- a client's cigarette fire in the bed; the host judges and
                                         // starts its own (coop/world/bed_fire).
         if (session.role() != net::Role::Host || msg.senderPeerSlot < 1 || msg.senderPeerSlot >= net::kMaxPeers ||
@@ -654,8 +612,8 @@ bool HandleIntentEvent(net::Session& session,
                                               // nearest roach and the next RoachState converges
                                               // every peer. Role/sender validation lives in
                                               // roach_sync::OnConsumedIntent.
-        if (msg.payloadLen < sizeof(net::RoachConsumedPayload)) {
-            UE_LOGW("event_feed: RoachConsumed payload too short (%zu < %zu)",
+        if (msg.payloadLen != sizeof(net::RoachConsumedPayload)) {
+            UE_LOGW("event_feed: RoachConsumed payload of the wrong size (%zu, not %zu)",
                     static_cast<size_t>(msg.payloadLen), sizeof(net::RoachConsumedPayload));
             break;
         }

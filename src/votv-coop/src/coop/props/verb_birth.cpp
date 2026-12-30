@@ -24,10 +24,6 @@ namespace EL = coop::element;
 namespace sg = ue_wrap::script_gate;
 
 UE_FACT_FN(kRowBroken, "verb_birth", nullptr, L"broken", AnyClass);
-// A mining hit: the veins (the iron vein inherits the coal vein's) and the two crystals that drop their ore by it.
-UE_FACT_FN(kRowMinedCoal, "verb_birth", L"prop_coalVein_C", L"damageByPlayer", Declared);
-UE_FACT_FN(kRowMinedRad, "verb_birth", L"prop_radCrystal_C", L"damageByPlayer", Declared);
-UE_FACT_FN(kRowMinedQuartz, "verb_birth", L"prop_radCrystal_quartz_C", L"damageByPlayer", Declared);
 // A dough ball shaped by a hit: its products.
 UE_FACT_FN(kRowShapedDough, "verb_birth", L"prop_doughball_C", L"damageByPlayer", Declared);
 UE_FACT_FN(kRowAction, "verb_birth", nullptr, L"actionOptionIndex", AnyClass);
@@ -42,7 +38,7 @@ UE_FACT_FN(kRowPlankCut, "verb_birth", L"customPlank_C", L"Cut", Declared);
 UE_FACT_FN(kRowPinecones, "verb_birth", L"pineconeSpawner_C", L"ReceiveTick", Declared);
 constexpr int kTag = 0x56424930;   // 'VBI0'
 constexpr int kTagAmbient = 0x56424931;
-const ue_wrap::facts::Function* const kRows[] = {&kRowBroken, &kRowMinedCoal, &kRowMinedRad, &kRowMinedQuartz, &kRowShapedDough, &kRowAction, &kRowUsedOn, &kRowSlice, &kRowFuel, &kRowGrab, &kRowPlankCut};
+const ue_wrap::facts::Function* const kRows[] = {&kRowBroken, &kRowShapedDough, &kRowAction, &kRowUsedOn, &kRowSlice, &kRowFuel, &kRowGrab, &kRowPlankCut};
 
 coop::net::Session* g_session = nullptr;
 bool g_watched = false;

@@ -4,6 +4,7 @@
 
 #include "coop/building/building_nail.h"   // Pinned: a nail holds the prop to the world
 #include "coop/comms/peer_action_feed.h"  // the line that names the holder
+#include "coop/dev/building_state_drill.h"  // the nail guard's reds
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/local_streams.h"    // CurrentHoldGen, LastHeldActor: this peer's own hold
@@ -47,9 +48,11 @@ bool     g_haveOwnRefused = false;
 // The hold a client's wait was said for, per slot, so a stream of poses logs one line.
 std::array<uint16_t, coop::net::kMaxPeers> g_waitSaidGen{};
 // HOST: a hold's nail answer, read once per hold of a prop: every pose of the hold asks, and the read walks the nails.
+bool GuardArm(coop::dev::building_state_drill::Arm arm) { return coop::dev::building_state_drill::CurrentArm() == arm; }  // [dev]
 struct PinMemo { uint16_t gen = 0; void* actor = nullptr; bool pinned = false; };
 std::array<PinMemo, coop::net::kMaxPeers> g_pinMemo{};
 bool PinnedForHold(int slot, uint16_t holdGen, void* actor) {
+    if (GuardArm(coop::dev::building_state_drill::Arm::NailGuardHoldOff)) return false;
     PinMemo& m = g_pinMemo[static_cast<size_t>(slot)];
     if (m.gen != holdGen || m.actor != actor) m = PinMemo{holdGen, actor, coop::building_nail::Pinned(actor)};
     return m.pinned;
@@ -101,7 +104,8 @@ bool IsArbitrated(void* actor) {
 bool AdmitLocalGrab(void* localPlayer, void* actor) {
     UE_ASSERT_GAME_THREAD("prop_hold_claim::AdmitLocalGrab");
     if (!g_session.load(std::memory_order_acquire) || !IsArbitrated(actor)) return true;
-    if (coop::building_nail::Pinned(actor)) {   // a nail pins it to the world: the host would refuse the hold (issue #88)
+    if (coop::building_nail::Pinned(actor) && !GuardArm(coop::dev::building_state_drill::Arm::NailGuardHost) &&
+        !GuardArm(coop::dev::building_state_drill::Arm::NailGuardHoldOff)) {   // a nail pins it to the world: the host would refuse the hold
         ue_wrap::engine::ReleaseMainPlayerGrabIfHolding(localPlayer, actor);
         Notice(-1, localPlayer);
         ++g_localLetGo;
@@ -125,7 +129,7 @@ bool AdmitRemoteHold(int slot, uint16_t holdGen, const coop::net::WireKey& key, 
     if (!IsArbitrated(actor)) return true;
 
     if (s->role() == coop::net::Role::Host) {
-        const bool pinned = PinnedForHold(slot, holdGen, actor);   // a nail pins it to the world (issue #88)
+        const bool pinned = PinnedForHold(slot, holdGen, actor);   // a nail pins it to the world
         const int holder = pinned ? coop::net::kHoldRefusedPinned
                            : coop::prop_hold::HostHolds(actor) ? 0
                                                                : coop::remote_prop::DrivingSlotOf(actor, slot);

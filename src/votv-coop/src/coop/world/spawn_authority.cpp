@@ -525,7 +525,7 @@ constexpr Row kRows[] = {
     {&kRowPossessAllKerfus, "kerfusPossessor.possssss"},
     {&kRowManualMurderfur, "kerfusPossessor.manualSpawnMurderfur"},
     {&kRowFleshroomSpit, "gap.fleshroom.spitOut"},
-    {&kRowGhostcarBox, "gap.ghostcarSpawner.box"},
+    {&kRowGhostcarBox, "ghostcarSpawner.box"},
     {&kRowTardisSphere, "tardis.sphere"},
     // The Easter event (coop/world/easter_sync).
     {&kRowEasterZoneTick, "easter.zoneTick"},
@@ -632,7 +632,7 @@ std::atomic<bool> g_watched{false};
 // drill's (entity_gaps_off) the `gap.` rows, the Cookier drill's (`rows`) the Cookier's two runs, the visitors drill's
 // (`screen_visit_sphere_off`) the TARDIS's sphere, the strike drill's (`own_roll`) the church's lightning roll, the Erie
 // drill's (`erie_rows_off`) the Erie family's, the hole drill's (`throw`) the Igetis's throw, the
-// lake glow drill's (lake_glow_roll_off) the gamemode's roll of it. Read once, at the install.
+// lake glow drill's (lake_glow_roll_off) the gamemode's roll of it, the ghost car drill's (`box`) its box. Read once, at the install.
 bool LeftOutByRedArm(const char* tag) {
     const bool fixtureRow = std::strcmp(tag, "hexahiveSpawner.ReceiveTick") == 0 || std::strcmp(tag, "beehiveSpawner.spawn") == 0;
     const bool creatureRow = std::strcmp(tag, "deerSpawner.ReceiveTick") == 0 || std::strcmp(tag, "treeSpawner.ReceiveTick") == 0;
@@ -660,6 +660,8 @@ bool LeftOutByRedArm(const char* tag) {
     static const bool tardisArm = coop::config::ResolveFlag(::coop::config_registry::rows::screen_visit_sphere_off);
     static const bool strikeArm = coop::config::ResolveEnum(::coop::config_registry::rows::strike_red) == "own_roll";
     if (strikeArm && std::strcmp(tag, "outsideChurch.fireLightningAtPlayer") == 0) return true;
+    static const bool ghostcarArm = coop::config::ResolveEnum(::coop::config_registry::rows::ghost_car_red) == "box";
+    if (ghostcarArm && std::strcmp(tag, "ghostcarSpawner.box") == 0) return true;
     static const bool erieArm = coop::config::ResolveFlag(::coop::config_registry::rows::erie_rows_off);
     if (erieArm && std::strncmp(tag, "erie", 4) == 0) return true;
     if (std::strncmp(tag, "easter.", 7) == 0 && coop::dev::easter_red::Is(coop::dev::easter_red::Red::Rows)) return true;

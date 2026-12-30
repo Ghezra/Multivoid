@@ -9,7 +9,6 @@
 #include "coop/net/session.h"
 #include "coop/net/wire_key_util.h"
 #include "coop/props/bucket_sync.h"   // a bucket's fill and pour asks, the host's
-#include "coop/props/open_container_sync.h"
 #include "coop/props/doll_sync.h"
 #include "coop/props/fishing_sync.h"  // a fishing rod's line, bait and catch, every player's
 #include "coop/props/arir_gun_sync.h"  // an arir gun's beam, every player's
@@ -197,15 +196,6 @@ bool HandleForkPropEvent(net::Session& session, const net::Session::ReliableMess
             }
             ::coop::prop_rest_sync::OnPose(p);
         }
-        break;
-    }
-    case net::ReliableKind::OpenContainerState: {
-        // HOST->ALL an open container's glued props (coop/props/open_container_sync). Exact length, a count it can hold.
-        if (session.role() != net::Role::Client || msg.payloadLen != sizeof(net::OpenContainerStatePayload)) break;
-        net::OpenContainerStatePayload p{};
-        std::memcpy(&p, msg.payload, sizeof(p));
-        if (!p.containerEid || p.count > net::kOpenContainerItems) break;
-        ::coop::open_container_sync::OnState(p);
         break;
     }
     case net::ReliableKind::WireAsk: {

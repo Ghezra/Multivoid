@@ -180,6 +180,7 @@ struct Rig {
     bool visible = true;
 };
 std::map<void*, Rig> g_rigs;
+bool g_lastWaited = false;  // the last Apply waited on a class still loading
 
 // The ragdoll drill's reds: `none` puts no outfit on, `stay` leaves it where it was put on, `gamer` paints a Gamer body once.
 bool OutfitRed(const char* red) {
@@ -384,6 +385,7 @@ void StepFx(void* bodyActor, const ue_wrap::FVector& pos, bool localBody) {
 }  // namespace
 
 bool Apply(void* bodyActor, const std::string& skinName) {
+    g_lastWaited = false;
     if (!bodyActor) return true;
     SweepDeadRigs();
 
@@ -435,6 +437,7 @@ bool Apply(void* bodyActor, const std::string& skinName) {
     if (!variantClass) variantClass = baseClass;
     // A class still loading is built on a later apply, not walked now.
     if (ue_wrap::scs_rig::StillLoading(baseClass) || ue_wrap::scs_rig::StillLoading(variantClass)) {
+        g_lastWaited = true;
         static uint32_t s_waits = 0;
         if (++s_waits <= 3) UE_LOGI("skin_effects: '%s' -- its kerfur class is still loading; the rig waits", skinName.c_str());
         return false;
@@ -537,6 +540,8 @@ bool Apply(void* bodyActor, const std::string& skinName) {
     g_rigs.emplace(bodyActor, std::move(rig));
     return true;
 }
+
+bool TakeWaited() { return std::exchange(g_lastWaited, false); }
 
 bool NeedsReapply(void* bodyActor) {
     const auto it = g_rigs.find(bodyActor);

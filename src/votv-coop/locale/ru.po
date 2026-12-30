@@ -3930,7 +3930,7 @@ msgstr "Хост не может напечатать эту модель."
 msgid "That is not available right now."
 msgstr "Это сейчас недоступно."
 
-#: src/coop/building/building_ask.cpp
+#: src/coop/building/build_place.cpp
 msgid "That is too far away to build."
 msgstr ""
 
@@ -4321,7 +4321,7 @@ msgstr "Хост не смог принять соединение."
 msgid "The host could not be asked; try again."
 msgstr "Не удалось обратиться к хосту; повторите попытку."
 
-#: src/coop/building/building_ask.cpp
+#: src/coop/building/build_place.cpp
 msgid "The host could not build that."
 msgstr ""
 
@@ -5159,7 +5159,7 @@ msgstr "Слишком далеко, чтобы это разместить."
 msgid "Too fast -- wait a moment."
 msgstr "Слишком быстро -- подождите немного."
 
-#: src/coop/building/building_ask.cpp src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
+#: src/coop/building/build_place.cpp src/coop/props/container_act_request.cpp src/coop/props/prop_act_lines.cpp
 msgid "Too many actions at once, try again."
 msgstr "Слишком много действий сразу, повторите попытку."
 
@@ -5741,8 +5741,8 @@ msgstr "Пока вы лежите, это сделать нельзя."
 msgid "You can't do that with this item."
 msgstr "Этим предметом так сделать нельзя."
 
-#: src/coop/building/building_ask.cpp
-msgid "You can't nail something that is held or moving."
+#: src/coop/building/build_place.cpp
+msgid "You can't nail something that is being held."
 msgstr ""
 
 #: src/coop/props/prop_tool_flags.cpp src/coop/props/remover_request.cpp

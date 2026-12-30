@@ -151,8 +151,8 @@ runs it on, so a mid-walk joiner's own Cookier walked too, its cookies its own; 
 (`coop/dev/cookier_drill`; red `cookier_walk_off`: no Cookier on a client).
 
 The eventer's salt pile (`saltpile_C`, the `salt` row) and its jumping alien (`alienJump_C`, the `alienJump` prank) are
-catch outputs on the world-actor lane, and the oil prank's spawners (`oilStainSpawn_C`) are a catch source for their
-stains (`grime_oil_C`), so each crosses as the host's; a stain's wipe converges by place on the grime lane. A client's
+catch outputs on the world-actor lane, so each crosses as the host's. The oil prank's stains (`oilStainSpawn_C` leaves a
+`grime_oil_C`) ride the spill lane as blood does ([devices.md](devices.md); `oil_drill`). A client's
 alien runs none of its own begin play, box or throw (`coop/world/spawn_authority`): the host sends its show (EventCue 145,
 `coop/world/prank_sync`) and only the host's throws, at the host's camera. The Ariral that fuels and mends the ATV is
 caught at its spawn. `[V]` (`coop/dev/entity_probe`, `pranks`, three peers: the salt pile and the six oil stains on both
@@ -203,7 +203,9 @@ red: the client's `event_cue_send_off`); its rig proof is owed `[?]`.
 
 The wandering church's roll to a new place runs on the host alone (a client's tick and `tp` are refused,
 `coop/world/spawn_authority`), and the host sends its place and turn at each move and to a joiner (EventCue 147 and 148,
-`coop/world/prank_sync`), which a client's church takes. The angry church's storm, anger, truck and player strikes and
+`coop/world/prank_sync`), which a client's church takes. The angry church's
+anger and harvests are told at each run of the host's `updEyes` and to a joiner (EventCue 204,
+`coop/world/church_state_sync`; `church_drill`, red `church_sync_off`), so its eyes show the host's; its storm, anger, truck and player strikes and
 its herb's harvest, the protection volume's strikes on the pawns in it and the meat eater's carcass roll run on the host
 alone too. A green fire's spawner rolls on the host, a catch source whose fire is a world actor on every client; a
 client's fire neither ignites nor goes out on its own, and the host's end crosses. `[V]` (`coop/dev/entity_probe`,
@@ -338,6 +340,17 @@ within 100 m of the spot, or had in view in the last 5 s (its streamed eye and a
 player stays the game's check. `[V]` (`coop/dev/week2_drill`, arm `shrimp`, red `week2_red=shrimp_open`: a shrimp beside
 slot 1 was eaten within 15 s before and kept after; one 150 m from every player was eaten once, by the host, and all three
 peers ended on the same 2 shrimps and 9 empty packs, where before they ended on 10 and 11).
+
+## The skull ritual and the boar war
+
+The skull ritual (`skullzone_C`, its zone counting the `prop_sskull` in its sphere) is the host's
+(`coop/world/skullzone_sync`): a client's zone tick, `Activate` and `bhole` are cancelled, the host's activation and portal
+(EventCue 202 and 203) run the zone's own on each client, and a joiner is sent the ones the host's zone has reached. `[V]`
+(`coop/dev/skullzone_drill`: `host`, `client`, `join`; reds `skullzone_off`, `skullzone_join_off`).
+
+The fossil boar war (`event_fossilBoarWar_C`) runs on the host. Past its one-second delay it spawns the hounds and boars and
+plays two 2D sounds and a 100 m camera shake; EventCue 156 carries its place (`coop/world/boar_war_sync`) and each client
+plays the same there. A joiner after it is sent none. `[V]` (`boar_war_drill`, red `boar_war_rumble_off`).
 
 ## The Ariral's float
 

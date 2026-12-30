@@ -4,6 +4,7 @@
 
 #include "coop/comms/chat_feed.h"
 #include "coop/player/chair_seat.h"
+#include "coop/props/ride_claim.h"
 
 #include "ue_wrap/actors/prop.h"
 #include "ue_wrap/actors/prop_flags.h"
@@ -76,11 +77,16 @@ void SeatAimed(const ue_wrap::script_gate::Call& sit) {
 void HoldStill(void* player) {
     void* on = nullptr;
     if (!E::ReadMainPlayerSittingOn(player, on) || (on && ue_wrap::atv::IsAtv(on))) on = nullptr;
+    if (on && coop::ride_claim::DrivenSeat(player) == on) on = nullptr;   // a frozen sled goes nowhere
     if (on && g_frozen.Get() == on) return;
     Unfreeze();
     if (!on || ue_wrap::prop::IsFrozen(on)) return;
     g_wasStatic = ue_wrap::prop::IsStatic(on);
     if (ue_wrap::prop::CallSetPropProps(on, g_wasStatic, true, false, false)) g_frozen.Set(on);
+}
+
+void LetMove(void* prop) {
+    if (prop && g_frozen.Get() == prop) Unfreeze();
 }
 
 void OnDisconnect() {

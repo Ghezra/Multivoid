@@ -106,7 +106,7 @@ const NoReplayRow kNoReplayRows[] = {
     { "atvFuel", "prank special: the ATV lane, its Ariral the catch" }, { "atvFix", "prank special: the ATV lane, its Ariral the catch" },
     { "poisonFood", "prank special (prop lane)" }, { "expDrive", "prank special (prop lane)" },
     { "cookiebox", "prank special (prop lane)" }, { "trashPiles", "prank special (prop lane)" },
-    { "vaccine", "prank special (prop lane)" }, { "oil", "prank special: its stains the world-actor lane (oilStainSpawn_C EX-catch)" },
+    { "vaccine", "prank special (prop lane)" }, { "oil", "prank special (spill lane: its stains)" },
     { "begos", "prank special (prop lane)" }, { "gascans", "prank special (prop lane)" },
     { "bombBox", "prank special (prop lane)" },
     { "rockThrow", "rockThrower_C, host-only, served the nearest player (hunt_target); its rocks the prop lane" },

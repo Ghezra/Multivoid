@@ -5,6 +5,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/award_drill.cpp
     src/coop/dev/atm_drill.cpp
     src/coop/dev/chair_drill.cpp
+    src/coop/dev/break_blast_drill.cpp
     src/coop/dev/charger_drill.cpp
     src/coop/dev/charger_drill_guest.cpp
     src/coop/dev/charger_drill_host.cpp
@@ -13,4 +14,5 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/easter_red.cpp
     src/coop/dev/float_drill.cpp
     src/coop/dev/snowman_drill.cpp
+    src/coop/dev/ride_drill.cpp
 )

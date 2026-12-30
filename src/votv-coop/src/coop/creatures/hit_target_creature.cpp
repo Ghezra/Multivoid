@@ -15,6 +15,7 @@
 #include "coop/player/hit_intent.h"
 #include "coop/world/hexpillar_sync.h"
 #include "coop/world/world_actor_sync.h"
+#include "ue_wrap/world/hexpillar.h"
 
 #include "ue_wrap/actors/int_objects.h"
 #include "ue_wrap/actors/zombie.h"
@@ -74,7 +75,7 @@ void Predict(void* mirror, const FVector& hitLoc) {
 bool IsHittableWorldActor(void* actor) {
     if (!actor) return false;
     const auto& name = R::NameOf(R::ClassOf(actor));
-    return R::NameEquals(name, coop::hexpillar_sync::kPillarClass) || R::NameEquals(name, coop::nisse_sync::kNisseClass) ||
+    return (R::NameEquals(name, ue_wrap::hexpillar::kClass) && !coop::hexpillar_sync::dev::Red("claim")) || R::NameEquals(name, coop::nisse_sync::kNisseClass) ||
            R::NameEquals(name, coop::birch_sync::kBirchClass);
 }
 

@@ -12,6 +12,8 @@
 #include "coop/config/config.h"
 #include "coop/dev/arir_rep_drill.h"
 #include "coop/dev/atv_gate_drill.h"
+#include "coop/dev/ghost_car_drill.h"
+#include "coop/dev/madness_drill.h"
 #include "coop/dev/atv_cut_drill.h"
 #include "coop/dev/atv_engine_drill.h"
 #include "coop/dev/atv_riders_drill.h"
@@ -22,8 +24,11 @@
 #include "coop/dev/drive_deny_drill.h"
 #include "coop/dev/roach_drill.h"
 #include "coop/dev/npc_rest_drill.h"
+#include "coop/dev/build_place_drill.h"
 #include "coop/dev/roll_drill.h"
+#include "coop/dev/rod_strike_drill.h"
 #include "coop/dev/rows_drill.h"
+#include "coop/dev/wolfgang_drill.h"
 #include "coop/dev/access_drill.h"
 #include "coop/dev/a1_drill.h"
 #include "coop/dev/births_drill.h"
@@ -37,6 +42,7 @@
 #include "coop/dev/skins_screen_drill.h"
 #include "coop/dev/catalog_drill.h"
 #include "coop/dev/guest_skin_drill.h"
+#include "coop/dev/hexpillar_drill.h"
 #include "coop/dev/server_skin_drill.h"
 #include "coop/dev/wisp_drill.h"
 #include "coop/dev/dish_server_drill.h"
@@ -395,6 +401,8 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIfEnum(coop::config_registry::rows::ufo_drill, "UFO drill", &UfoDrillThread, role);
     // The Arirals' reputation: the host leads and judges.
     SpawnIfEnum(coop::config_registry::rows::arir_rep_drill, "arir rep drill", &coop::dev::arir_rep_drill::Thread, role);
+    // A guest's lightning rod: the host leads and judges.
+    SpawnIfEnum(coop::config_registry::rows::rod_strike_drill, "rod strike drill", &coop::dev::rod_strike_drill::Thread, role);
     // The black orb: the host judges each encounter, a client's copy runs its part.
     SpawnIfEnum(coop::config_registry::rows::orb_drill, "orb drill", &OrbDrillThread, role);
     if (!cfg::ResolveString(coop::config_registry::rows::wisp_drill).empty()) {
@@ -418,7 +426,8 @@ void SpawnEnvGatedTests(coop::net::Role role) {
         UE_LOGI("harness: rows_drill set (%s) -- spawning rows drill thread", RoleStr(role));
         if (HANDLE h = ::CreateThread(nullptr, 0, &coop::dev::rows_drill::Thread, nullptr, 0, nullptr)) ::CloseHandle(h);
     }
-    // A guest's lay and take-up of rugs and posters: the host leads and judges.
+    // A guest's walls and nails, and its lay and take-up of rugs and posters: the host leads and judges.
+    SpawnIfEnum(coop::config_registry::rows::build_place_drill, "build place drill", &coop::dev::build_place_drill::Thread, role);
     SpawnIfEnum(coop::config_registry::rows::roll_drill, "roll drill", &coop::dev::roll_drill::Thread, role);
     // A password changed while the game runs: who the host admits, who stays, what the list says.
     SpawnIfRow(coop::config_registry::rows::access_drill, "access drill", &coop::dev::access_drill::Thread, role);
@@ -437,6 +446,14 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     // A guest's own skin file, given to the others by the host.
     SpawnIfEnum(coop::config_registry::rows::guest_skin_drill, "guest skin drill", &coop::dev::guest_skin_drill::Thread,
                 role);
+    // The ghost car: one for every player, and its hit reaches the player it hit.
+    SpawnIfEnum(coop::config_registry::rows::ghost_car_drill, "ghost car drill", &coop::dev::ghost_car_drill::Thread, role);
+    // The madness combat event: begun, fought and ended by every player, and joined.
+    SpawnIfEnum(coop::config_registry::rows::madness_drill, "madness drill", &coop::dev::madness_drill::Thread, role);
+    // Wolfgang: its body, its hunt, a cave of the guest's own, its young and its end.
+    SpawnIfEnum(coop::config_registry::rows::wolfgang_drill, "wolfgang drill", &coop::dev::wolfgang_drill::Thread, role);
+    // The basalt pillars: dug, grown, struck and joined.
+    SpawnIfEnum(coop::config_registry::rows::hexpillar_drill, "hexpillar drill", &coop::dev::hexpillar_drill::Thread, role);
     // The earth teleport: the host's black hole reaches a client's sky, and a joiner's at its ready edge.
     SpawnIfEnum(coop::config_registry::rows::sky_tp_drill, "sky tp drill", &SkyTpDrillThread, role);
     // The robot cleaner: the host runs it, a client's press is asked of the host, its copies follow the drive.

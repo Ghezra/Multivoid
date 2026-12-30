@@ -50,7 +50,8 @@ N::Session* g_session = nullptr;
 bool g_applying = false;
 Counts g_counts;
 
-bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host && g_session->connected(); }
+// With nobody connected too: a save keeps no wire's ends, so a joiner's are tied again from what was noted as each was drawn.
+bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client && g_session->connected(); }
 
 bool DrawAskOff() {
@@ -225,8 +226,7 @@ void OnAttachBPost(const sg::Call& c) {
     const bool have = TakeCapture(wire, cap);
     if (!R::IsLive(wire)) return;
     if (!have || !cap.okA || !g_okB) {
-        UE_LOGI("wire_sync: HOST a wire to something no other player can name -- taken down");
-        Destroy(wire);
+        UE_LOGI("wire_sync: HOST a wire to something no other player can name -- it stays the host's alone");
         return;
     }
     HostRecord(wire, cap.a, g_endB, 0xFF, 0);
@@ -413,11 +413,9 @@ Made MakeBorn(const N::WireBornPayload& in) {
     void* const ea = EndActor(in.a);
     void* const eb = EndActor(in.b);
     if (void* const have = FindWire(key)) {
-        void** const aa = Field<void*>(have, L"actor_a");
-        void** const ab = Field<void*>(have, L"actor_b");
-        if (aa && ab && *aa == ea && *ab == eb && ea && eb) return Made::Here;
-        // A copy under the key whose ends are not this world's copies of the host's (a joiner's save held the wire but
-        // not the props it ends on): taken down, and made again from the host's word.
+        if (RunsBetween(have, in.a, in.b)) return Made::Here;
+        // The loose copy a joiner's save load leaves (no save keeps a wire's ends): taken down, and made again from the
+        // host's word.
         UE_LOGI("wire_sync: CLIENT wire %s here is not on the host's ends -- made again", key.c_str());
         Destroy(have);
         ForgetWires();
@@ -451,6 +449,7 @@ void HostRecord(void* wire, const N::WireEnd& a, const N::WireEnd& b, uint8_t as
         return;
     }
     g_cutKeys.erase(key);
+    if (g_born.size() >= kMaxBorn) std::erase_if(g_born, [](const Born& w) { return !FindWire(w.key); });  // gone with an end
     if (g_born.size() < kMaxBorn) g_born.push_back({key, a, b});
     NoteWire(key, wire);
     SendBorn({key, a, b}, asker, nonce, -1);

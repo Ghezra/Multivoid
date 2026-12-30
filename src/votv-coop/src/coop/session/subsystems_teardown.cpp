@@ -7,6 +7,7 @@
 #include "coop/props/scoop.h"  // a shovel's or rake's dig at a trash pile or a grave is the host's
 #include "coop/creatures/erie_carry.h"
 #include "coop/creatures/erie_sync.h"  // the Erie family's world actors
+#include "coop/world/hexpillar_sync.h"
 #include "coop/element/registry.h"  // ReportBandPeaksAtSessionEnd
 #include "ue_wrap/core/gc_pin.h"
 #include "coop/element/death_seam.h"  // Drain and DropRecorded around a host's last-peer teardown
@@ -161,6 +162,7 @@
 #include "coop/interactables/verb_lanes.h"  // the interactable lanes on a device's own verbs, at the script gate
 #include "coop/creatures/kerfus_lanes.h"  // the plain kerfur: its brain on the host, its state and drive, its verbs
 #include "coop/creatures/served_player.h"  // an actor the host runs for a client reads that client as its player
+#include "coop/world/rod_strike.h"         // a guest's lightning rod
 #include "coop/world/storm_target.h"       // one lightning roll, one player
 #include "coop/items/broom_push.h"
 #include "coop/save/save_notice.h"
@@ -205,7 +207,11 @@
 #include "coop/world/fridge_knock_sync.h"  // the basement fridge's knocks are the host's
 #include "coop/world/alien_dropper_sync.h"  // the horde's saucer, the host's
 #include "coop/world/flesh_rain_sync.h"    // the host's flesh rain on every player
+#include "coop/world/church_state_sync.h"  // the angry church
 #include "coop/world/skele_chair_sync.h"   // the skeleton in the centre chair for every player
+#include "coop/world/skullzone_sync.h"     // the skull ritual
+#include "coop/world/boar_war_sync.h"   // the fossil boar war's rumble for every player
+#include "coop/creatures/wisp_zap_sync.h"   // the Thunder Wisp's zap for every player
 #include "coop/interactables/woodchipper_chip_sync.h"
 #include "coop/props/photo_flash_sync.h"
 #include "coop/props/craft_sync.h"  // a workbench's crafting is the host's
@@ -227,19 +233,11 @@
 #include "coop/creatures/scout_target.h"   // the Rozital scouts hunt and pin any player
 #include "coop/world/flyover_sync.h"    // the sixth week's flyovers on every machine
 #include "coop/creatures/firetank_sync.h"  // the Firetank's flame on every machine
-#include "coop/creatures/wisp_zap_sync.h"  // the Thunder Wisp's zap on every machine
-#include "coop/world/madness_sync.h"        // the host's madness combat, every player in it
-#include "coop/world/boar_war_sync.h"      // the boar war's rumble on every machine
 #include "coop/world/sirenpost_sync.h"     // the siren post in one place for every player
 #include "coop/world/wanderer_sync.h"     // the ghost log, booth, sheet ghost and William in one place
 #include "coop/world/anomaly_ask.h"       // a client asks the host to run an Anomalous act
-#include "coop/world/hexpillar_sync.h"    // the basalt pillars are the host's
 #include "coop/creatures/nisse_sync.h"    // the Nisse are the host's
 #include "coop/props/child_prop_break.h"   // the broken child props
-#include "coop/props/velocity_stick.h"     // a thrown blade's stick
-#include "coop/world/skullzone_sync.h"     // the skull ritual
-#include "coop/world/church_state_sync.h"  // the angry church's state
-#include "coop/world/world_speed_sync.h"  // a time clock's world speed
 #include "coop/world/evil_ending_sync.h"  // the Evil's ending
 #include "coop/player/run_end_deliver.h"  // a delivered run-ending
 #include "coop/creatures/nest_feed.h"       // a feed of Wolfgang's egg pile
@@ -260,9 +258,7 @@
 #include "coop/props/verb_birth.h"  // what a client's verb on a shared prop makes is the host's
 #include "coop/voice/repeater_voice.h"  // a mic repeater's clip and stream are every player's
 #include "coop/props/garbage_gun_sync.h"
-#include "coop/props/open_container_sync.h"
 #include "coop/props/doll_sync.h"
-#include "coop/building/building_ask.h"
 #include "coop/props/prop_save_data.h"
 #include "coop/props/bucket_pour.h"  // a client's tipped bucket pours on the host
 #include "coop/props/rdrone_sync.h"  // the remote drone is the host's; a ridden sled its rider's to sync
@@ -393,6 +389,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::puppet_identity::OnDisconnect();  // the resolved classes and stubs, the grunt window
     coop::scoop::OnDisconnect();
     coop::erie_sync::OnDisconnect();
+    coop::hexpillar_sync::OnDisconnect();
     coop::roach_sync::OnDisconnect();  // drop snapshot assembly + tracked set + baselines
     coop::hook_sync::OnDisconnect();  // same, for every hook mirror, anchored included
     coop::skin_preview::OnDisconnect();  // despawn the skin-picture mannequin
@@ -450,6 +447,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::served_player::OnDisconnect();  // and every served robot's record: its seams disarm
     coop::murderfur_hunt::OnDisconnect();  // the murder kerfurs' hunts forgotten
     coop::storm_target::OnDisconnect();
+    coop::rod_strike::OnDisconnect();
     coop::broom_push::OnDisconnect();  // forget pushes not yet handed on
     coop::erie_carry::OnDisconnect();  // a carried Erie falls out of its puppet's hand
     coop::puppet_carry_drive::OnDisconnect();  // drop all puppet-held clump drives
@@ -481,7 +479,11 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::halloween_sync::OnDisconnect();
     coop::alien_dropper_sync::OnDisconnect();
     coop::flesh_rain_sync::OnDisconnect();
+    coop::church_state_sync::OnDisconnect();
     coop::skele_chair_sync::OnDisconnect();
+    coop::skullzone_sync::OnDisconnect();
+    coop::boar_war_sync::OnDisconnect();
+    coop::wisp_zap_sync::OnDisconnect();
     coop::woodchipper_chip_sync::OnDisconnect();
     coop::photo_flash_sync::OnDisconnect();
     coop::door_dent_sync::OnDisconnect();
@@ -509,7 +511,6 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::erie_hunt_sync::OnDisconnect();
     coop::world_relay_sync::OnDisconnect();
     coop::shared_scare_sync::OnDisconnect();
-    coop::building_ask::OnDisconnect();
     coop::wall_preview_sync::OnDisconnect();  // the previews shown
     coop::rdrone_sync::OnDisconnect();  // the drone states held and known, the sled ridden
     coop::bucket_pour::OnDisconnect();  // the blobs held, the budgets
@@ -519,16 +520,8 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::chair_aim::OnDisconnect();  // the seat this player held still
     coop::scout_target::OnDisconnect();
     coop::firetank_sync::OnDisconnect();
-    coop::wisp_zap_sync::OnDisconnect();
-    coop::boar_war_sync::OnDisconnect();
-    coop::madness_sync::OnDisconnect();
     coop::anomaly_ask::OnDisconnect();
-    coop::hexpillar_sync::OnDisconnect();
     coop::nisse_sync::OnDisconnect();
-    coop::velocity_stick::OnDisconnect();
-    coop::skullzone_sync::OnDisconnect();
-    coop::church_state_sync::OnDisconnect();
-    coop::world_speed_sync::OnDisconnect();
     coop::evil_ending_sync::OnDisconnect();
     coop::run_end_deliver::OnDisconnect();
     coop::nest_feed::OnDisconnect();

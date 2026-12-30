@@ -1,16 +1,15 @@
 // coop/world/madness_sync.h -- the madness combat event is the host's, and every player fights it.
 //
-// The console's madness.combat (a host command) spawns madnessCombatMaster_C: it gives five fun guns at player 0's
-// feet, shows a kill count and plays a track, rolls grunts (prop_grunt_C) within 50 m of player 0 at a rising rate,
-// and when the track ends shows the score, breaks every grunt and ends. HOST: the master's start is sent (EventCue
-// kCueMadnessStart); each of its five guns is made again at every ready client's feet; each grunt roll is one grunt
-// per zone, a zone being the players within 100 m of one another, the grunt made about one of its players and chasing
-// that player (the master's pawn read and the grunt's camera reads served that player, coop/creatures/served_player);
-// each kill sends the score and the track's end sends the end. CLIENT: the start spawns a copy of the master, which
-// shows the count and plays the track but rolls nothing (its tick, grunt roll and kill bonus refused) and whose own
-// guns end at their births; the score is counted up to the host's on its count, and the host's end runs the copy's
-// end. A player whose world is ready during the event joins it: its copy's track starts where the host's is and its
-// count at the host's, its zone rolls grunts, and it gets no guns. Game thread.
+// The console's madness.combat (a host command) spawns madnessCombatMaster_C: it gives five fun guns at player 0's feet,
+// shows a kill count and plays a track, rolls grunts (prop_grunt_C) within 50 m of player 0 at a rising rate, and when
+// the track ends shows the score, breaks every grunt and ends.
+// HOST: the master's start is sent; each ready client gets the five guns at its feet, once; a grunt roll is one grunt per
+// zone, a zone being the players within 100 m of one another, made about one of them and chasing that one
+// (coop/creatures/served_player); each kill sends the count and the track's end sends the end.
+// CLIENT: the start spawns a copy of the master, which shows the count and plays the track. It rolls nothing, its guns are
+// refused at their births, and only the host's word ends it. The copy must stand before any of the guns' copies: such a gun
+// destroys itself at its begin play in a world with no master. So a joiner is told the start ahead of the prop snapshot;
+// its track then plays from where the host's is. Game thread.
 
 #pragma once
 
@@ -23,28 +22,28 @@ struct EventCuePayload;
 
 namespace coop::madness_sync {
 
-inline constexpr uint32_t kCueMadnessStart = 160;  // no place; y: the seconds the host's track has played
+// The EventCue ids; the cue registry's ids are append-only.
+inline constexpr uint32_t kCueMadnessStart = 160;  // x: the seconds the host's event has run
 inline constexpr uint32_t kCueMadnessScore = 161;  // x: the host's kill count
 inline constexpr uint32_t kCueMadnessEnd = 162;    // x: the host's final kill count
 
 void Install(coop::net::Session* session);
+
+// HOST: the guns still owed. CLIENT: a count that came before the copy's own stood. Nothing to do while no event runs.
 void Tick();
+
+// A client's receiver: true when the cue was this lane's.
 bool OnCue(const coop::net::EventCuePayload& p);
+
+// HOST: the running event, to a joiner at its world-ready, ahead of the prop snapshot (coop/session/connect_replay).
+void SendJoin(int slot);
+
+// CLIENT: whether `source` is this machine's copy of the host's master, whose births coop/world/shared_births refuses.
+bool IsCopy(void* source);
+
 void OnDisconnect();
 
-// HOST: `slot`'s world is ready: during the event it is sent the start and the score (coop/session/fork_subsystems).
-void OnPeerWorldReady(int slot);
-
-// From coop/creatures/npc_world_enum's deferred-spawn catch: `spawned` was begun by `source`. HOST: a master's gun is
-// noted, to be made again at every client's feet. CLIENT: a gun its copy of the master made is noted, to end.
-void NoteSpawn(void* source, void* spawned, bool host);
-
-// [dev] the last grunt roll's zones, grunts served a client, guns made for clients, scores applied here.
-uint32_t DevZones();
-uint32_t DevGruntsServed();
-uint32_t DevGunCopies();
-uint32_t DevScoresApplied();
-// The players a new target may be, by slot bit: what the shared probe checks against who lives.
+// [dev] HOST: the players a grunt may be sent at now, a bit a slot.
 uint64_t DevTargets();
 
 }  // namespace coop::madness_sync

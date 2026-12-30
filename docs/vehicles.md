@@ -344,9 +344,10 @@ save's ATV, parked where the game's own unsit sets a player down 2 m above it.)
 The sled (`prop_sled_C`) is a seat: its `playerSit` binds the sitter's move keys to its pressed flags and turns its tick
 on, and the tick pushes the body for each flag, so a ride ran on the rider's machine alone and every other peer saw the
 sled stand. The rider's machine now claims it through the prop syncer (`coop/props/prop_syncer`, reason `Ride`) every
-tick it rides, watched from its own `playerSit` to its `playerUnsit` (`coop/props/rdrone_sync`): the host grants the
+tick it rides, watched from its own `playerSit` to its `playerUnsit` (`coop/props/ride_claim`): the host grants the
 claim and the rider's rows stream to every peer, or, when the host rides, the host's own drive streams them. On flat
-ground the push loses to friction; it slides on a slope or on the winter's ice.
+ground the push loses to friction; it slides on a slope or on the winter's ice. A chair is frozen while its player sits on
+it (`coop/player/chair_aim`); a seat its player drives, by its own keys or by a paddle in the hand, is not.
 
 The remote drone (`prop_rdrone_C`) hovers by its own tick while it is `active` and drains its `energy` (its cord
 charges it); the laptop's drone app flies it through `move(forward, rot, up)`, one frame's acceleration per slider
@@ -456,7 +457,7 @@ join window is not queued.
 
 | Concept | Files |
 |---|---|
-| the sled's ride and the remote drone | `coop/props/rdrone_sync`; the ride's syncer, `coop/props/prop_syncer`; `coop/dev/entity_probe` (`drone`) |
+| the sled's ride and the remote drone | `coop/props/ride_claim`, `coop/dev/ride_drill`; `coop/props/rdrone_sync`; the ride's syncer, `coop/props/prop_syncer`; `coop/dev/entity_probe` (`drone`) |
 | the lane | `coop/interactables/atv_sync`, `coop/interactables/atv_sync_internal.h`; `coop/interactables/atv_body` (this machine's own seat and carry against the table) |
 | the seat and syncer table, and the host's judgements | `coop/interactables/atv_authority` |
 | the corrector, the hit guard and the damage gate | `coop/interactables/atv_corrector`, `coop/interactables/atv_hit_guard`, `coop/interactables/atv_damage_gate` |

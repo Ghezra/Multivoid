@@ -6,8 +6,6 @@
 // up to 100. `move(forward, rot, up)` adds one frame's force (the body's flat forward times `forward`, plus `up`) and
 // turns `look` by `rot * dt` in world yaw. `upd` shows the blades, the audio and the glow for `active` and `charging`.
 // ui_laptop_C's drone sliders call `move` on each value change.
-// prop_sled_C: playerSit binds the sitter's move inputs to its pressed flags, turns its tick on and sets `player`;
-// playerUnsit undoes it. Its tick, with a `player` and no interface open, pushes the body for each pressed flag.
 
 #include "coop/props/rdrone_sync.h"
 
@@ -19,7 +17,6 @@
 #include "coop/net/protocol.h"
 #include "coop/net/refusal_tally.h"
 #include "coop/net/session.h"
-#include "coop/player/hand_item.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/player/roster_ledger.h"
@@ -36,7 +33,6 @@
 #include "ue_wrap/core/script_gate.h"
 #include "ue_wrap/core/types.h"
 #include "ue_wrap/engine/engine.h"
-#include "ue_wrap/engine/engine_mainplayer.h"
 #include "ue_wrap/facts/function_row.h"
 #include "ue_wrap/world/world_instances.h"
 
@@ -61,10 +57,7 @@ UE_FACT_FN(kRowTick, "rdrone_sync", L"prop_rdrone_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowAction, "rdrone_sync", L"prop_rdrone_C", L"actionOptionIndex", Declared);
 UE_FACT_FN(kRowMove, "rdrone_sync", L"prop_rdrone_C", L"move", Declared);
 UE_FACT_FN(kRowUpd, "rdrone_sync", L"prop_rdrone_C", L"upd", Declared);
-UE_FACT_FN(kRowSit, "rdrone_sync", L"prop_sled_C", L"playerSit", Declared);
-UE_FACT_FN(kRowUnsit, "rdrone_sync", L"prop_sled_C", L"playerUnsit", Declared);
 constexpr int kTagTick = 0x44524E01, kTagAction = 0x44524E02, kTagMove = 0x44524E03, kTagUpd = 0x44524E04;  // 'DRN'
-constexpr int kTagSit = 0x534C4401, kTagUnsit = 0x534C4402;                                                 // 'SLD'
 
 constexpr const wchar_t* kDroneClass = L"prop_rdrone_C";
 constexpr uint8_t kActSwitch = 8;
@@ -109,8 +102,6 @@ struct Known {
 };
 std::vector<Known> g_known;
 
-// The sled this peer's own player rides, from its playerSit to its playerUnsit.
-ue_wrap::CachedObjRef g_ridden;
 
 bool IsHost() { return g_session && g_session->running() && g_session->role() == N::Role::Host; }
 bool IsClient() { return g_session && g_session->running() && g_session->role() == N::Role::Client; }
@@ -249,23 +240,6 @@ void OnUpdPost(const sg::Call& c) {
     if (IsHost() && c.object && g_session->connected()) Publish(c.object, false);
 }
 
-// Every peer: its own player sat on a sled, or got up.
-void OnSitPost(const sg::Call& c) {
-    if (!c.object || !c.function || !c.locals) return;
-    static R::ParamOffset s_player(L"player");
-    const int32_t off = s_player.Of(c.function);
-    void* const player = off >= 0 ? *reinterpret_cast<void**>(c.locals + off) : nullptr;
-    if (!player || player != coop::players::Registry::Get().Local()) return;
-    g_ridden.Set(c.object);
-    UE_LOGI("rdrone_sync: this player sat on a sled -- its ride is this machine's to sync");
-}
-void OnUnsitPost(const sg::Call& c) {
-    if (c.object && g_ridden.Is(c.object)) {
-        g_ridden.Reset();
-        UE_LOGI("rdrone_sync: this player got off its sled -- the sled syncs on until it rests");
-    }
-}
-
 // CLIENT: the host's state on this copy, shown through the drone's own `upd`.
 bool TakeState(const N::RdroneStatePayload& p) {
     void* const drone = EL::LiveActorOfType(static_cast<EL::ElementId>(p.eid), EL::ElementType::Prop);
@@ -306,51 +280,6 @@ void SendPending() {
         else ++i;
 }
 
-// Every peer: its own player's ride is its to sync while it lasts.
-void ClaimRide() {
-    void* const sled = g_ridden.Get();
-    if (!sled) return;
-    static R::InstanceOffset s_player(L"player");
-    const int32_t off = s_player.Of(sled);
-    void* const rider = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(sled) + off) : nullptr;
-    if (!rider || rider != coop::players::Registry::Get().Local()) {
-        g_ridden.Reset();
-        return;
-    }
-    coop::prop_syncer::Claim(sled, N::PropSyncReason::Ride);
-}
-
-// Every peer: a swivel seat or a swing seat its own player sits on, or the boat its own player paddles from, is its to sync
-// while it sits: the seat's turn, the swing's push and the paddle's stroke are that player's forces on its own copy.
-void ClaimSeat() {
-    void* const me = coop::players::Registry::Get().Local();
-    void* seat = nullptr;
-    if (!me || !ue_wrap::engine::ReadMainPlayerSittingOn(me, seat) || !seat || !R::IsLive(seat)) return;
-    bool ours = false;
-    for (void* c = R::ClassOf(seat); c && !ours; c = R::SuperStructOf(c))
-        ours = R::NameEquals(R::NameOf(c), L"prop_seat_C") || R::NameEquals(R::NameOf(c), L"prop_sitSwingSeat_C");
-    if (!ours) {
-        // A paddle in the hand pushes whatever its player sits on (its own right use): a shared prop's drive is then its.
-        void* const hand = coop::hand_item::LocalHandActor();
-        ours = hand && R::NameEquals(R::NameOf(R::ClassOf(hand)), L"prop_paddle_C") && ue_wrap::prop::IsDescendantOfProp(seat);
-    }
-    if (ours) coop::prop_syncer::Claim(seat, N::PropSyncReason::Ride);
-}
-
-// Every peer: the prop its own player's physgun holds (its `objectPickup`; the soft physgun's too) is its to sync while held:
-// the beam moves its own copy, which the host's pose would otherwise overwrite.
-void ClaimHeld() {
-    void* const gun = coop::hand_item::LocalHandActor();
-    bool physgun = false;
-    for (void* c = gun ? R::ClassOf(gun) : nullptr; c && !physgun; c = R::SuperStructOf(c))
-        physgun = R::NameEquals(R::NameOf(c), L"prop_physgun_C");
-    if (!physgun) return;
-    static R::InstanceOffset s_pick(L"objectPickup");
-    const int32_t off = s_pick.Of(gun);
-    void* const held = off >= 0 ? *reinterpret_cast<void**>(static_cast<char*>(gun) + off) : nullptr;
-    if (held && R::IsLive(held) && ue_wrap::prop::IsDescendantOfProp(held)) coop::prop_syncer::Claim(held, N::PropSyncReason::Tool);
-}
-
 float Clamp(float v) { return std::isfinite(v) ? (v > kMaxAxis ? kMaxAxis : v < -kMaxAxis ? -kMaxAxis : v) : 0.f; }
 
 }  // namespace
@@ -363,10 +292,8 @@ void Install(N::Session* session) {
     const bool a = sg::WatchName(kRowAction, kTagAction, &OnActionPre, nullptr);
     const bool m = sg::WatchName(kRowMove, kTagMove, &OnMovePre, nullptr);
     const bool u = sg::WatchName(kRowUpd, kTagUpd, nullptr, &OnUpdPost);
-    const bool s = sg::WatchName(kRowSit, kTagSit, nullptr, &OnSitPost);
-    const bool us = sg::WatchName(kRowUnsit, kTagUnsit, nullptr, &OnUnsitPost);
-    if (!t || !a || !m || !u || !s || !us)
-        UE_LOGE("rdrone_sync: a watch was refused (tick=%d action=%d move=%d upd=%d sit=%d unsit=%d)", t, a, m, u, s, us);
+    if (!t || !a || !m || !u)
+        UE_LOGE("rdrone_sync: a watch was refused (tick=%d action=%d move=%d upd=%d)", t, a, m, u);
 }
 
 // HOST: one press of a drone's switch, by a slot the ask was judged for.
@@ -390,11 +317,6 @@ void Tick() {
                 return N::Served::Done;
             });
     if (IsClient()) SendPending();
-    if (IsHost() || IsClient()) {
-        ClaimRide();
-        ClaimSeat();
-        ClaimHeld();
-    }
 }
 
 void SendJoinSnapshotForSlot(int slot) {
@@ -469,7 +391,6 @@ void OnBound(uint32_t eid, void* actor) {
 void OnClientWorldReady() {
     g_held.clear();
     g_pending.clear();
-    g_ridden.Reset();
     g_applying = nullptr;
 }
 

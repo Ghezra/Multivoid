@@ -6,12 +6,14 @@
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/creatures/creature_class.h"  // IsCreature
+#include "coop/creatures/roach_consume.h"   // TakesHusk
 #include "coop/dev/births_red.h"            // [dev] the drill's red arms
 #include "coop/dev/murderfur_red.h"         // [dev] red: a grave copy bears
 #include "coop/dev/sleep_events_red.h"      // [dev] red: a guest bears the sleep events' actors
 #include "coop/dev/rng_roll_census.h"       // channel (a): the guest's deferred spawns the rule leaves alone
 #include "coop/player/level_visit.h"        // InVisitedMap
 #include "coop/props/prop_echo_suppress.h"  // InMirrorSpawnScope
+#include "coop/world/madness_sync.h"        // IsCopy
 #include "coop/world/spawn_authority.h"     // IsActiveClientSession
 #include "coop/world/world_actor_sync.h"    // IsListed
 #include "ue_wrap/core/class_ready.h"
@@ -59,8 +61,9 @@ constexpr Each kEach[] = {
     {L"prop_funGun_fireballgun_C", L"fireball_C", nullptr, Own::EachAndShared},
     {L"prop_plunger_C", L"plungerProjectile_C", nullptr, Own::EachAndShared},
     {L"prop_erieHold_evil_C", L"erieDrag_C", nullptr, Own::EachAndShared},  // its last hit; a thrown hold's is the host's
-    // A guest's own cigarette burns its own bed. A bottle or a nest it breaks goes in its game alone, and the host only
-    // destroys its own copy, so what they bear would be nobody's. A swarm stings its own machine's player only.
+    // A guest's own cigarette burns its own bed. A nest it breaks, or a bottle no key names (coop/props/container_break
+    // breaks the others on the host), goes in its game alone, so what they bear would be nobody's. A swarm stings its own
+    // machine's player only.
     {L"cig_C", L"fire_C", nullptr, Own::EachAndShared},
     {L"prop_bombBottle_C", L"fire_C", nullptr, Own::EachAndShared},
     {L"prop_beebox_C", L"waspSwarm_C", nullptr, Own::EachAndShared},  // the host's apply of a guest's honey bears none
@@ -113,7 +116,8 @@ constexpr const wchar_t* kHostBrings[] = {L"ominousBunny_C",
                                           L"eriePlushLive_C", L"eriePlushLive_evil_C", L"eriePlushLive_good_C",
                                           L"erieDrag_C",      L"erieDrag_evil_C",      L"erieDrag_good_C",
                                           L"erieRise_C",      L"firetank_C",
-                                          L"ufoAlienDropper_C", L"holeBottom_C",     L"snowman_C"};
+                                          L"ufoAlienDropper_C", L"holeBottom_C",     L"snowman_C",
+                                          L"hexpillar_C"};
 
 // What the host alone holds: each but the last waits for a sleeper's wake or nightmare (coop/world/sleep_events), the last
 // for a body in its box (coop/world/hole_sync), and a guest's copy would answer it a second time. A guest's game bears none of them, whoever bears it, the save load and the eventer
@@ -177,7 +181,8 @@ SG::Verdict OnBirth(void* /*context*/, void* source, const uint8_t* parms) {
     if (!coop::spawn_authority::IsActiveClientSession() || coop::dev::births_red::GuestBears()) return SG::Verdict::Run;
     void* const cls = *reinterpret_cast<void* const*>(parms + g_classOff);
     const bool mirror = coop::prop_echo_suppress::InMirrorSpawnScope();
-    if (BornByAGraveCopy(source)) {  // before the class filter, which lets every prop through
+    // Before the class filter, which lets every prop through. The madness event's copy bears its guns, which are the host's.
+    if (BornByAGraveCopy(source) || coop::madness_sync::IsCopy(source) || coop::roach_consume::TakesHusk(cls, source)) {
         CountRefusal(cls, source);
         return SG::Verdict::Cancel;
     }

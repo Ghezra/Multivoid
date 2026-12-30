@@ -68,9 +68,9 @@ the roll is refused, as the game's own trip leaves the church behind `[?]`.
 
 Fog is not a flag: the enable flags are config gates, and the active fog is an actor (the rolling fog controller, the super
 fog) that ramps the height-fog density over its own duration and destroys itself; the host mirrors the actor's life
-(`coop/world/weather_fog`). A held lightning rod's strike (its left use, at its aim) shows on its holder's machine and its
-place goes to the host (`RodStrike`), which makes the strike again for the world and sends it to every other peer (`[V]`
-`groupq`, three peers, before the strike's begin-play watch). The red sky is a story event actor that the clock's hour pulse
+(`coop/world/weather_fog`). A guest's held lightning rod shows its strike on its holder's machine and
+asks the host to strike there (`RodStrikeAsk`, `coop/world/rod_strike`); the host's strike goes to every other peer (`[V]`
+`rod_strike_drill`). The red sky is a story event actor that the clock's hour pulse
 toggles at noon on every peer -- a living one ends, else a one-percent roll starts one -- dispatched inside the Blueprint,
 where the script-body gate still sees the toggle: the host sends its red sky as each toggle leaves it, and a client refuses
 its own and runs the host's through the same toggle (`coop/world/weather_redsky`). The Bad Sun is a story event actor too,

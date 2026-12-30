@@ -13,8 +13,8 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/flood_sync.cpp
     src/coop/world/soltomia_sync.cpp
     src/coop/world/cookier_sync.cpp
-    src/coop/world/hole_sync.cpp
     src/coop/world/flyover_sync.cpp
+    src/coop/world/world_speed_sync.cpp
     src/coop/world/sirenpost_sync.cpp
     src/coop/world/lake_glow_sync.cpp
     src/coop/world/wanderer_sync.cpp
@@ -26,6 +26,7 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/host_event_presence.cpp
     src/coop/world/obelisk_sync.cpp
     src/coop/world/ariral_float_sync.cpp
+    src/coop/world/madness_sync.cpp
     src/coop/world/time_sync.cpp
     src/coop/world/ufo_sync.cpp
     src/coop/world/day_edge.cpp
@@ -98,11 +99,11 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/spill_word_match.cpp
     src/coop/world/weather_fog.cpp
     src/coop/world/flesh_rain_sync.cpp
-    src/coop/world/madness_sync.cpp
     src/coop/world/screen_visit_sync.cpp
     src/coop/world/world_relay_sync.cpp
     src/coop/world/shared_scare_sync.cpp
     src/coop/world/weather_lightning.cpp
+    src/coop/world/rod_strike.cpp
     src/coop/world/storm_target.cpp
     src/coop/world/weather_rain.cpp
     src/coop/world/weather_event_births.cpp
@@ -110,8 +111,10 @@ set(VOTVCOOP_WORLD_SOURCES
     src/coop/world/weather_badsun.cpp
     src/coop/world/easter_sync.cpp
     src/coop/world/email_sync.cpp
+    src/coop/world/church_state_sync.cpp
     src/coop/world/skele_chair_sync.cpp
     src/coop/world/alien_dropper_sync.cpp
+    src/coop/world/skullzone_sync.cpp
     src/coop/world/fridge_knock_sync.cpp
     src/coop/world/bury/bury_choke.cpp
     src/coop/world/bury/bury_client.cpp

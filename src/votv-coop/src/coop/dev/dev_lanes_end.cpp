@@ -2,6 +2,13 @@
 // starts and the ticks.
 
 #include "coop/dev/dev_lanes.h"
+#include "coop/dev/radar_mods_drill.h"  // [dev] the radar panel's module slots are the host's
+#include "coop/dev/wisp_zap_drill.h"  // [dev] the Thunder Wisp's zap on the clients
+#include "coop/dev/boar_war_drill.h"  // [dev] the boar war's rumble on the clients
+#include "coop/dev/church_drill.h"  // [dev] the angry church's state, judged from the host
+#include "coop/dev/skullzone_drill.h"  // [dev] the skull ritual, judged from the host
+#include "coop/dev/velocity_stick_drill.h"  // [dev] a thrown blade's stick, judged from the host
+#include "coop/dev/world_speed_drill.h"  // [dev] a time clock's world speed on every player
 #include "coop/dev/director/director.h"  // EndWalks: a drill's walks end with their session
 #include "coop/dev/sleep_speedup_drill.h"  // [dev] whose sleep speeds the world up, one arm per value of the host's row
 #include "coop/dev/away_drill.h"      // [dev] a player who is away says so, and the plates show it
@@ -120,6 +127,7 @@
 #include "coop/dev/hookdrag_selftest.h"  // [dev] a prop dragged by a hook, driven
 #include "coop/dev/kerfur_colour_drill.h"  // [dev] a guest sees the host's coloured kerfur and Omega
 #include "coop/dev/dropper_drill.h"  // [dev] the horde's saucer helps every player
+#include "coop/dev/break_blast_drill.h"  // [dev] a guest breaks props that blast
 #include "coop/dev/charger_drill.h"  // [dev] one battery charger for two players
 #include "coop/dev/snowman_drill.h"  // [dev] a snowman is one for the host and its guest
 #include "coop/dev/kerfur_convert_drill.h"  // [dev] a kerfur turned off and on, by a client and by the host
@@ -193,6 +201,7 @@
 #include "coop/dev/screen_visit_drill.h"  // [dev] the main desk's visitors on every machine
 #include "coop/dev/child_prop_drill.h"  // [dev] a bunkhouse door breaks on every machine
 #include "coop/dev/flesh_rain_drill.h"  // [dev] the host's flesh rain falls on every player
+#include "coop/dev/join_pose_drill.h"  // [dev] a joiner seen at once under a flesh rain
 #include "coop/dev/pried_drill.h"  // [dev] a plank, a radiator and a security TV pried, judged from the host
 #include "coop/dev/bulk_drill.h"  // [dev] the bulk transfer's rules, each judged at its event
 #include "coop/dev/pry_drill.h"  // [dev] a stuck pryable pried off its wall, watched on both peers
@@ -213,7 +222,6 @@
 #include "coop/dev/ghost_birth_drill.h"
 #include "coop/dev/held_blast_drill.h"
 #include "coop/dev/broom_drill.h"
-#include "coop/dev/open_container_drill.h"
 #include "coop/dev/food_tick_drill.h"
 #include "coop/dev/sibling_drill.h"
 #include "coop/dev/fix1220_drill.h"
@@ -229,6 +237,7 @@
 #include "coop/dev/rpg_guidance_drill.h"
 #include "coop/dev/camera_lane_drill.h"
 #include "coop/dev/wisp_hunt_drill.h"  // [dev] a killer wisp hunts the client it picked
+#include "coop/dev/open_container_drill.h"
 #include "coop/net/session.h"
 
 namespace coop::dev::dev_lanes {
@@ -294,7 +303,6 @@ void EndSession() {
     coop::dev::ghost_birth_drill::OnDisconnect();  // [dev] the trigger belongs to one session  // [dev] the barrel belongs to one session
     coop::dev::held_blast_drill::OnDisconnect();  // [dev] the use belongs to one session
     coop::dev::broom_drill::OnDisconnect();  // [dev] the rock belongs to one session
-    coop::dev::open_container_drill::OnDisconnect();  // [dev] the containers belong to one session
     coop::dev::food_tick_drill::OnDisconnect();  // [dev] the foods belong to one session
     coop::dev::sibling_drill::OnDisconnect();  // [dev] the arm's prop belongs to one session
     coop::dev::fix1220_drill::OnDisconnect();   // [dev] the rename drill gives the name back
@@ -332,6 +340,7 @@ void EndSession() {
     coop::dev::easter_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::camera_drill::OnDisconnect();  // [dev] a rejoin's client walks to the camera again
     coop::dev::dropper_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::break_blast_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::charger_drill::OnDisconnect();  // [dev] back to the first step, unless the host's session lives on
     coop::dev::snowman_drill::OnDisconnect();  // [dev] the guest's step is dropped with its session
     coop::dev::sleepingbag_drill::OnDisconnect();  // [dev] a rejoin's peers run their legs again
@@ -451,6 +460,7 @@ void EndSession() {
     coop::dev::screen_visit_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::child_prop_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::flesh_rain_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::join_pose_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::pried_drill::OnDisconnect();  // [dev] back to the first step
     coop::dev::bulk_drill::OnDisconnect();  // [dev] the host keeps its place (the client leaving is a leg); a client's drill ends with its process
     coop::dev::pi3_drill::OnDisconnect();  // [dev] a spawner mid-arm is abandoned, a still peer lets go
@@ -460,6 +470,13 @@ void EndSession() {
     coop::dev::floppy_selftest::EmitVerdict();  // [dev] which disc episodes fired, and which never did
     coop::dev::hookdrag_selftest::EmitVerdict();  // [dev] how far the dragged prop moved here
     coop::dev::hand_drop_selftest::EmitVerdict();  // [dev] which hand episodes fired, and what each peer counted
+    coop::dev::world_speed_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::velocity_stick_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::skullzone_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::church_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::boar_war_drill::OnDisconnect();  // [dev] back to the first step, the event gone
+    coop::dev::wisp_zap_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::radar_mods_drill::OnDisconnect();  // [dev] the radar drill's walk ends with its session
 }
 
 void RearmSelftests() {
@@ -469,6 +486,7 @@ void RearmSelftests() {
     coop::dev::hookdrag_selftest::OnDisconnect();  // [dev] re-arm the drag on reconnect
     coop::dev::hand_drop_selftest::OnDisconnect();  // [dev] re-arm the hand episodes on reconnect
     coop::dev::wisp_hunt_drill::OnDisconnect();  // [dev] back to the first step
+    coop::dev::open_container_drill::OnDisconnect();  // [dev] back to the first step
 }
 
 }  // namespace coop::dev::dev_lanes

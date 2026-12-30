@@ -153,6 +153,7 @@
 #include "coop/dev/inventory_pickup_drill.h"  // dev drill: a client pockets three things and rejoins with them
 #include "coop/dev/kerfur_colour_drill.h"  // [dev] a guest sees the host's coloured kerfur and Omega
 #include "coop/dev/dropper_drill.h"  // [dev] the horde's saucer helps every player
+#include "coop/dev/break_blast_drill.h"  // [dev] a guest breaks props that blast
 #include "coop/dev/charger_drill.h"  // [dev] one battery charger for two players
 #include "coop/dev/snowman_drill.h"  // [dev] a snowman is one for the host and its guest
 #include "coop/dev/kerfur_convert_drill.h"  // [dev] a kerfur turned off and on, by a client and by the host
@@ -190,6 +191,7 @@
 #include "coop/dev/chair_drill.h"   // [dev] players on one sofa: sit, join
 #include "coop/dev/hole_drill.h"   // [dev] the Hole Repair on two peers: open, join, hunt
 #include "coop/dev/float_drill.h"   // [dev] the Ariral float on every machine
+#include "coop/dev/ride_drill.h"   // [dev] a prop a player rides or its physgun holds
 #include "coop/dev/soltomia_drill.h"   // [dev] the garage Soltomia on every machine: show, join
 #include "coop/dev/printer_drill.h"   // [dev] a 3D print is the host's job and every peer draws it: host-print, client-print, stand-in, join-mid
 #include "coop/dev/printer_model_drill.h"  // [dev] a printer model the guest lacks crosses, shows and is refused when broken
@@ -197,6 +199,7 @@
 #include "coop/dev/model_import_probe.h"  // [dev] probe: what the game's importer does with a printer model
 #include "coop/dev/basedmove_drill.h"   // [dev] what a client riding the cargo lift does to the host's lift, measured
 #include "coop/dev/kdress_drill.h"   // [dev] an Omega's outfit and its pat: put-on, take-off, pat, birth and join judged on both peers
+#include "coop/dev/poo_drill.h"   // [dev] what a guest's own body leaves reaches every peer
 #include "coop/dev/sound_drill.h"   // [dev] the sound relay's drill: a melee hit, the vent knock, and sounds the host must refuse
 #include "coop/dev/blackfog_probe.h"   // [dev] the host rolls a black fog, logged on both
 #include "coop/dev/native_spawn_probe.h"  // [dev] every allowlisted creature a Blueprint graph spawns here
@@ -246,6 +249,7 @@
 #include "coop/dev/content_proof.h"  // [dev] the whiteboard proof legs: board, claim, cross, claimjoin, handoff, cap, share, hostile
 #include "coop/dev/order_selftest.h"  // exercise host-side order pricing end to end
 #include "coop/dev/physmods_drill.h"  // [dev] a module plug and unplug are sent at their verbs, and a rejoin's load sends none
+#include "coop/dev/radar_mods_drill.h"  // [dev] the radar panel's module slots are the host's
 #include "coop/dev/host_settle_drill.h"  // [dev] a join in the host's start-up waits for it
 #include "coop/dev/impact_damage_probe.h"  // [dev] what impactDamage receives, logged per call
 #include "coop/dev/build_probe.h"  // [dev] the nail, wall and poster measured: damage routes, brick overlap
@@ -260,11 +264,19 @@
 #include "coop/dev/vacuum_drill.h"  // [dev] a guest's vacuum takes what it pulls in
 #include "coop/dev/cookier_drill.h"  // [dev] the Cookier's walk on every machine
 #include "coop/dev/halloween_drill.h"  // [dev] the Halloween pumpkins, one set with one count
+#include "coop/dev/open_container_drill.h"  // [dev] what an open container holds rides it on every machine
 #include "coop/dev/possessor_drill.h"  // [dev] a client's kerfus possessor digs and possesses nothing
 #include "coop/dev/screen_visit_drill.h"  // [dev] the main desk's visitors on every machine
 #include "coop/dev/child_prop_drill.h"  // [dev] a bunkhouse door breaks on every machine
 #include "coop/dev/flesh_rain_drill.h"  // [dev] the host's flesh rain falls on every player
+#include "coop/dev/join_pose_drill.h"  // [dev] a joiner seen at once under a flesh rain
+#include "coop/dev/world_speed_drill.h"  // [dev] a time clock's world speed on every player
+#include "coop/dev/church_drill.h"  // [dev] the angry church's state, judged from the host
+#include "coop/dev/boar_war_drill.h"  // [dev] the boar war's rumble on the clients
 #include "coop/dev/pried_drill.h"  // [dev] a plank, a radiator and a security TV pried, judged from the host
+#include "coop/dev/velocity_stick_drill.h"  // [dev] a thrown blade's stick, judged from the host
+#include "coop/dev/skullzone_drill.h"  // [dev] the skull ritual, judged from the host
+#include "coop/dev/wisp_zap_drill.h"  // [dev] the Thunder Wisp's zap on the clients
 #include "coop/dev/bulk_drill.h"  // [dev] the bulk transfer's rules, each judged at its event
 #include "coop/dev/pry_drill.h"  // [dev] a stuck pryable pried off its wall, watched on both peers
 #include "coop/dev/recycled_slot_drill.h"  // [dev] a recycled object slot, staged on the local pawn
@@ -285,6 +297,7 @@
 #include "coop/dev/world_roll_drill.h"  // [dev] the day's world rolls: the host's crosses, a client's own is refused
 #include "coop/dev/perf_probe.h"
 #include "coop/dev/crowbarpry_drill.h"   // [dev] a client pries a board, its crowbar judged on the host
+#include "coop/dev/oil_drill.h"  // [dev] the oil prank's stains
 #include "coop/dev/clean_drill.h"  // [dev] the grime lane's clean and leaves drill arms
 #include "coop/dev/bucket_drill.h"  // [dev] a bucket's water and a bag's units are the host's: each verb judged on both peers
 #include "coop/dev/nameplate_drill.h"  // [dev] the native nameplate stands at the peer's head, judged on the host
@@ -427,11 +440,19 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::vacuum_drill::Tick(&session);  // [dev] the vacuum drill (a latched read when off)
     coop::dev::cookier_drill::Tick(&session);  // [dev] the Cookier drill (a latched read when off)
     coop::dev::halloween_drill::Tick(&session);  // [dev] the Halloween drill (a latched read when off)
+    coop::dev::open_container_drill::Tick(&session);  // [dev] the open container drill (a latched read when off)
     coop::dev::possessor_drill::Tick(&session);  // [dev] the possessor drill (a single read when off)
     coop::dev::screen_visit_drill::Tick(&session);  // [dev] the visitors drill (a latched read when off)
     coop::dev::child_prop_drill::Tick(&session);  // [dev] the bunkhouse door drill (a latched read when off)
     coop::dev::flesh_rain_drill::Tick(&session);  // [dev] the flesh rain drill (a latched read when off)
+    coop::dev::join_pose_drill::Tick(&session);  // [dev] a joiner's first pose under a flesh rain (a single read when off)
+    coop::dev::world_speed_drill::Tick(&session);  // [dev] the world speed drill (a latched read when off)
+    coop::dev::church_drill::Tick(&session);  // [dev] the church drill (a single read when off)
+    coop::dev::boar_war_drill::Tick(&session);  // [dev] the boar war drill (a single read when off)
     coop::dev::pried_drill::Tick(&session);  // [dev] the pried-prop drill (a single read when off)
+    coop::dev::velocity_stick_drill::Tick(&session);  // [dev] the blade stick drill (a single read when off)
+    coop::dev::skullzone_drill::Tick(&session);  // [dev] the skull ritual drill (a single read when off)
+    coop::dev::wisp_zap_drill::Tick(&session);  // [dev] the wisp zap drill (a single read when off)
     coop::dev::bulk_drill::Tick(&session);  // [dev] the bulk transfer drill (a latched bool read when off)
     coop::dev::recycled_slot_drill::Tick();  // [dev] the recycled-slot drill (a single read when off)
     coop::dev::spawn_match_probe::Tick();  // [dev] periodic fuzzy-match totals (a single bool read when off)
@@ -446,6 +467,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::container_route_census::Tick(&session);  // [dev] the route census (a latched string read when off)
     coop::dev::container_route_drill::Tick(&session);  // [dev] the census drill (a latched bool read when off)
     coop::dev::physmods_drill::Tick(&session);  // [dev] the module-plug drill (a single bool read when off)
+    coop::dev::radar_mods_drill::Tick(&session);  // [dev] the radar module drill (a latched flag read when off)
     coop::dev::throw_drill::Tick(&session);  // [dev] the throw drill (latched string compares when off)
     coop::dev::garbage_rejoin_drill::Tick(&session);  // [dev] the garbage rejoin drill (a latched bool read when off)
     coop::dev::atv_spawn_drill::Tick(&session);  // [dev] the ATV spawn drill (latched string compares when off)
@@ -473,6 +495,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::easter_drill::Tick(&session);  // [dev] the Easter drill (a latched read when off)
     coop::dev::camera_drill::Tick(&session);  // [dev] the camera re-stick drill (a latched bool read when off)
     coop::dev::dropper_drill::Tick(&session);  // [dev] the horde's saucer drill (a latched read when off)
+    coop::dev::break_blast_drill::Tick(&session);  // [dev] the break blast drill (a latched bool read when off)
     coop::dev::charger_drill::Tick(&session);  // [dev] the battery charger drill (a latched bool read when off)
     coop::dev::snowman_drill::Tick(&session);  // [dev] the snowman drill (a latched bool read when off)
     coop::dev::sleepingbag_drill::Tick(&session);  // [dev] the sleeping-bag drill (a latched string compare when off)
@@ -531,6 +554,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::vidcam_hint_drill::Tick(&session);  // [dev] the video camera hint drill (a latched read when off)
     coop::dev::pause_menu_probe::Tick(&session);  // [dev] the pause-menu probe (a latched read when off)
     coop::dev::crowbarpry_drill::Tick(&session);  // [dev] the crowbar pry drill (a latched read when off)
+    coop::dev::oil_drill::Tick(&session);  // [dev] the oil prank's stains (a latched enum read when off)
     coop::dev::clean_drill::Tick(&session);  // [dev] the grime lane's clean and leaves arms (a latched enum read when off)
     coop::dev::bucket_drill::Tick(&session);  // [dev] the bucket drill (a latched enum read when off)
     coop::dev::ragdoll_body_drill::Tick(&session);  // [dev] the fallen peer's drill (a latched enum read when off)
@@ -569,12 +593,14 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::chair_drill::Tick(&session);  // [dev] the chair drill (a latched enum read when off)
     coop::dev::hole_drill::Tick(&session);  // [dev] the hole drill (a latched enum read when off)
     coop::dev::float_drill::Tick(&session);  // [dev] the Ariral float's drill (a latched enum read when off)
+    coop::dev::ride_drill::Tick(&session);  // [dev] the ride drill (a latched enum read when off)
     coop::dev::soltomia_drill::Tick(&session);  // [dev] the garage Soltomia drill (a latched enum read when off)
     coop::dev::printer_drill::Tick(&session);  // [dev] the 3D printer drill (a latched enum read when off)
     coop::dev::printer_model_drill::Tick(&session);  // [dev] the printer model drill (a latched enum read when off)
     coop::dev::model_import_probe::Tick(&session);  // [dev] the model import probe (a latched enum read when off)
     coop::dev::basedmove_drill::Tick(&session);  // [dev] the based-movement drill (a latched bool read when off)
     coop::dev::kdress_drill::Tick(&session);  // [dev] the Omega outfit drill (a latched enum read when off)
+    coop::dev::poo_drill::Tick(&session);  // [dev] the poo drill (a latched read when off)
     coop::dev::sound_drill::Tick(&session);  // [dev] the sound relay's drill (a latched read when off)
     coop::dev::blackfog_probe::Tick(&session);  // [dev] the black fog (a latched read when off)
     coop::dev::object_index_probe::Tick(&session);  // [dev] the object index's class callbacks (a latched read when off)

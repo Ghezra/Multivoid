@@ -1,7 +1,7 @@
 // coop/dev/entity_probe_32.cpp -- the entity probe's krampusfire arm (coop/creatures/npc_world_enum's Krampus row) and its
 // wispzap arm (coop/creatures/wisp_zap_sync), its fakelmaos arm, its arirship arm, its
 // xmasgifts arm (the tree's gifts, coop/creatures/nisse_sync; game mode 5's Furfur, npc_world_enum) and
-// its madness arm (coop/world/madness_sync).
+// its madness arm (coop/world/madness_sync; its reds are `madness_red`).
 
 #include "entity_probe_detail.h"   // co-located private header
 #include "coop/config/config.h"
@@ -12,7 +12,6 @@
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_drive.h"
 #include "coop/session/teleport_client.h"
-#include "coop/world/madness_sync.h"
 #include "ue_wrap/actors/wisp_zap.h"
 #include "ue_wrap/devices/serverbox.h"
 #include "ue_wrap/core/call.h"
@@ -502,12 +501,10 @@ void MadnessStep(coop::net::Session& session, bool host, uint64_t t) {
                                            L"prop_funGun_pistol_mc_C", L"prop_funGun_shotgun_mc_C"};
     int guns = 0;
     for (const wchar_t* g : kGuns) guns += MadNear(g, mine, 1000.f);
-    UE_LOGI("[MAD] slot %u t=%llu: master %d, track %d, kills %d, grunts within 60 m %d (all %d), guns within 10 m %d | "
-            "zones %u, grunts served %u, guns made %u, scores applied %u",
+    UE_LOGI("[MAD] slot %u t=%llu: master %d, track %d, kills %d, grunts within 60 m %d (all %d), guns within 10 m %d",
             static_cast<unsigned>(coop::players::Registry::Get().LocalPeerId()), static_cast<unsigned long long>(t / 1000u),
             master ? 1 : 0, ue_wrap::engine::IsAudioComponentPlaying(MadField(master, L"MC_music")) ? 1 : 0, count,
-            MadNear(L"prop_grunt_C", mine, 6000.f), Live(L"prop_grunt_C"), guns, coop::madness_sync::DevZones(),
-            coop::madness_sync::DevGruntsServed(), coop::madness_sync::DevGunCopies(), coop::madness_sync::DevScoresApplied());
+            MadNear(L"prop_grunt_C", mine, 6000.f), Live(L"prop_grunt_C"), guns);
 }
 
 void ArirShipStep(coop::net::Session& session, bool host, uint64_t t) {

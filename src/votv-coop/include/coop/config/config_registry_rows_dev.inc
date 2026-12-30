@@ -517,10 +517,7 @@ CFG_FLAG(client_park_rest, "client_park_rest", "dev", true, "VOTVCOOP_CLIENT_PAR
     "physics leaves it (entity_probe parkrest).")
 CFG_FLAG(nail_guard_off, "nail_guard_off", "dev", false, "VOTVCOOP_NAIL_GUARD_OFF",
     "Developer red: no peer reads a nail as pinning a prop to the world, so a client's grab and push of one are taken, "
-    "and the host takes a client's nail into a prop that is held or moving (entity_probe pinned's and nailheld's red).")
-CFG_FLAG(nail_ask_old, "nail_ask_old", "dev", false, "VOTVCOOP_NAIL_ASK_OLD",
-    "Developer red: a client's own nail is destroyed with its drop, so a loose nail lands beside the host's, and the host "
-    "destroys a nail stuck in one surface (entity_probe nailhammer's red).")
+    "so the host grants them (entity_probe pinned's red).")
 CFG_FLAG(container_birth_stock, "container_birth_stock", "dev", false, "VOTVCOOP_CONTAINER_BIRTH_STOCK",
     "Developer red of the throw drill's fish mode (the HOST): never set. The host's copy of a container a client throws keeps its "
     "own loot, as before Ghezra/Multivoid issue #84, so a fishing crate stocks itself on every throw and the copy holds more "
@@ -851,9 +848,6 @@ CFG_FLAG(krampus_fireball_off, "krampus_fireball_off", "dev", false, "VOTVCOOP_K
 CFG_FLAG(body_muffles, "body_muffles", "dev", false, "VOTVCOOP_BODY_MUFFLES",
     "Developer red: a player's body goes on blocking the sound occlusion channel, so a skin's own shape muffles its wearer's "
     "sounds (entity_probe atvlook).")
-CFG_FLAG(wisp_zap_off, "wisp_zap_off", "dev", false, "VOTVCOOP_WISP_ZAP_OFF",
-    "Developer red arm of the entity probe's wispzap mode: never set. The host's Thunder Wisp zaps are not sent, so a "
-    "client sees no beam or thunder, as before.")
 CFG_FLAG(ariral_shot_off, "ariral_shot_off", "dev", false, "VOTVCOOP_ARIRAL_SHOT_OFF",
     "Developer red arm of the week six drill's boars arm: never set. An Ariral shooter's shots are left out of the "
     "catch and stay on the host, and a client's shooter copy keeps firing its own, as before.")
@@ -870,18 +864,12 @@ CFG_FLAG(gifts_furfur_off, "gifts_furfur_off", "dev", false, "VOTVCOOP_GIFTS_FUR
     "Developer red arm of the entity probe's xmasgifts mode: never set. A client's Christmas tree gifts are refused "
     "unasked and the host's run each time; a client keeps game mode 5's Furfur and garbage clumps of its own, as "
     "before.")
-CFG_FLAG(madness_off, "madness_off", "dev", false, "VOTVCOOP_MADNESS_OFF",
-    "Developer red arm of the entity probe's madness mode: never set. The madness combat runs on the host alone, "
-    "its grunts about the host and its guns at the host's feet, and a client shows nothing of it, as before.")
 CFG_FLAG(hunt_deer_off, "hunt_deer_off", "dev", false, "VOTVCOOP_HUNT_DEER_OFF",
     "Developer red arm of the entity probe's deerhunt mode (the HOST): never set. The dead deer's stalker is not served "
     "the nearest player: it stalks and strikes the host wherever the host stands, as before.")
 CFG_FLAG(falling_body_off, "falling_body_off", "dev", false, "VOTVCOOP_FALLING_BODY_OFF",
     "Developer red arm of the week six drill's dropbody arm: never set. The body saucer's falling body is left out of "
     "the catch and falls on the host alone, as before.")
-CFG_FLAG(boar_war_rumble_off, "boar_war_rumble_off", "dev", false, "VOTVCOOP_BOAR_WAR_RUMBLE_OFF",
-    "Developer red arm of the entity probe's spawners mode: never set. The boar war's two sounds and camera shake "
-    "play for the host alone, as before.")
 CFG_FLAG(fake_trigger_ask_off, "fake_trigger_ask_off", "dev", false, "VOTVCOOP_FAKE_TRIGGER_ASK_OFF",
     "Developer red arm of the entity probe's fakelmaos mode: never set. A client's fakeGrays trigger is refused with "
     "no ask, so its break and zero reach no machine, as before.")
@@ -930,9 +918,9 @@ CFG_ENUM(break_birth_drill, "break_birth_drill", "dev", "off", "off|barrel|door|
     "verb_birth_off=1 on the client. Lines tagged [BREAK-BIRTH].")
 CFG_STRING(ghost_birth_drill, "ghost_birth_drill", "dev", "", "VOTVCOOP_GHOST_BIRTH_DRILL", false,
     "Drill (BOTH peers; the client also takes prop_birth_key_probe=1): a prop a client's own world logic spawns reaches "
-    "the host or stays a ghost there. Arms: cig (a lit joint's drop), poo (the poo effect's), tpchamber (the chamber "
+    "the host or stays a ghost there. Arms: cig (a lit joint's drop), tpchamber (the chamber "
     "trigger, refused on the client while the host's runs), rune and waterrune (the host's rock into a rune box). "
-    "poo_red and tpchamber_red leave their fix out and must FAIL. The host says `rig: VERDICT ghost-birth`: PASS when "
+    "tpchamber_red leaves its fix out and must FAIL. The host says `rig: VERDICT ghost-birth`: PASS when "
     "the birth reached the host and no ghost stayed, FAIL when one did. Lines tagged [GHOST-BIRTH].")
 CFG_FLAG(verb_birth_off, "verb_birth_off", "dev", false, "VOTVCOOP_VERB_BIRTH_OFF",
     "Never set in a shipped run: coop/props/verb_birth takes no watch, so a client's verb on a shared prop leaves what it "

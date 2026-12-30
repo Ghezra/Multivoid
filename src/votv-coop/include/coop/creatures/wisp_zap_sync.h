@@ -5,7 +5,8 @@
 // what it struck. A client saw none of it. HOST: the zap's beam call is a pre hook's event; it sends the zap's place and
 // the beam's end (EventCue 154, then 155). CLIENT: the second spawns a zap there aimed at a marker, so its beam and
 // thunder play, its ignite and damage find no object, and its push (RadialForceComponent::FireImpulse) is refused. A hit on
-// a client's body is the host's zap's, delivered (coop/creatures/creature_hit). Game thread.
+// a client's body is the host's zap's, delivered (coop/creatures/creature_hit). A zap is a moment: a joiner after it is sent
+// none. Game thread.
 
 #pragma once
 
@@ -24,7 +25,7 @@ inline constexpr uint32_t kCueZapTo = 155;    // the beam's end; shows the zap 1
 
 void Install(coop::net::Session* session);
 
-// The hooks, installed once their functions resolve. Game thread, once a tick.
+// Puts the two hooks on if a row had not resolved at Install; nothing once both are on. Game thread.
 void Tick();
 
 // A client's receiver: true when the cue was this lane's.
@@ -32,7 +33,7 @@ bool OnCue(const coop::net::EventCuePayload& p);
 
 void OnDisconnect();
 
-// [dev] Zaps this peer sent (host) or showed (client). Any thread.
+// Zaps this peer sent (host), or whose beam it drew (client), this session: the wisp zap drill's count. Any thread.
 uint32_t DevZapCount();
 
 }  // namespace coop::wisp_zap_sync

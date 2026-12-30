@@ -6,7 +6,6 @@
 #include "coop/player/roster_ledger.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
-#include "coop/world/hexpillar_sync.h"
 #include "coop/world/world_relay_sync.h"
 #include "coop/world/shared_scare_sync.h"
 
@@ -56,7 +55,6 @@ void OnAsk(N::Session&, uint8_t slot, const N::AnomalyAskPayload& p) {
     }
     g_lastAt[slot] = now;
     switch (p.op) {
-        case N::kAnomalyAskDigPillar: coop::hexpillar_sync::OnDigAsk(slot, p.x, p.y, p.z); break;
         case N::kAnomalyAskNisseWoken: coop::nisse_sync::OnWokenAsk(slot); break;
         case N::kAnomalyAskTreeGifts: coop::nisse_sync::OnGiftsAsk(slot); break;
         case N::kAnomalyAskBloodSkeleton:

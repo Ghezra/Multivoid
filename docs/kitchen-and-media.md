@@ -57,10 +57,10 @@ object (a save-loaded copy adopted by its key), and every butter churn's milk, s
 
 A bowl, a plate, a fridge shelf, a basket or a waste basket (`prop_openContainer_C` and its kinds) glues what lies in it
 to itself while it stands upright (its `itemsInside`, each attached and frozen) and lets go of one that wakes. On the host
-the glued props ride the container; a client's copies never glued, so a moved bowl left its contents behind there. The
-host sends each container's glued props by element id on a change, and every container that holds one to a joiner
-(`OpenContainerState`, `coop/props/open_container_sync`); a client attaches each named copy to its container's copy where
-it stands and detaches one the host let go. `[V]` (`coop/dev/entity_probe` `bowls`, three peers): a patty laid in a bowl
+the glued props ride the container; a client's own container never gathers (`coop/interactables/garbage_sync`). The host
+sends what each container holds and whether it can be picked up on a change, and every container to a joiner, by the
+garbage container's own lane (`GarbageBinState`, `coop/interactables/garbage_bin_sync`); a client glues each named copy to
+its container's copy and lets go of one the host let go. Drill `open_container_drill`, red `open_container_off`. `[V]` (`coop/dev/entity_probe` `bowls`, three peers): a patty laid in a bowl
 was glued on every peer and rode the bowl when the host moved it and when a client's physgun moved it; the joiner was sent
 the save's fourteen glued containers.
 

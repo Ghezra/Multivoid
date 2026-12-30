@@ -10,6 +10,7 @@
 #pragma once
 
 namespace coop::net { class Session; struct LightningStrikePayload; }
+namespace ue_wrap { struct FVector; }
 
 namespace coop::weather_lightning {
 
@@ -20,13 +21,11 @@ void Install(coop::net::Session* session);
 // host-only sender check is the world event dispatcher's. Game thread.
 void Apply(const coop::net::LightningStrikePayload& payload);
 
+// HOST: a strike of this world's at `at`, damage and blast and all, shown to every client but `ownerSlot`, whose own game has
+// shown it (-1 for none). False when none could be spawned. Game thread.
+bool StrikeFor(const ue_wrap::FVector& at, int ownerSlot);
+
 // Session end: the session pointer and the said-once latches go.
 void OnDisconnect();
-
-// A held lightning rod's strike (prop_lightningRod_C's left use: a lightningStrike_C at its aim) was made on the user's
-// machine alone. CLIENT: its own strike stays here and its place goes to the host (RodStrike). HOST: a client's strike, made
-// again here when the sender's body is within reach of it and it did not strike a moment ago, and sent to every other peer.
-// The watch is registered once with the strike's (Install). Game thread.
-void OnRodStrike(int senderSlot, const coop::net::LightningStrikePayload& p);
 
 }  // namespace coop::weather_lightning

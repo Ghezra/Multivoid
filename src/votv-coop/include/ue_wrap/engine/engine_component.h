@@ -176,11 +176,9 @@ bool SetComponentMaterial(void* primitiveComponent, int32_t elementIndex, void* 
 // check). Game thread.
 bool DestroyComponent(void* component, void* contextObject);
 
-// UAudioComponent::Play(StartTime = 0): the component's sound from its start. False when `audio` is not
+// UAudioComponent::Play: the component's sound, from `startTime` seconds in. False when `audio` is not
 // live or the call does not dispatch. Game thread.
-bool PlayAudioComponent(void* audio);
-// The same from `startTime` seconds into its sound (UAudioComponent::Play's StartTime). Game thread.
-bool PlayAudioComponentAt(void* audio, float startTime);
+bool PlayAudioComponent(void* audio, float startTime = 0.f);
 
 // UAudioComponent::IsPlaying: whether the component's sound is playing now. False when `audio` is not
 // live, the call does not dispatch, or nothing plays. Game thread.

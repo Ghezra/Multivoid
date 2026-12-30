@@ -36,6 +36,8 @@
 #include "coop/config/config_registry_rows_dev_cremator.inc"
 // The cremator's fuel lane: its red arms, their own file, one concept.
 #include "coop/config/config_registry_rows_dev_cremator_fuel.inc"
+// The radar panel's module lane: its drill and red arms, their own file, one concept.
+#include "coop/config/config_registry_rows_dev_radar.inc"
 
 // The woodchipper lane's drill and red arms: their own file, one concept, included as _dev_cremator.inc is above.
 #include "coop/config/config_registry_rows_dev_woodchipper.inc"
@@ -218,6 +220,8 @@
 #include "coop/config/config_registry_rows_dev_netstats.inc"
 // The voice lines drill and its red arm: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_voice_lines.inc"
+// The build place drill's rows and its reds: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_build_place.inc"
 // The other-mods drill and its red arm: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_mods.inc"
 // The rules window drill and its reds: their own file, one concept.
@@ -313,12 +317,16 @@
 #include "coop/config/config_registry_rows_dev_sound_devices.inc"
 // The drill of the Arirals' reputation and its reds: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_arir_rep.inc"
+// The lightning rod drill and its reds: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_rod_strike.inc"
 // The drill of the ends the engine tells four lanes, and its red arm: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_ends.inc"
 // The drill of the game-over sequence a revive ends: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_gameover_drill.inc"
 // The Easter drill and its reds: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_easter.inc"
+// Wolfgang's drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_wolfgang.inc"
 // The murder kerfur's red arms: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_murderfur.inc"
 // The drill of the props that end themselves: its own file, one concept.
@@ -335,6 +343,12 @@ CFG_FLAG(place_walks, "place_walks", "dev", false, "VOTVCOOP_PLACE_WALKS",
 #include "coop/config/config_registry_rows_dev_dropper.inc"
 // The lake glow's drill and its red arm: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_lake_glow.inc"
+// The break blast drill: its own file, one concept.
+#include "coop/config/config_registry_rows_dev_break_blast.inc"
+// The ghost car's drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_ghost_car.inc"
+// The madness event's drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_madness.inc"
 // The model catalog's stand-in address: its own file, one concept.
 #include "coop/config/config_registry_rows_dev_catalog.inc"
 // The awards drill and its red arms: their own file, one concept.
@@ -351,3 +365,25 @@ CFG_FLAG(place_walks, "place_walks", "dev", false, "VOTVCOOP_PLACE_WALKS",
 #include "coop/config/config_registry_rows_dev_float.inc"
 // The flesh rain drill and its red: their own file, one concept.
 #include "coop/config/config_registry_rows_dev_flesh_rain.inc"
+// The join pose drill and its red: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_join_pose.inc"
+// The poo drill and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_poo.inc"
+// The world speed drill and its reds: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_world_speed.inc"
+// The blade stick drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_velocity_stick.inc"
+// The skull ritual drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_skullzone.inc"
+// The angry church drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_church.inc"
+// The fossil boar war's rumble drill and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_boar_war.inc"
+// The Thunder Wisp's zap drill and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_wisp_zap.inc"
+// The ride drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_ride.inc"
+// The basalt pillars' drill and its red arms: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_hexpillar.inc"
+// The open container drill and its red arm: their own file, one concept.
+#include "coop/config/config_registry_rows_dev_open_container.inc"

@@ -110,7 +110,8 @@ it), the reply's count for the drill, and the six-byte state.
   as its puppet's body and refuses one naming another): a bunny egg's last bite, an eaten banana's or food box's leftover,
   the car keys' alarm (every other peer's car sounds by event cue 144), a rune altar's check (the knife's own 20 cm test around
   the asker, against the altar's bounds, with 60 cm for the puppet's lag), and the held time clock's press (run on the host's
-  mirror of the asker's clock). Each is a held item's own use: the judge asks the asker's hand for it (the egg and a hand's food
+  mirror of the asker's clock; the world speed it sets is sent to every player and to a joiner, and set again after a sleep,
+  `coop/world/world_speed_sync`, drill `world_speed_drill`). Each is a held item's own use: the judge asks the asker's hand for it (the egg and a hand's food
   were eaten, so the hand's last; one leftover to each hold). A leftover naming a world food is refused unless that food is live
   on the host, or the host's own eat commit ended it for that slot (the last four are kept), of that kind and within reach of
   the asker.
@@ -119,7 +120,9 @@ it), the reply's count for the drill, and the six-byte state.
   waking (the host's bodies alone, refused on a client's copy). A wake is the host's own overlap with each player's body, told when its hum starts. A pull is not synced yet (tracker OBELISK-PULL-DRILL): a client's tie hands the real hook to the host, which pulls natively, and no tell follows; a joiner takes an obelisk's looseness from the snapshot. [?]
 - **Critter** (`prop_act_critter`, family 34, state kind 17, HostRun): a duck's hops and quacks (counted on the host, quacked on every copy), a
   llama's scare, a dream plush's evil and its sphere (each machine's own player), a motion light, an argm's take, a radiant
-  argem's and an unwise arir's feeds and slaps, a fillable pot's dirt, an Arg2's size.
+  argem's and an unwise arir's feeds and slaps, a fillable pot's dirt, an Arg2's size, a crystal's ores left, a vein's rolled
+  scale and coals. A client's pickaxe hit on a crystal or a vein is asked with the struck point and run on the host's copy, so
+  the ore is the host's birth.
 - **PictureName** (`coop/custom_picture/custom_picture_names`, family 35, state kind 18, HostRun, wanted): the custom picture a frame, a held poster, a
   held rug or a flag shows. A client's pick (the picker's apply) is cancelled and asked as op 1 and the first 8 bytes of the picture's id (or op 2, the clear);
   the host judges it against the rows it announced for the piece's list, writes and paints its piece, and the paint's POST tells every peer. The state is the piece's

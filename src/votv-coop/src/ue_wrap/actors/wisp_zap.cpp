@@ -2,8 +2,9 @@
 
 #include "ue_wrap/actors/wisp_zap.h"
 
-#include "ue_wrap/core/log.h"
+#include "ue_wrap/actors/item_spawn.h"
 #include "ue_wrap/core/cached_obj_ref.h"
+#include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/engine/engine.h"
@@ -20,10 +21,11 @@ void* g_pointCls = nullptr;
 int32_t g_offTarget = -1;
 bool g_failSaid = false;
 
+// The zap's class loads with its first Wisp; a shown zap loads it, outside the per-tick budget.
 bool Resolve() {
     if (g_cls.Alive()) return true;
-    void* const cls = object_index::ClassByName(kZapClass);
-    void* const point = object_index::ClassByName(L"TargetPoint");
+    void* const cls = item_spawn::LoadedClass(kZapClass);
+    void* const point = item_spawn::LoadedClass(L"TargetPoint");
     if (!cls || !point) return false;
     g_offTarget = R::FindPropertyOffset(cls, L"target");
     if (g_offTarget < 0) {
@@ -38,12 +40,21 @@ bool Resolve() {
     return true;
 }
 
+void* g_pendingPoint = nullptr;
+void SetTarget(void* /*ctx*/, void* zap) { std::memcpy(static_cast<char*>(zap) + g_offTarget, &g_pendingPoint, sizeof(void*)); }
+
 }  // namespace
 
 bool IsZap(void* obj) {
-    if (!obj || !Resolve()) return false;
+    static CachedObjRef s_cls;   // one index lookup until a Wisp loads the class
+    if (!obj) return false;
+    if (!s_cls.Alive()) {
+        void* const found = object_index::ClassByName(kZapClass);
+        if (!found) return false;
+        s_cls.Set(found);
+    }
+    void* const kind = s_cls.Raw();
     void* const cls = R::ClassOf(obj);
-    void* const kind = g_cls.Raw();
     return cls && R::IsDescendantOfAny(cls, &kind, 1);
 }
 
@@ -52,10 +63,10 @@ void* SpawnShow(const FVector& from, const FVector& to) {
     void* const point = engine::SpawnActor(g_pointCls, to);
     if (!point) return nullptr;
     engine::SetActorLifeSpan(point, 3.f);
-    void* const zap = engine::BeginDeferredSpawn(g_cls.Raw(), from, FRotator{});
-    if (!zap) return nullptr;
-    std::memcpy(static_cast<char*>(zap) + g_offTarget, &point, sizeof(point));
-    return engine::FinishDeferredSpawn(zap, from, FRotator{}) ? zap : nullptr;
+    g_pendingPoint = point;
+    void* const zap = engine::SpawnActor(g_cls.Raw(), from, false, &SetTarget);
+    g_pendingPoint = nullptr;
+    return zap;
 }
 
 }  // namespace ue_wrap::wisp_zap
