@@ -475,6 +475,13 @@ now the machine (`coop/interactables/woodchipper_sync`, `coop/interactables/wood
 
 `[?]` until the drills run (`autotest_woodchipper.cpp`, the `woodchipper_drill` row; `autotest_chipper_feed.cpp`, the flip).
 
+### Clicks on a device's screen
+
+A screen is clicked by a line from the player's camera, over the channel a player's capsule and body mesh block, so another
+player standing between the camera and the screen took every click `[V]`. While a player is in a screen the other bodies on
+that machine let the line through, and get their own answer back at the exit, since the game's guns and beams trace the same
+channel (`coop/player/body_pointer`; the entity probe's `pcclick`, red `body_blocks_click`).
+
 ### The computer and the economy
 
 The base laptop (its tab and inbox), the shared balance, the upgrade levels, the shop orders, the

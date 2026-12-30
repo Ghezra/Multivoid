@@ -14,6 +14,7 @@
 #include "coop/player/local_body.h"
 #include "coop/player/skin_registry.h"
 #include "coop/player/skin_effects.h"
+#include "coop/player/body_pointer.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/puppet_seat.h"
 #include "ue_wrap/core/call.h"
@@ -83,6 +84,7 @@ void RemotePlayer::OnBeforeFinish(void* ctx, void* actor) {
     self->internalIdx_ = R::SlotOf(actor);
     if (self->pendingSlot_ != players::kPeerIdUnknown)
         players::Registry::Get().RegisterPuppet(self->pendingSlot_, self);
+    body_pointer::OnBodyMade(actor);
 }
 
 bool RemotePlayer::Spawn(const std::string& skinName, uint8_t peerSlot) {

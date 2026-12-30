@@ -16,6 +16,7 @@
 #include "coop/dev/entity_probe.h"
 #include "coop/dev/drill_marker.h"
 #include "entity_probe_detail.h"   // co-located private header: the arms (entity_probe_01.cpp .. entity_probe_40.cpp)
+#include "coop/props/named_child.h"
 
 namespace coop::dev::entity_probe {
 namespace detail {
@@ -107,8 +108,11 @@ void HostReset(coop::net::Session& session, uint64_t now) {
     if (g_spawned && R::IsLive(g_spawned)) E::DestroyActor(g_spawned);
     EmptyHand();
     g_leftover.clear();
+    static std::set<void*> s_named;   // the base computer's parts: enrolled as a client joins, so after the arm's start, and no arm's
+    s_named.clear();
+    coop::named_child::ForEachNamed([](void* part) { s_named.insert(part); });
     for (const auto& p : HostLive())
-        if (!g_before.count(p.id)) g_leftover.push_back(p);
+        if (!g_before.count(p.id) && !s_named.count(p.actor)) g_leftover.push_back(p);
     g_clearAt = now + kClearAfter;
     if (!g_home.have) return;
     const float yaw = g_home.rot.Yaw * 3.14159265f / 180.f;
@@ -485,6 +489,14 @@ void Tick(coop::net::Session* session) {
     }
     if (AtvWashMode()) {
         AtvWashStep(*session, host, t);
+        return;
+    }
+    if (WheelFixMode()) {
+        WheelFixStep(*session, host, t);
+        return;
+    }
+    if (PcClickMode()) {
+        PcClickStep(*session, host, t);
         return;
     }
     if (SurfWashMode()) {
