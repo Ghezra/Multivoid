@@ -116,4 +116,5 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/ghost_car_drill.cpp
     src/coop/dev/madness_drill.cpp
     src/coop/dev/wolfgang_drill.cpp
+    src/coop/dev/kerfus_wheel_drill.cpp
 )

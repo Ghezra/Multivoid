@@ -12,6 +12,7 @@
 #include "coop/config/config.h"
 #include "coop/dev/arir_rep_drill.h"
 #include "coop/dev/atv_gate_drill.h"
+#include "coop/dev/kerfus_wheel_drill.h"
 #include "coop/dev/ghost_car_drill.h"
 #include "coop/dev/madness_drill.h"
 #include "coop/dev/atv_cut_drill.h"
@@ -484,6 +485,8 @@ void SpawnEnvGatedTests(coop::net::Role role) {
     SpawnIfEnum(coop::config_registry::rows::joint_drill, "joint drill", &JointDrillThread, role);
     // A wire piston, motor, gun and teleport beam: the host's circuit reaches every player.
     SpawnIfEnum(coop::config_registry::rows::wire_parts_drill, "wire parts drill", &WirePartsDrillThread, role);
+    // The plain kerfur dragged by its wheel, on every peer.
+    SpawnIfEnum(coop::config_registry::rows::kerfus_wheel_drill, "kerfus wheel drill", &coop::dev::kerfus_wheel_drill::Thread, role);
 }
 
 void SpawnMenuDrills() {
