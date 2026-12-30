@@ -15,6 +15,7 @@
 #include "coop/session/rig_verdict.h"
 
 #include "ue_wrap/core/log.h"
+#include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/desk/console_desk.h"
 #include "ue_wrap/desk/desk_press.h"
 #include "ue_wrap/desk/saved_signals.h"
@@ -68,9 +69,15 @@ int32_t RowIndex() {
     return -1;
 }
 
+// The deck, switched on on this peer alone where the save's desk is off: the drill needs its sound, not its power's lane.
 bool DeckOn() {
-    CD::Scalars sc;
-    return CD::EnsureResolved() && CD::Instance() && CD::ReadScalars(sc) && sc.activePlay;
+    void* const desk = CD::EnsureResolved() ? CD::Instance() : nullptr;
+    static ue_wrap::reflection::BoolOffset s_play(L"active_play");
+    int32_t off = -1;
+    uint8_t mask = 0;
+    if (!desk || !s_play.Of(desk, off, mask)) return false;
+    static_cast<uint8_t*>(desk)[off] |= mask;
+    return true;
 }
 
 void Verdict(RV::Outcome o, const char* why) {

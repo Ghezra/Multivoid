@@ -104,6 +104,7 @@ bool AllHeld(coop::net::Session* s, int peerSlot, const std::wstring& key) {
 }
 
 }  // namespace internal
+
 bool ApplyParkedBeforeTake(void* actor) {
     static const bool sOff = coop::config::ResolveFlag(coop::config_registry::rows::disc_take_red);   // [dev] the red
     if (sOff || !actor || !Covers(actor)) return false;

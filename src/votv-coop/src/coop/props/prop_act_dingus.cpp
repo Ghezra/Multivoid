@@ -1,4 +1,4 @@
-// coop/props/prop_act_dingus.cpp -- the dingus's music and petting (families 46 and 47 of prop_act's registry); see
+// coop/props/prop_act_dingus.cpp -- the dingus's music and petting (families 213 and 214 of prop_act's registry); see
 // coop/props/prop_act_dingus.h.
 //
 // 0.9.0n prop_dingus_C: actionOptionIndex runs `touch` first, whatever the action (the find, coop/props/dingus_sync), then action 5
@@ -52,7 +52,7 @@ constexpr int kTagMusic = 0x50444701, kTagTouch = 0x50444702, kTagPet = 0x504447
 
 constexpr const wchar_t* kClasses[] = {L"prop_dingus_C", L"prop_dingus2_C", L"prop_dingus4ugly_C", L"prop_dingus5erie_C", nullptr};
 constexpr uint8_t kActMusic = 5, kActPet = 6;   // the game's interaction actions
-constexpr uint8_t kMusicKind = 24, kPetKind = 25;
+constexpr uint8_t kMusicKind = 213, kPetKind = 214;
 constexpr uint8_t kMusicLen = 1 + sizeof(float);   // on or off, the volume
 constexpr uint8_t kPetLen = 1 + sizeof(float);     // the presser's slot, the pitch
 constexpr float kMaxVolume = 1.f;
