@@ -1561,12 +1561,12 @@ enum class ReliableKind : uint16_t {
     // the Christmas tree up (the Nisse). The host judges the sender's reach and runs the act on its own copy. Never
     // relayed; not pre-world. Late join: none, an ask is an act. AnomalyAskPayload.
     AnomalyAsk = 662,
-    // HOST->ALL: a remote drone's switch and energy (coop/props/rdrone_sync), when its switch changes or its energy
-    // crosses a 5% step; to a joiner, every drone; to one asker, a refused switch's state. The host flies the drone and
+    // HOST->ALL: a remote drone's switch, light and energy (coop/props/rdrone_sync), when its switch or light changes or its
+    // energy crosses a 5% step; to a joiner, every drone; to one asker, a refused press's state. The host flies the drone and
     // its pose rides the drive stream. Never relayed; not pre-world. RdroneStatePayload.
     RdroneState = 663,
-    // CLIENT->HOST: this client's flight of a drone from its laptop (op 1, the sliders' summed moves) or its press of
-    // the drone's switch (op 2, judged by reach). The host runs it on its own copy. Never relayed. RdroneAskPayload.
+    // CLIENT->HOST: this client's flight of a drone from its laptop (op 1, the sliders' summed moves), its press of the
+    // drone's switch (op 2, judged by reach) or its press of the laptop's light button (op 3). The host runs it on its own copy. Never relayed. RdroneAskPayload.
     RdroneAsk = 664,
     // CLIENT->HOST: the pour blobs this client's tipped bucket spawned in its world, their place and velocity, which the
     // host spawns itself (coop/props/bucket_pour). Never relayed; not pre-world. BucketPourAskPayload.
@@ -3228,21 +3228,24 @@ struct RoombaPayload {
 };
 static_assert(sizeof(RoombaPayload) == 8, "RoombaPayload must be 8 bytes");
 
-// A remote drone's state (RdroneState): its element id, its `energy` and whether it is on.
+// A remote drone's state (RdroneState): its element id, its `energy`, whether it is on and whether its light is.
 struct RdroneStatePayload {
     uint32_t eid;
     float    energy;  // 0..100
     uint8_t  active;  // 1 on
-    uint8_t  pad[3];  // zero
+    uint8_t  light;   // 1 on
+    uint8_t  pad[2];  // zero
 };
 static_assert(sizeof(RdroneStatePayload) == 12, "RdroneStatePayload must be 12 bytes");
 
-// A client's act on a remote drone (RdroneAsk): op 1 flies it by the summed slider moves, op 2 presses its switch.
+// A client's act on a remote drone (RdroneAsk): op 1 flies it by the summed slider moves, op 2 presses its switch,
+// op 3 sets its light from the laptop.
 struct RdroneAskPayload {
     uint32_t eid;
-    float    forward, rot, up;  // op 1: the sums of `move`'s arguments since the last ask; op 2: zero
+    float    forward, rot, up;  // op 1: the sums of `move`'s arguments since the last ask; else zero
     uint8_t  op;
-    uint8_t  pad[3];            // zero
+    uint8_t  light;             // op 3: 1 on; else zero
+    uint8_t  pad[2];            // zero
 };
 static_assert(sizeof(RdroneAskPayload) == 20, "RdroneAskPayload must be 20 bytes");
 

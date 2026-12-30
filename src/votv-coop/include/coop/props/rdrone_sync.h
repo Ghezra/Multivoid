@@ -1,4 +1,4 @@
-// coop/props/rdrone_sync.h -- the remote drone is the host's: where it flies, whether it is on, and its energy.
+// coop/props/rdrone_sync.h -- the remote drone is the host's: where it flies, whether it and its light are on, and its energy.
 //
 // The drone (prop_rdrone_C) hovers by its own tick while it is `active`, its forces and torque turning it toward its
 // `look`, and drains its `energy` (charged by its cord); the laptop's drone app flies it through `move(forward, rot,
@@ -6,8 +6,9 @@
 // flight was its own. Here a client refuses the drone's tick, so only the host's copy hovers. A client's `move` is
 // asked of the host (RdroneAsk), its yaw also turned on the client's own copy so the pilot's view answers at once; the
 // asks are summed and sent at most every 50 ms, and the host runs them on its copy. A client's press of the switch
-// (action 8) is asked too, judged by reach. The host claims a running drone's drive, so every copy follows its pose on
-// the drive stream, and sends its `active` and its energy in 5% steps (RdroneState), which a client writes and shows
+// (action 8) is asked too, judged by reach, and so is its press of the laptop's light button (ALight, the view's night
+// camera), which its own copy shows at once; like the flight, it is refused while another player flies the drone. The host claims a running drone's drive, so every copy follows its pose on
+// the drive stream, and sends its `active`, its light and its energy in 5% steps (RdroneState), which a client writes and shows
 // through the drone's own `upd`; a joiner gets every drone at its ready edge.
 // A ridden sled, a seat and a physgun's hold are coop/props/ride_claim's. Game thread.
 #pragma once

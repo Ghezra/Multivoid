@@ -355,8 +355,11 @@ charges it); the laptop's drone app flies it through `move(forward, rot, up)`, o
 change, and shows its camera. It is the host's: a client refuses the drone's tick, so only the host's copy hovers. A
 client's `move` is asked of the host (`RdroneAsk`), summed and sent at most every 50 ms, its yaw also turned on the
 client's own copy so the pilot's camera answers at once; a client's press of its switch (action 8) is asked and judged
-by reach (6 m). The host claims a running drone's drive, so every copy follows its pose, and sends its `active` and its
-energy in 5% steps (`RdroneState`), which a client shows through the drone's own `upd`; a joiner gets every drone.
+by reach (6 m). The laptop's light button (`ALight`) only stores `lightActive`, which gives the drone's view its night
+camera; it is one light for every player: a client's copy shows its press at once and the host is asked, which refuses it, as
+it does the flight, while another player flies the drone. The host claims a running drone's drive, so every copy follows its
+pose, and sends its `active`, its light and its energy in 5% steps (`RdroneState`), which a client shows through the drone's
+own `upd` and, for the light, the laptop's own button; a joiner gets every drone.
 
 `[V]` (`coop/dev/entity_probe`, `VOTVCOOP_ENTITY_PROBE=drone`, three peers): slot 1's switch turned the host's drone on, its slider asks flew the host's drone 1.35 m up
 and 1.3 m on, its copy within a centimetre of the host's, and it fell where the host's fell when switched off; slot 1's
@@ -391,7 +394,7 @@ and slot 2's.
 | `AtvState` | the syncer (a client's to the host alone), re-sent by the host; the host when idle | key, pose, rotation, velocities, the seat, the three passenger rows, the syncer and the riding kerfur the host stamps, the host copy's trap, the syncer's brake, lights, turbo and horn, the driver's throttle (`driveBits`), the condition block with its vitals ack, an adopt flag |
 | `AtvSeat`, `AtvTakeover` | a client to the host | a sit in or leave of the driver's seat or a passenger seat; a grab of the ATV |
 | `AtvAnswer` | the host to the asking client | the verdict on one request, with the seat and the syncer the host holds and, for a passenger request, its seat |
-| `RdroneState`, `RdroneAsk` | the host to all, a refused switch's state to its asker alone; a client to the host | a remote drone's switch and energy; a client's summed flight or its switch press |
+| `RdroneState`, `RdroneAsk` | the host to all, a refused press's state to its asker alone; a client to the host | a remote drone's switch, light and energy; a client's summed flight, its switch press or its light press |
 | `AtvExplodeRequest` | a client to the host | the ATV the client syncs that exploded, by key, and whether the story event's trap fell in that frame; the host blasts at the ATV's own `tp` |
 | `AtvPartIntent` | a client to the host | one piece of work on an ATV's wheels or spare: a wheel unbolted, a held wheel fitted or stowed as the spare, the spare taken; with the held wheel's scalars |
 | `AtvWash` | a client to the host; the host to the ATV's syncer | what a sponge or a pressure washer took off an ATV's body dirt, by key |
@@ -458,7 +461,7 @@ join window is not queued.
 
 | Concept | Files |
 |---|---|
-| the sled's ride and the remote drone | `coop/props/ride_claim`, `coop/dev/ride_drill`; `coop/props/rdrone_sync`; the ride's syncer, `coop/props/prop_syncer`; `coop/dev/entity_probe` (`drone`) |
+| the sled's ride and the remote drone | `coop/props/ride_claim`, `coop/dev/ride_drill`; `coop/props/rdrone_sync`, `coop/dev/rdrone_light_drill`; the ride's syncer, `coop/props/prop_syncer`; `coop/dev/entity_probe` (`drone`) |
 | the lane | `coop/interactables/atv_sync`, `coop/interactables/atv_sync_internal.h`; `coop/interactables/atv_body` (this machine's own seat and carry against the table) |
 | the seat and syncer table, and the host's judgements | `coop/interactables/atv_authority` |
 | the corrector, the hit guard and the damage gate | `coop/interactables/atv_corrector`, `coop/interactables/atv_hit_guard`, `coop/interactables/atv_damage_gate` |

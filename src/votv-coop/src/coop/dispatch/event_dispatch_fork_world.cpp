@@ -139,7 +139,7 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
             break;
         }
         std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.eid == 0 || p.active > 1 || !std::isfinite(p.energy)) {
+        if (p.eid == 0 || p.active > 1 || p.light > 1 || !std::isfinite(p.energy)) {
             UE_LOGW("event_feed: a remote drone state malformed -- dropping");
             break;
         }
@@ -155,7 +155,7 @@ bool HandleForkWorldEvent(net::Session& session, const net::Session::ReliableMes
             break;
         }
         std::memcpy(&p, msg.payload, sizeof(p));
-        if (p.eid == 0 || p.op < 1 || p.op > 2) {
+        if (p.eid == 0 || p.op < 1 || p.op > 3 || p.light > 1) {
             UE_LOGW("event_feed: a remote drone ask malformed -- dropping");
             break;
         }

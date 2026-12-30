@@ -19,4 +19,5 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/deck_row_drill.cpp
     src/coop/dev/disc_take_drill.cpp
     src/coop/dev/spent_prop_drill.cpp
+    src/coop/dev/rdrone_light_drill.cpp
 )

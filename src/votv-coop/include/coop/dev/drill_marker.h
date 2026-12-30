@@ -87,8 +87,9 @@ enum class Tag : uint16_t {
     kDeckRow = 74,     // the deck row drill: the client's ready word, the host's play by its generation, the client's answer
     kDiscTake = 75,   // the disc take drill: the disc the host names, the client's grip and the rows it pocketed
     kSpentProp = 76,  // the spent prop drill: the client's birth word, the element the host ended, the client's answer
-    kRadarBlip = 77,  // the radar blip drill: a step's word in the top byte, the blip's element id below it
-    kCount = 78,
+    kDroneLight = 77,  // the remote drone's light drill: the drone the host names, the client's press, both sides' answers
+    kRadarBlip = 78,  // the radar blip drill: a step's word in the top byte, the blip's element id below it
+    kCount = 79,
 };
 
 // kGrime's tokens: the client's last stroke is made and every ask it sent is ahead of this marker on the ordered stream

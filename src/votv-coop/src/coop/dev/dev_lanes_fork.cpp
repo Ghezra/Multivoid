@@ -71,6 +71,7 @@
 #include "coop/dev/rack_record_probe.h"
 #include "coop/dev/radar_blip_drill.h"
 #include "coop/dev/radar_probe.h"
+#include "coop/dev/rdrone_light_drill.h"
 #include "coop/dev/reelspam_probe.h"
 #include "coop/dev/rejoininv_probe.h"
 #include "coop/dev/roomba_probe.h"
@@ -137,6 +138,7 @@ void TickForkDrills(coop::net::Session& session) {
     coop::dev::gravgun_drill::Tick(&session);
     coop::dev::radar_probe::Tick(&session);
     coop::dev::radar_blip_drill::Tick(&session);
+    coop::dev::rdrone_light_drill::Tick(&session);
     coop::dev::spent_prop_drill::Tick(&session);
     coop::dev::entity_probe::Tick(&session);
     coop::dev::prop_sweep_verify::Tick(&session);

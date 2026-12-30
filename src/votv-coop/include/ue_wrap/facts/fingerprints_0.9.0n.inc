@@ -1156,6 +1156,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"prop_radcrystal_quartz_c", L"damagebyplayer", L"prop_radcrystal_quartz_c.damagebyplayer", 0x2a978be437712e83ull, 0x8d5df6a74594dc1full},
     {L"prop_rake_c", L"onnotifybegin_0f7346af4815d1b767e7e1b865f06c02", L"prop_rake_c.onnotifybegin_0f7346af4815d1b767e7e1b865f06c02", 0xbd4b34393d7d5e19ull, 0x1efc4d11036dace8ull},
     {L"prop_rdrone_c", L"actionoptionindex", L"prop_rdrone_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x6f68fc0a4e90674eull},
+    {L"prop_rdrone_c", L"alight", L"prop_rdrone_c.alight", 0x7d7ba7204036e4caull, 0x926d46e57d73da18ull},
     {L"prop_rdrone_c", L"move", L"prop_rdrone_c.move", 0x4827c79232839edbull, 0xd32efde1abce6042ull},
     {L"prop_rdrone_c", L"receivetick", L"prop_rdrone_c.receivetick", 0x6082ffdfa2cda429ull, 0xbc69feb01ca0fcc4ull},
     {L"prop_rdrone_c", L"upd", L"prop_rdrone_c.upd", 0x6a2d5d90ab51fa2dull, 0xc860cfb252f4223dull},

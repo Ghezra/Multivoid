@@ -1,4 +1,5 @@
-// coop/config/config_registry_rows_dev_drone.inc -- the [dev] rows of the drone hover drill: its bump arm and its reds.
+// coop/config/config_registry_rows_dev_drone.inc -- the [dev] rows of the drones: the hover drill's bump arm and its
+// reds, and the remote drone's light drill and its red.
 // Included by config_registry_rows_dev.inc after the disc rows. The entry forms are config_registry_rows.inc's.
 
 CFG_FLAG(drone_hover_kick, "drone_hover_kick", "dev", false, "VOTVCOOP_DRONE_HOVER_KICK",
@@ -16,3 +17,10 @@ CFG_INT(drone_playback_delay_red_ms, "drone_playback_delay_red_ms", "dev", 0, 0,
     "milliseconds behind the host's clock whatever the link does, the delay that follows the poses' lateness "
     "switched off. Run with net.fakelag_ms and net.fakejitter_ms on the host (60 and 40): the playback then runs "
     "past the newest pose often, and the drill must say FAIL. 0 = the delay follows the link, as designed.")
+CFG_FLAG(rdrone_light_drill, "rdrone_light_drill", "dev", false, "VOTVCOOP_RDRONE_LIGHT_DRILL",
+    "Drill (BOTH peers; one client): a remote drone's light is one light for every player. The client turns the host's drone's "
+    "light on as the laptop's button does and the host's must show it; the host turns it off and the client's copy must show "
+    "that. rig: VERDICT rdrone_light PASS on both, else FAIL. Red: rdrone_light_red (client).")
+CFG_FLAG(rdrone_light_red, "rdrone_light_red", "dev", false, "VOTVCOOP_RDRONE_LIGHT_RED",
+    "Developer red arm of the remote drone's light drill (the CLIENT): never set. A press of the light is not asked of the host, "
+    "so it stays on the client's copy and the drill must say FAIL.")
