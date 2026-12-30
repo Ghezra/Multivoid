@@ -8,6 +8,7 @@
 
 #include "coop/props/coast_grab.h"
 
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/config/config.h"
 #include "coop/net/session.h"
 #include "coop/player/players_registry.h"
@@ -93,7 +94,7 @@ bool HostLookYield() {
 void Look() {
     void* const me = coop::players::Registry::Get().Local();
     if (!me || Off()) return;
-    void* const at = ue_wrap::engine::ReadMainPlayerLookAtActor(me);
+    void* const at = coop::kerfus_wheel::BodyOr(ue_wrap::engine::ReadMainPlayerLookAtActor(me));  // a Kerfus by its wheel too
     const uint64_t now = ::GetTickCount64();
     ue_wrap::engine::MainPlayerGrabState grab{};
     const bool holding = ue_wrap::engine::ReadMainPlayerGrabState(me, grab) && (grab.grabbingActor || grab.holdingActor);
@@ -101,7 +102,7 @@ void Look() {
     g_holding = holding;
     const bool justLetGo = g_releasedAt && now - g_releasedAt < kAfterReleaseMs;
     if (g_looked) {
-        if (ue_wrap::engine::IsMainPlayerGrabbing(me, g_looked)) {
+        if (coop::kerfus_wheel::InHand(me, g_looked)) {
             g_looked = nullptr;   // taken into this player's hand: the hold owns it
         } else if (at == g_looked) {
             g_awaySince = 0;
@@ -124,6 +125,7 @@ void Look() {
         g_looked = at;
         g_awaySince = 0;
         ++g_yields;
+        coop::kerfus_wheel::WakeWith(at);
         // The game asks a prop's lookAt again only when what the player looks at changes, so the answer it took while
         // the copy was parked (no) would stand: its cached look-at is cleared, and its next look asks again.
         ue_wrap::engine::WriteMainPlayerLookAtActor(me, nullptr);
@@ -132,6 +134,7 @@ void Look() {
         // client_park_rest: a copy parked at the host's rest is given its physics, asleep, while it is looked at; the rest park
         // takes it back once the look leaves without a grab (prop_rest_park).
         ++g_yields;
+        coop::kerfus_wheel::WakeWith(at);
         ue_wrap::engine::WriteMainPlayerLookAtActor(me, nullptr);
     }
 }
@@ -143,8 +146,10 @@ sg::Verdict OnPreludePre(const sg::Call& call) {
     void* const player = off >= 0 ? *reinterpret_cast<void* const*>(call.locals + off) : nullptr;
     if (!me || player != me) return sg::Verdict::Run;
     if (Off()) return sg::Verdict::Run;
-    if (coop::prop_drive_stream::YieldToLocalGrab(call.object) || coop::prop_rest_park::YieldToLook(call.object)) ++g_yields;
-    coop::prop_rest_park::FreeStackOn(call.object);   // a parked copy resting on it would pin it under the hand
+    void* const at = coop::kerfus_wheel::BodyOr(call.object);
+    if (coop::prop_drive_stream::YieldToLocalGrab(at) || coop::prop_rest_park::YieldToLook(at)) ++g_yields;
+    coop::kerfus_wheel::WakeWith(at);
+    coop::prop_rest_park::FreeStackOn(at);   // a parked copy resting on it would pin it under the hand
     return sg::Verdict::Run;
 }
 

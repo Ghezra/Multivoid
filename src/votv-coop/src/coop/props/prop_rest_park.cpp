@@ -2,6 +2,7 @@
 
 #include "coop/props/prop_rest_park.h"
 
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/props/named_child.h"
 #include "coop/props/coast_grab.h"   // IsNailEnd
 #include "coop/props/copy_lock.h"
@@ -79,7 +80,7 @@ bool StaysOff(void* actor) { return PR::IsFrozen(actor) || PR::IsStatic(actor); 
 // This player's own hand holds it, or this client syncs it: its motion is this peer's, so it is not parked.
 bool OwnMotion(void* actor) {
     void* const me = coop::players::Registry::Get().Local();
-    return actor == coop::local_streams::LastHeldActor() || (me && E::IsMainPlayerGrabbing(me, actor)) ||
+    return actor == coop::local_streams::LastHeldActor() || (me && coop::kerfus_wheel::InHand(me, actor)) ||
            coop::prop_syncer::AuthorsActorHere(actor);
 }
 

@@ -1,6 +1,7 @@
 // coop/props/prop_drive_stream.cpp -- see coop/props/prop_drive_stream.h.
 
 #include "coop/props/prop_rest_sync.h"  // a copy watched after its End, for a move of its own
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/props/named_child.h"
 #include "coop/props/prop_drive_stream.h"
 
@@ -655,7 +656,7 @@ void OnEnd(const coop::net::PropDriveEndPayload& p) {
             void* const actor = coop::remote_prop::ResolveLiveActorByEid(p.eid);
             void* const me = coop::players::Registry::Get().Local();
             if (actor && PR::IsDescendantOfProp(actor) && !coop::prop_drive_host::InAHand(actor) &&
-                !(me && ue_wrap::engine::IsMainPlayerGrabbing(me, actor))) {
+                !(me && coop::kerfus_wheel::InHand(me, actor))) {
                 g_grabYieldedActor.erase(actor);
                 g_grabYieldedGen.erase(gy);
                 if (const auto y = g_yieldedGen.find(p.eid); y != g_yieldedGen.end() && y->second == p.gen) g_yieldedGen.erase(y);

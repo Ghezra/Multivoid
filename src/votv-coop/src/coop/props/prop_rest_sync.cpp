@@ -1,6 +1,7 @@
 // coop/props/prop_rest_sync.cpp -- a client's resting copy of a keyed prop put where the host's rests. See the header.
 
 #include "coop/props/prop_drive_rules.h"
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/player/roster_ledger.h"
 #include "coop/props/prop_rest_sync.h"
 
@@ -274,7 +275,7 @@ float g_maxCm = 0.f;
 // The copy is the stream's, the hand's or this client's own rows' now: whatever it carries is the truth, not a rest row.
 bool Streamed(void* actor) {
     void* me = coop::players::Registry::Get().Local();
-    return (me && E::IsMainPlayerGrabbing(me, actor)) || coop::remote_prop::IsActorUnderAnyDrive(actor) ||
+    return (me && coop::kerfus_wheel::InHand(me, actor)) || coop::remote_prop::IsActorUnderAnyDrive(actor) ||
            coop::prop_drive_stream::IsParked(actor) || coop::prop_syncer::AuthorsActorHere(actor);
 }
 

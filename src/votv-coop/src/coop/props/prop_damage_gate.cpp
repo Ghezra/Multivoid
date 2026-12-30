@@ -2,6 +2,7 @@
 
 #include "coop/props/prop_damage_gate.h"
 
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
 #include "coop/net/session.h"
@@ -122,7 +123,7 @@ bool Lethal(Row row, const sg::Call& c) {
 bool AuthoredByPendingSeqOnly(void* prop) {
     if (!coop::prop_throw::IsPending(prop)) return false;   // the cheap test: a scan of at most eight records
     void* me = coop::players::Registry::Get().Local();
-    if (me && ue_wrap::engine::IsMainPlayerGrabbing(me, prop)) return false;
+    if (me && coop::kerfus_wheel::InHand(me, prop)) return false;
     return !coop::prop_syncer::AuthorsActorHere(prop);
 }
 
@@ -209,7 +210,7 @@ bool g_tried[kRows] = {};
 
 bool AuthoredHere(void* prop) {
     void* me = coop::players::Registry::Get().Local();
-    if (me && ue_wrap::engine::IsMainPlayerGrabbing(me, prop)) return true;
+    if (me && coop::kerfus_wheel::InHand(me, prop)) return true;
     if (coop::prop_throw::SeqFor(prop) != 0) return true;
     return coop::prop_syncer::AuthorsActorHere(prop);
 }

@@ -4,6 +4,7 @@
 // per-class completeness floor and a >50% valve.
 
 #include "coop/props/join_membership_sweep.h"
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/session/world_load_episode.h"  // the load-tail quiescence probe
 
 #include "coop/creatures/kerfur_entity.h"
@@ -536,7 +537,7 @@ static void RunDivergenceSweep_(void* localPlayer) {
         }
         if (coop::trash_native_hold::IsHeld(a)) coop::trash_native_hold::NoteRetired(a);
         coop::remote_prop::ClearAnyDriveFor(a);
-        ue_wrap::engine::ReleaseMainPlayerGrabIfHolding(localPlayer, a);
+        coop::kerfus_wheel::LetGo(localPlayer, a);
         coop::prop_lifecycle::DestroyLocalProp(a, /*deferred=*/false);
     }
     UE_LOGI("join_membership_sweep: claim sweep -- %d in-universe actors live, "

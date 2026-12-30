@@ -10,6 +10,7 @@
 // mutex.
 
 #include "coop/interactables/drone_sync.h"
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/props/remote_prop.h"
 #include "remote_prop_internal.h"  // impl-private (src-local), NOT under include/
 
@@ -166,7 +167,7 @@ void DestroyResolvedLocalActor_(void* actor, const std::wstring& keyW,
     ClearAnyDriveFor(actor);
     // If this peer's local player is grabbing the doomed actor, tear the grab down cleanly first
     // (a no-op when not grabbed).
-    ue_wrap::engine::ReleaseMainPlayerGrabIfHolding(localPlayer, actor);
+    coop::kerfus_wheel::LetGo(localPlayer, actor);
     // Mark before the engine call, so our destroy observer sees it and skips the broadcast (an
     // echo).
     coop::prop_echo_suppress::MarkIncomingDestroy(actor);

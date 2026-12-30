@@ -16,6 +16,7 @@
 #include "coop/interactables/interactable_sync.h"  // ContainerKey: a dragged swinger's portable key
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/creatures/kerfur_entity.h"  // GetKerfurMirrorEidForActor, the held kerfur prop's eid
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
@@ -522,6 +523,8 @@ void Tick(coop::net::Session& session, void* local, void* controller) {
     // The ATV belongs to coop::atv_sync: a grabbed ATV is not a keyed interactable and would emit
     // zero-key poses the receivers drop.
     if (heldActor && ue_wrap::atv::IsAtv(heldActor)) heldActor = nullptr;
+    const bool grabbed = heldActor && heldActor == gs.grabbingActor;
+    if (grabbed) heldActor = coop::kerfus_wheel::BodyOr(heldActor);  // a Kerfus taken by its wheel: its body crosses
     // The garbage-pickup probe (ini garbage_pickup_probe=1): which of grabbing_actor and
     // holding_actor a clump pickup sets, plus the held class, key and keyed verdict; while
     // something is held, about 4 Hz; one bool load when off.
@@ -560,7 +563,7 @@ void Tick(coop::net::Session& session, void* local, void* controller) {
         }
     }
     // A grab of a prop another peer's hold drives here is not this player's: it is let go, and nothing streams.
-    if (heldActor && heldActor == gs.grabbingActor && heldActor != g_lastHeldProp.Raw() &&
+    if (grabbed && heldActor && heldActor != g_lastHeldProp.Raw() &&
         !coop::prop_hold_claim::AdmitLocalGrab(local, heldActor))
         heldActor = nullptr;
     if (heldActor && R::IsLive(heldActor)) {

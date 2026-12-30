@@ -2,6 +2,7 @@
 
 #include "coop/props/prop_hold_claim.h"
 
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/building/building_nail.h"   // Pinned: a nail holds the prop to the world
 #include "coop/comms/peer_action_feed.h"  // the line that names the holder
 #include "coop/dev/building_state_drill.h"  // the nail guard's reds
@@ -106,7 +107,7 @@ bool AdmitLocalGrab(void* localPlayer, void* actor) {
     if (!g_session.load(std::memory_order_acquire) || !IsArbitrated(actor)) return true;
     if (coop::building_nail::Pinned(actor) && !GuardArm(coop::dev::building_state_drill::Arm::NailGuardHost) &&
         !GuardArm(coop::dev::building_state_drill::Arm::NailGuardHoldOff)) {   // a nail pins it to the world: the host would refuse the hold
-        ue_wrap::engine::ReleaseMainPlayerGrabIfHolding(localPlayer, actor);
+        coop::kerfus_wheel::LetGo(localPlayer, actor);
         Notice(-1, localPlayer);
         ++g_localLetGo;
         UE_LOGI("prop_hold_claim: this player's grab of %p let go -- a nail pins it (#%u)", actor, g_localLetGo);
@@ -114,7 +115,7 @@ bool AdmitLocalGrab(void* localPlayer, void* actor) {
     }
     const int holder = coop::remote_prop::DrivingSlotOf(actor);
     if (holder < 0) return true;
-    ue_wrap::engine::ReleaseMainPlayerGrabIfHolding(localPlayer, actor);
+    coop::kerfus_wheel::LetGo(localPlayer, actor);
     Notice(holder, localPlayer);
     ++g_localLetGo;
     UE_LOGI("prop_hold_claim: this player's grab of %p let go -- slot %d holds it (#%u)", actor, holder,
@@ -153,7 +154,7 @@ bool AdmitRemoteHold(int slot, uint16_t holdGen, const coop::net::WireKey& key, 
     }
 
     void* const local = coop::players::Registry::Get().Local();
-    const bool mine = local && ue_wrap::engine::IsMainPlayerGrabbing(local, actor);
+    const bool mine = local && coop::kerfus_wheel::InHand(local, actor);
     const int other = coop::remote_prop::DrivingSlotOf(actor, slot);
     if (!mine && other < 0) return true;
     if (g_waitSaidGen[slot] != holdGen) {
@@ -193,7 +194,7 @@ void OnRefused(const coop::net::PropHoldRefusedPayload& p) {
     }
     ++g_ownRefused;
     if (current) {
-        ue_wrap::engine::ReleaseMainPlayerGrabIfHolding(local, held);
+        coop::kerfus_wheel::LetGo(local, held);
         Notice(p.holder, local);
     }
     if (p.holder == coop::net::kHoldRefusedPinned)

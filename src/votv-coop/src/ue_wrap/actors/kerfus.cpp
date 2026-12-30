@@ -2,6 +2,7 @@
 
 #include "ue_wrap/actors/kerfus.h"
 
+#include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/log.h"
 #include "ue_wrap/core/object_index.h"
@@ -162,6 +163,22 @@ bool ReadWheel(void* k, Wheel& out) {
     out.body = live(*reinterpret_cast<void* const*>(At(k, g_wheel.compOff)));
     out.slot = live(*reinterpret_cast<void* const*>(At(k, g_wheel.slotOff)));
     return out.actor && out.body && out.slot;
+}
+
+void* BodyOfWheel(void* actor) {
+    void* const cls = actor ? OI::ClassByName(L"prop_kerfurWheel_C") : nullptr;
+    if (!cls || !R::IsLive(actor) || R::ClassOf(actor) != cls) return nullptr;
+    static CachedObjRef s_wheel, s_body;  // the last answer: a held wheel asks every tick
+    if (s_wheel.Get() == actor && s_body.Get()) return s_body.Get();
+    void* const body = FindLive(
+        [](void* k, const void* wheel) {
+            Wheel w;
+            return ReadWheel(k, w) && w.actor == wheel;
+        },
+        actor);
+    s_wheel.Set(body ? actor : nullptr);
+    s_body.Set(body);
+    return body;
 }
 
 bool RunUpd(void* k, bool skipFace) {

@@ -48,6 +48,9 @@ struct Wheel {
 };
 bool ReadWheel(void* k, Wheel& out);
 
+// The Kerfus whose wheel `actor` is, or null. Any pointer, a dead one too.
+void* BodyOfWheel(void* actor);
+
 // The game's own refresh after `active` changes: upd(skipFace) -- the face, the sounds, the camera.
 bool RunUpd(void* k, bool skipFace);
 

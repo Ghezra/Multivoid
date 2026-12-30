@@ -382,15 +382,15 @@ shape, and taken over by a touch (`coop/creatures/murderfur_hunt`) `[V]`. The up
 one, the kerfur Omega, is a character with ten actions and is what follows.
 
 The kerfus rolls on a wheel that is an actor of its own (`prop_kerfurWheel_C`, spawned by its `wheel` child-actor slot),
-held to the body's `wheelAttach` by a physics constraint the host's tick torques. A client's body is set into place by
-the host's drive stream with its physics off, and the constraint did not drag a sleeping wheel after it: on the rig the
-clients' wheels stayed where the kerfus was spawned while the body drove 18 to 43 m away (Ghezra/Multivoid issue 20),
-and on another run they followed, up to 46 cm off. A client now stops the wheel's own physics and attaches it to its
-slot, so it moves with the streamed body (`coop/creatures/kerfus_brain`) `[V]` (`coop/dev/kwheel_probe`, three peers: the
-kerfus following the host at its own speed and at three times its `wheelSpeed`, through a table and boxes, following a
-client, and run off from by the host: the wheel 0 cm off its slot on both clients in every phase, its place within the
-body's own lag of the host's wheel, median 4 to 18 cm). A prop a kerfus or an Omega knocks is the host's to stream, as one
-near a player is ([prop-coasting.md](prop-coasting.md)).
+held to the body's `wheelAttach` by a physics constraint, which does not bring it along when a stream sets the body into
+place with its physics off: clients' wheels stayed 18 to 43 m behind (Ghezra/Multivoid issue 20). So on every machine, while
+the body does not simulate, the wheel's physics are off and it is attached to its slot; once the body simulates, it is free
+(`coop/creatures/kerfus_wheel`). A hand on the wheel is a hold of the kerfus: its body's pose and release cross. A client's
+on/off is the host's last word, also after a saved record is loaded onto its copy (`kerfus_state`). `[V]`
+(`kerfus_wheel_drill`, three peers, one joining mid-drag: dragged by its wheel by the host and by a client, off and on, the
+copies stand with the host's, and on the drive the wheel is 0 cm off its slot in every tick; `coop/dev/kwheel_probe`: at
+three times its speed, through a table and boxes). A prop a kerfus or an Omega knocks is the host's to stream, as one near a
+player is ([prop-coasting.md](prop-coasting.md)).
 
 It has two forms of two classes: the active robot, `kerfurOmega_C`, a character; and the
 powered-off object, `prop_kerfurOmega_C`, a prop. Turning it off spawns the prop at the robot's
@@ -594,7 +594,7 @@ is held and taken as the copy is born.
 | the living Erie | `coop/creatures/npc_mirror_families` (its row), `coop/props/prop_act_erie`; a guest's carry in `coop/creatures/erie_carry`; its drags, chop and rises in `coop/creatures/erie_sync`; its refusal rows in `coop/world/spawn_authority`, its births in `coop/creatures/npc_world_enum`; `coop/dev/erie_drill` |
 | the Hole Repair | `coop/world/hole_sync`; the guards' row in `coop/creatures/npc_mirror_families`; `coop/dev/hole_drill` |
 | the dingus | `coop/props/dingus_sync` with `dingus_judge`; `ue_wrap/actors/dingus` |
-| the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |
+| the kerfus | `coop/creatures/kerfus_lanes` with `kerfus_brain`, `kerfus_state`, `kerfus_wheel`, `kerfus_intent` and `kerfus_follow`; `ue_wrap/actors/kerfus` |
 | tests | `harness/autotest/autotest_kwisp_probe.cpp`, `harness/autotest/autotest_wisplane.cpp`, `coop/dev/wisp_drill` (the coloured wisps' copies and touches, both peers, `wisp_drill`), `coop/dev/kerfur_convert_drill` (an Omega, gamer or coloured kerfur turned off and on by a client and by the host, or by a host alone), `coop/dev/kerfur_colour_drill` (a guest sees the host's coloured kerfur and Omega: brain off, colour, looks, rejoin and end, `kerfur_colour_drill`, red arms `omega_red`) `[V]` and, as `=held`, what a kerfur holds on both peers, and as `=strike` a guest's blow at an Omega `[?]`, `coop/dev/kerfur_serve_drill` (a client's commands to the Omega run for that client), `coop/dev/kerfus_drill` (a kerfus a client turns on follows it), `coop/dev/kdress_drill` (an Omega's outfit and pat: put-on, take-off, pat, born and join), `coop/dev/hostile_drill_kdress` (forged Omega outfit asks and pats) and `coop/dev/births_drill` (who bears a creature, on the host and on a guest, both peers, `births_drill`) |
 | the Furfur | `coop/creatures/furfur_haunt`, `coop/creatures/furfur_sight`, `ue_wrap/actors/furfur`; `coop/dev/furfur_drill` |
 | the Arirals' reputation | `coop/world/arir_rep_sync`; `coop/dev/arir_rep_drill`, reds in `arir_rep_red` |

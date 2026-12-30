@@ -3,6 +3,7 @@
 // teardown stay in remote_prop.cpp; the seam between the two is remote_prop_drive.h.
 
 #include "coop/props/remote_prop.h"
+#include "coop/creatures/kerfus_wheel.h"
 #include "remote_prop_drive.h"  // impl-private (src-local), NOT under include/
 
 #include "coop/dev/swinger_drill.h"     // NotePropUnresolved
@@ -180,7 +181,7 @@ bool IsOwnedHere(void* actor) {
     if (!actor) return false;
     if (IsActorUnderAnyDrive(actor) || coop::prop_drive_stream::IsParked(actor)) return true;
     void* const localPlayer = coop::players::Registry::Get().Local();
-    return localPlayer && ue_wrap::engine::IsMainPlayerGrabbing(localPlayer, actor);
+    return localPlayer && coop::kerfus_wheel::InHand(localPlayer, actor);
 }
 
 // The WireKey as a wstring, for the key index.

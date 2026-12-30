@@ -4,6 +4,7 @@
 // remote_prop_convert.cpp; the physics calls are ue_wrap/engine/engine_physics.
 
 #include "coop/interactables/camera_arrival.h"
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/props/fishing_sync.h"
 #include "coop/props/remote_prop.h"
 #include "coop/props/prop_rest_park.h"
@@ -129,7 +130,7 @@ bool DrivenElsewhere(void* actor, int slot) {
                      coop::prop_drive_stream::YieldedToLook(actor) || coop::prop_rest_park::IsParked(actor));
 }
 bool GrabbedBy(void* player, void* actor) {
-    return actor && player && ue_wrap::engine::IsMainPlayerGrabbing(player, actor);
+    return actor && player && coop::kerfus_wheel::InHand(player, actor);
 }
 
 // How a drive that ends with no release of its own gives its copy back, at a switch, the session's end and a leaver: a

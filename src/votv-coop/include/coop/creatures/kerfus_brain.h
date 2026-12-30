@@ -11,8 +11,8 @@
 // from the host's drive stream, the state from kerfus_state, a client's presses become kerfus_intent's requests,
 // and a server job begun before the watches went live fixes nothing here: serverbox_sync refuses a client's fix. The
 // nav pawn welded on the body is stilled on a client where the host's brain keeps it, its movement held
-// (coop/props/rider_hold.h), and its wheel, an actor the constraint no longer drags there, is attached to its slot with
-// its physics off (Ghezra/Multivoid issue 20). Engine access through ue_wrap; game thread.
+// (coop/props/rider_hold.h), and its wheel follows the body (coop/creatures/kerfus_wheel). Engine access through ue_wrap;
+// game thread.
 
 #pragma once
 

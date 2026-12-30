@@ -6,6 +6,7 @@
 
 #include "coop/element/quiescence_drain.h"
 
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/creatures/kerfur_reconcile.h"   // SweepReconcileSaveTimeKerfurs, HasPendingRetire
 #include "coop/element/bind_wait.h"            // GiveUp: a pile that never found its native
 #include "coop/element/registry.h"             // Registry
@@ -453,7 +454,7 @@ void ApplyPendingPosCorrections() {
         // rock is already destroyed, so the liveness check drops it; this is the pile and clump
         // guard. Deferred under the shared bound, so a transient grab still gets its correction
         // after release; dropped with a warning if it stays held past the cap.
-        if ((localPlayer && ue_wrap::engine::IsMainPlayerGrabbing(localPlayer, actor)) ||
+        if ((localPlayer && coop::kerfus_wheel::InHand(localPlayer, actor)) ||
             coop::remote_prop::IsActorUnderAnyDrive(actor) || coop::prop_drive_stream::IsParked(actor)) {
             if (++c.unresolvedPasses >= kMaxPosCorrectionPasses) {
                 UE_LOGW("[PILE-B3] CLIENT dropping pos-correction eid=%u -- actor stayed HELD/driven for %d "

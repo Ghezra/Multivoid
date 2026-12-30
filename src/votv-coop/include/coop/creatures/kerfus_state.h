@@ -35,6 +35,10 @@ void OnPeerWorldReady(int slot);
 // reads; a read-only question for the drills. Game thread.
 bool HostKnows(uint32_t eid);
 
+// CLIENT, each refused tick of a Kerfus's copy: one turned on or off here by anything but the host's word takes that word
+// again, once a second at most, since each time runs the game's own refresh and its sounds.
+void KeepHostsWord(void* kerfus);
+
 // CLIENT: the host's state for one Kerfus. From the event feed, game thread.
 void OnState(const coop::net::KerfusStatePayload& payload);
 

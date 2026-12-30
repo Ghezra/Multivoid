@@ -47,6 +47,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"mainplayer_c", L"sit", L"mainplayer_c.sit", 0xa1e9f4e807149e7eull, 0x4992142e52a052d3ull},
     {L"mainplayer_c", L"unsit", L"mainplayer_c.unsit", 0x6a2d5d90ab51fa2dull, 0xcb17e74fa2d22747ull},
     {L"outsidechurch_c", L"updeyes", L"outsidechurch_c.updeyes", 0x6a2d5d90ab51fa2dull, 0x9343f58919dcb761ull},
+    {L"p_kerfus_c", L"loaddata", L"p_kerfus_c.loaddata", 0x1b94a3f408b8535aull, 0xfac899729dfc1b9full},
     {L"panel_satconsole_c", L"bndevt__panel_satconsole_updname_k2node_componentboundevent_1_componentendoverlapsignature__delegatesignature", L"panel_satconsole_c.bndevt__panel_satconsole_updname_k2node_componentboundevent_1_componentendoverlapsignature__delegatesignature", 0x164c4786b720ded5ull, 0x486ebb72ad694ddfull},
     {L"panel_satconsole_c", L"bndevt__updname_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", L"panel_satconsole_c.bndevt__updname_k2node_componentboundevent_0_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0xa0a4342e52c41aa5ull},
     {L"particlesystemcomponent", L"setbeamtargetpoint", L"particlesystemcomponent.setbeamtargetpoint", 0xc91bd9ee74716f56ull, 0xcbf29ce484222325ull},

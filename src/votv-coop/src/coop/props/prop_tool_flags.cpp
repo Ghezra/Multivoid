@@ -1,6 +1,7 @@
 // coop/props/prop_tool_flags.cpp -- see coop/props/prop_tool_flags.h.
 
 #include "coop/props/prop_tool_flags.h"
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/building/roll_act.h"  // a rug roll set active is laid with the sender's turn
 
 #include "coop/notice/hint_feed.h"
@@ -465,7 +466,7 @@ coop::prop_tool_park::Ledger g_parked;
 
 bool HeldHere(void* actor) {
     void* const local = coop::players::Registry::Get().Local();
-    return (local && E::IsMainPlayerGrabbing(local, actor)) || coop::remote_prop::IsActorUnderAnyDrive(actor) ||
+    return (local && coop::kerfus_wheel::InHand(local, actor)) || coop::remote_prop::IsActorUnderAnyDrive(actor) ||
            coop::prop_drive_stream::IsParked(actor);
 }
 

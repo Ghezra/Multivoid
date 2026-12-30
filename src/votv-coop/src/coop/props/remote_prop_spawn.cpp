@@ -5,6 +5,7 @@
 
 #include "coop/props/remote_prop_spawn.h"
 
+#include "coop/creatures/kerfus_wheel.h"
 #include "coop/props/bracket_position_wait.h"  // a position match inside the snapshot bracket waits
 
 #include "coop/element/element.h"
@@ -159,7 +160,7 @@ void AdoptByPosition(const coop::net::PropSpawnPayload& payload, int senderSlot,
     // The local-held guard, as on the exact-key path (reached when an earlier bracket rekeyed
     // the held prop and this one fuzzy-matches it); the rekey is skipped too, and correctness
     // rides the eid binding.
-    if (ue_wrap::engine::IsMainPlayerGrabbing(localPlayer, fuzzy)) {
+    if (coop::kerfus_wheel::InHand(localPlayer, fuzzy)) {
         UE_LOGI("remote_prop::OnSpawn: fuzzy match '%ls' is held by the LOCAL player -- skipping reconcile/converge/rekey (local grab owns it)",
                 classW.c_str());
         coop::remote_prop::RegisterPropMirror(payload.elementId, fuzzy, keyW, classW, senderSlot);
@@ -414,7 +415,7 @@ void OnSpawn(const coop::net::PropSpawnPayload& payload, int senderSlot,
         // disabled.
         if (!eidOnly && !fromConvert && !keyW.empty() && keyW != L"None" &&
             coop::dev::join_window_pos_trace::IsEnabled()) {
-            const bool hostHeld = ue_wrap::engine::IsMainPlayerGrabbing(localPlayer, existing)
+            const bool hostHeld = coop::kerfus_wheel::InHand(localPlayer, existing)
                                || coop::remote_prop::IsActorUnderAnyDrive(existing);
             coop::dev::join_window_pos_trace::NoteSnapshotExpression(
                 keyW, static_cast<uint32_t>(payload.elementId), existing,
@@ -423,7 +424,7 @@ void OnSpawn(const coop::net::PropSpawnPayload& payload, int senderSlot,
         // The local player's grab is authoritative for what they hold (symmetric with the remote
         // drive skip below): converging a held prop kinematic would break the live physics-handle
         // hold, so it is claimed and bound with no physics or transform touch.
-        if (ue_wrap::engine::IsMainPlayerGrabbing(localPlayer, existing)) {
+        if (coop::kerfus_wheel::InHand(localPlayer, existing)) {
             UE_LOGI("remote_prop::OnSpawn: key '%ls' is held by the LOCAL player -- skipping reconcile/converge (local grab owns it)",
                     keyW.c_str());
             coop::remote_prop::RegisterPropMirror(payload.elementId, existing, keyW, classW, senderSlot);
