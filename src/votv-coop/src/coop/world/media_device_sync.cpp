@@ -470,7 +470,9 @@ const char* SilentLine(bool contentOff) {
 
 void Install(coop::net::Session* session) {
     g_session.store(session, std::memory_order_release);
-    MD::dev::SetRefuseOpen(coop::config::ResolveFlag(coop::config_registry::rows::media_device_open_off));   // [dev] the red arm: an open that never takes
+    // [dev] the red arm: an open that never takes. Read once: Install runs per frame.
+    static const bool s_openOff = coop::config::ResolveFlag(coop::config_registry::rows::media_device_open_off);
+    MD::dev::SetRefuseOpen(s_openOff);
 }
 
 void Tick() {

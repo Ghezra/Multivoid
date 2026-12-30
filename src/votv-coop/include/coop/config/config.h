@@ -195,6 +195,8 @@ std::vector<Announcement> TakePendingAnnouncements();
 // an empty env var is unset and falls through. Handles are registry-minted, so an unregistered
 // key cannot be read.
 bool        ResolveFlag(const config_registry::FlagRow& row);
+unsigned long long SourceReads();  // Resolves that scanned the ini so far: a value wanted per frame is kept by its reader
+
 long        ResolveInt(const config_registry::IntRow& row);
 float       ResolveFloat(const config_registry::FloatRow& row);
 std::string ResolveEnum(const config_registry::EnumRow& row);
