@@ -79,6 +79,7 @@
 #include "coop/dev/sit_probe.h"
 #include "coop/dev/sky_tp_probe.h"
 #include "coop/dev/slip_probe.h"
+#include "coop/dev/spent_prop_drill.h"
 #include "coop/dev/subclass_probe.h"
 #include "coop/dev/tool_drill.h"
 #include "coop/dev/tower_poof_probe.h"
@@ -134,6 +135,7 @@ void TickForkDrills(coop::net::Session& session) {
     coop::dev::week6_drill::Tick(&session);
     coop::dev::gravgun_drill::Tick(&session);
     coop::dev::radar_probe::Tick(&session);
+    coop::dev::spent_prop_drill::Tick(&session);
     coop::dev::entity_probe::Tick(&session);
     coop::dev::prop_sweep_verify::Tick(&session);
     coop::dev::perf_sweep::Tick(&session);

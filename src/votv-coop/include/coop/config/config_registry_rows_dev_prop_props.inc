@@ -275,6 +275,14 @@ CFG_FLAG(disc_take_drill, "disc_take_drill", "dev", false, "VOTVCOOP_DISC_TAKE_D
 CFG_FLAG(disc_take_red, "disc_take_red", "dev", false, "VOTVCOOP_DISC_TAKE_RED",
     "Developer red arm of the disc take drill (the CLIENT): never set. A record that waits for a grip is not written before the "
     "take, so the drill must say FAIL.")
+CFG_FLAG(spent_prop_drill, "spent_prop_drill", "dev", false, "VOTVCOOP_SPENT_PROP_DRILL",
+    "Drill (BOTH peers; one client; net.fakelag_ms=150 on both): a placed prop a guest spends at once leaves them no second copy. "
+    "The client bears a disc and ends it before the host's spawn of it is back; the host names the element it ended, and the "
+    "client says whether it holds a copy under it. rig: VERDICT spent_prop PASS on none, FAIL on one, INVALID when the timing "
+    "did not hold. Red: spent_prop_red (host).")
+CFG_FLAG(spent_prop_red, "spent_prop_red", "dev", false, "VOTVCOOP_SPENT_PROP_RED",
+    "Developer red arm of the spent prop drill (the HOST): never set. The host does not tell the clients the element a spent "
+    "prop had, so the drill must say FAIL.")
 CFG_FLAG(craft_ask_off, "craft_ask_off", "dev", false, "VOTVCOOP_CRAFT_ASK_OFF",
     "Developer red arm of the craft drill (the CLIENT): never set. A client's craft at a workbench is not cancelled and "
     "not asked of the host, so it runs on the client's copy alone and the host runs no craft for it: the drill must say FAIL "

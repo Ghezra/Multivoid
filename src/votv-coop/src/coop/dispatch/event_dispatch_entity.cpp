@@ -12,6 +12,8 @@
 #include "coop/net/wire_key_util.h"
 #include "coop/player/item_activate.h"
 #include "coop/session/join_progress.h"
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/clump_drill.h"  // OnConvert: the clump birth drill's judge
 #include "coop/dev/dronesack_drill.h"  // NoteWirePropDestroy (the drone sack drill's record)
 #include "coop/dev/end_drill.h"        // the two destroys' arrivals (the end drill's count)
@@ -272,7 +274,8 @@ bool HandleEntityEvent(net::Session& session,
         // of it is there, so its destroy names no element. The spawn then makes the client a copy nobody else has, and another
         // client one too when the relayed destroy overtook the spawn. End it on every client by its element, behind the spawn on
         // the same lane; a client with no such copy drops it. No key: a prop placed anew under it is another incarnation.
-        if (session.role() == net::Role::Host && msg.senderPeerSlot > 0 && ended != 0 && ended != coop::element::kInvalidId) {
+        static const bool sTellOff = coop::config::ResolveFlag(coop::config_registry::rows::spent_prop_red);   // [dev] the red
+        if (!sTellOff && session.role() == net::Role::Host && msg.senderPeerSlot > 0 && ended != 0 && ended != coop::element::kInvalidId) {
             net::PropDestroyPayload back{};
             back.elementId = ended;
             session.SendReliable(net::ReliableKind::PropDestroy, &back, sizeof(back));
