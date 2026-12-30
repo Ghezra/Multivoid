@@ -52,6 +52,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"particlesystemcomponent", L"setbeamtargetpoint", L"particlesystemcomponent.setbeamtargetpoint", 0xc91bd9ee74716f56ull, 0xcbf29ce484222325ull},
     {L"pineconespawner_c", L"receivetick", L"pineconespawner_c.receivetick", 0x6082ffdfa2cda429ull, 0xba967a8231e082c8ull},
     {L"prop_atvwheel_c", L"cleansponge", L"prop_atvwheel_c.cleansponge", 0xfc4ecccfadebd9d3ull, 0x0ae9cf60b2ff5dc5ull},
+    {L"prop_atvwheel_c", L"toolboxfix", L"prop_atvwheel_c.toolboxfix", 0xeb2daf7bb16619f9ull, 0x4f8ddd2c0b5e8a77ull},
     {L"prop_bananahusk_c", L"steppedon", L"prop_bananahusk_c.steppedon", 0xe87a23146f2bd561ull, 0xf72dcc7cae297544ull},
     {L"prop_batterycharger_c", L"actionoptionindex", L"prop_batterycharger_c.actionoptionindex", 0x5a7351a33bbf62a6ull, 0x5d864c0c7978127bull},
     {L"prop_batterycharger_c", L"receivetick", L"prop_batterycharger_c.receivetick", 0x6082ffdfa2cda429ull, 0x3783ac63006f52e0ull},
