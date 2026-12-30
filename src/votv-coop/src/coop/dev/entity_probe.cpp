@@ -495,6 +495,14 @@ void Tick(coop::net::Session* session) {
         WheelFixStep(*session, host, t);
         return;
     }
+    if (KerfHoldMode()) {
+        KerfHoldStep(*session, host, t);
+        return;
+    }
+    if (WispBeamMode()) {
+        WispBeamStep(*session, host, t);
+        return;
+    }
     if (PcClickMode()) {
         PcClickStep(*session, host, t);
         return;

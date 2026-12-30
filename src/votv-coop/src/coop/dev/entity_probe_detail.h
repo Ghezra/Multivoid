@@ -542,6 +542,10 @@ bool AwSees(void* me, const ue_wrap::FVector& eye, const ue_wrap::FVector& targe
 bool AwHand(void* me, const wchar_t* fn);
 bool WheelFixMode();
 void WheelFixStep(coop::net::Session& session, bool host, uint64_t t);
+bool KerfHoldMode();
+void KerfHoldStep(coop::net::Session& session, bool host, uint64_t t);
+bool WispBeamMode();
+void WispBeamStep(coop::net::Session& session, bool host, uint64_t t);
 bool PcClickMode();
 void PcClickStep(coop::net::Session& session, bool host, uint64_t t);
 bool SurfWashMode();
