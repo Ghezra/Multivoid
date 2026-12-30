@@ -23,6 +23,10 @@ bool HoldsOrAwaits(void* copy);
 // (coop/creatures/kerfur_command_take).
 void OnPropBound(uint32_t eid, void* actor);
 
+// A record landed on the prop `actor`: its loadData runs the prop's init, which turns its physics on, and a root that
+// simulates leaves the hand. A copy that holds it takes it again.
+void OnRecordLanded(void* actor);
+
 // `copy` ends: what it holds is let go.
 void End(void* copy);
 

@@ -87,6 +87,10 @@ void* HeldObject(void* actor);
 // destroyed. Every step runs; false when one did not. Game thread.
 bool HoldShown(void* copy, void* object);
 
+// The held object put at `grabPivot1` again with `grabPivot`'s turn: HoldShown places it while the arms still rise. Game
+// thread.
+void KeepInHand(void* copy);
+
 // The held object leaves the copy's hand as the Blueprint's `dest` leaves it (the field cleared, the arms down), and the
 // object is detached where it is. True when the copy holds nothing after. Game thread.
 bool LetGoShown(void* copy);

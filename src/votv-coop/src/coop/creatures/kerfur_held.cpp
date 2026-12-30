@@ -148,6 +148,16 @@ void OnPropBound(uint32_t eid, void* actor) {
     if (order && !wanted) g_heldBack[eid].Set(actor);
 }
 
+void OnRecordLanded(void* actor) {
+    if (g_held.empty() || coop::dev::omega_red::RecordDrops()) return;  // [dev] red `record`
+    for (const Held& h : g_held) {
+        void* const copy = h.copy.Get();
+        if (h.frames || !copy || K::HeldObject(copy) != actor) continue;  // one still on its way is put there after this
+        PutInHand(h, copy, actor);
+        return;
+    }
+}
+
 void End(void* copy) {
     UE_ASSERT_GAME_THREAD("kerfur_held::End");
     Release(copy);
@@ -175,6 +185,8 @@ void Tick() {
             if (void* const prop = h.prop.Get()) PutInHand(h, copy, prop);
         } else if (K::HeldObject(copy)) {
             K::PoseHands(copy);
+            // The arms reach for the pivot, which follows the hands, so they go on moving after the lift is whole.
+            if (!coop::dev::omega_red::RecordDrops()) K::KeepInHand(copy);
         }
         ++i;
     }

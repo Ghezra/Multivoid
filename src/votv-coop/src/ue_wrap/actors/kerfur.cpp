@@ -260,6 +260,18 @@ bool HoldShown(void* copy, void* object) {
     return ran;
 }
 
+void KeepInHand(void* copy) {
+    void* const held = HeldObject(copy);
+    void* const spot = held ? ObjectField(copy, Hands().spot) : nullptr;
+    void* const pivot = held ? ObjectField(copy, Hands().pivot) : nullptr;
+    FVector loc{};
+    FRotator turn{};
+    if (!spot || !pivot || !engine::TryGetComponentLocation(spot, loc) ||
+        !engine::TryGetComponentWorldRotation(pivot, turn))
+        return;
+    engine::SetActorLocationAndRotation(held, loc, turn);
+}
+
 bool TakeObject(void* kerfur, void* player, void* object) {
     if (!IsKerfurActor(kerfur) || !player || !object || !R::IsLive(object)) return false;
     void* const fn = R::FindDispatchFunctionCached(R::ClassOf(kerfur), L"holdObject_kerf");

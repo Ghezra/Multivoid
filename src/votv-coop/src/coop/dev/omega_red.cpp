@@ -12,7 +12,7 @@
 namespace coop::dev::omega_red {
 namespace {
 
-enum class Arm : uint8_t { None, Row, Looks, Ask, Held, Order, Give, Box };
+enum class Arm : uint8_t { None, Row, Looks, Ask, Held, Order, Give, Record, Box };
 
 // Asked from the graph's gate, so the row is read and judged once.
 Arm Red() {
@@ -29,6 +29,7 @@ Arm Red() {
         if (v == "held") return Arm::Held;
         if (v == "order") return Arm::Order;
         if (v == "give") return Arm::Give;
+        if (v == "record") return Arm::Record;
         if (v == "box") return Arm::Box;
         return Arm::Ask;
     }();
@@ -43,6 +44,7 @@ bool AskOff() { return Red() == Arm::Ask; }
 bool HeldOff() { return Red() == Arm::Held; }
 bool BindHeldBack() { return Red() == Arm::Order; }
 bool GiveOff() { return Red() == Arm::Give; }
+bool RecordDrops() { return Red() == Arm::Record; }
 bool ContentsWaitOff() { return Red() == Arm::Box; }
 
 }  // namespace coop::dev::omega_red

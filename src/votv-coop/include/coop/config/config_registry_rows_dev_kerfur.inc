@@ -41,12 +41,12 @@ CFG_FLAG(kerfur_command_gate_off, "kerfur_command_gate_off", "dev", false, "VOTV
     "runs on the client's own copy and is not asked of the host: no 'taken at the seat' line, no command sent, "
     "and the client's disc is destroyed by its own get_reports. The host's side is unchanged. The serve drill's leg D "
     "must then end FAIL, its own copy having run the verb.")
-CFG_ENUM(omega_red, "omega_red", "dev", "off", "off|row|looks|ask|held|order|give|box", "VOTVCOOP_OMEGA_RED",
+CFG_ENUM(omega_red, "omega_red", "dev", "off", "off|row|looks|ask|held|order|give|record|box", "VOTVCOOP_OMEGA_RED",
     "Developer red arms of a kerfur Omega's copy: never set. row: a guest's copy of the Omega runs its graph as a "
     "plain copy did, its row not applied. looks: the copy is written none of the Omega's looks but its "
     "colour. ask: a guest's pick of a box's colour paints its own copy, unasked. held: the copy is not shown what "
     "its kerfur holds. order: a held prop's bind reaches the copy after the look, so the wait runs. give: a guest's "
-    "take-back drops the kerfur's item on the host and gives it to nobody. box: a guest may pocket a container before its contents were sent to it.")
+    "take-back drops the kerfur's item on the host and gives it to nobody. record: a record that lands on what a copy holds leaves it out of the hand. box: a guest may pocket a container before its contents were sent to it.")
 CFG_ENUM(kerfur_colour_drill, "kerfur_colour_drill", "dev", "off", "off|on|show|held|strike|alone",
     "VOTVCOOP_KERFUR_COLOUR_DRILL",
     "Drill (BOTH peers, the same value): a guest sees the host's kerfur. An Omega's copy is refused its "

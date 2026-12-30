@@ -4,6 +4,7 @@
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/creatures/kerfur_held.h"   // OnRecordLanded: a record's loadData takes the prop out of a kerfur's hand
 #include "coop/dev/food_clock_probe.h"   // [dev] the food catch-up's two clocks, read at these seams
 #include "coop/interactables/atv_drill_events.h"   // NoteRecordLanded: the ATV drill's battery charge event
 #include "coop/props/disc_record_ceiling.h"
@@ -318,6 +319,7 @@ bool TryApply(void* actor, const std::wstring& key, const SR::SaveRecord& rec, i
     }
     if (masked) coop::prop_record_claims::NoteKept(actor, fromSlot, keep.replaced);
     ++g_appliedTotal;
+    coop::kerfur_held::OnRecordLanded(actor);
     coop::dev::food_clock_probe::NoteApply(actor, key, rec);
     coop::atv_drill_events::NoteRecordLanded(actor);   // [dev] the ATV drill's charge of a battery mirror; one compare with the row off
     if (g_landObserver) {                              // [dev] the bucket drill's read of the host's copy at the land
