@@ -544,6 +544,8 @@ bool WheelFixMode();
 void WheelFixStep(coop::net::Session& session, bool host, uint64_t t);
 bool KerfHoldMode();
 void KerfHoldStep(coop::net::Session& session, bool host, uint64_t t);
+bool TickLooksMode();
+void TickLooksStep(coop::net::Session& session, bool host, uint64_t t);
 bool WispBeamMode();
 void WispBeamStep(coop::net::Session& session, bool host, uint64_t t);
 bool PcClickMode();

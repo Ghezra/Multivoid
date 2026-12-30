@@ -499,6 +499,10 @@ void Tick(coop::net::Session* session) {
         KerfHoldStep(*session, host, t);
         return;
     }
+    if (TickLooksMode()) {
+        TickLooksStep(*session, host, t);
+        return;
+    }
     if (WispBeamMode()) {
         WispBeamStep(*session, host, t);
         return;
