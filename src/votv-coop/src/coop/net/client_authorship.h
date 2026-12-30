@@ -244,6 +244,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::CheatRequest:
     case ReliableKind::AtvPartIntent:
     case ReliableKind::AtvWash:  // and the host's, to the ATV's syncer (atv_wash)
+    case ReliableKind::AtvThrow:  // and the host's, to each passenger (atv_crash)
     case ReliableKind::SurfaceWash:  // and the host's value (surface_wash)
     case ReliableKind::AtvSpawnAsk:
     case ReliableKind::ShipPhotoAsk:  // a client's photo of the visit ship

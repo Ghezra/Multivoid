@@ -634,7 +634,7 @@ bool RunHost() {
     PS::Mark("h_ready", "top=" + std::to_string(static_cast<int>(g_topCmPerS)));
     for (int r = kC1; r < Peers(); ++r)
         if (!AwaitMark(RoleMark(static_cast<Role>(r), "at"), t, kWalkS)) return false;
-    if (Trio() ? !(TrioSteps() && T5Host()) : !Steps()) return false;
+    if (Crash() ? !CrashSteps() : Trio() ? !(TrioSteps() && T5Host()) : !Steps()) return false;
     Pass("every step decided on its events");
     return true;
 }
@@ -661,7 +661,7 @@ bool RunClient(Role me) {
         return false;
     }
     PS::Mark(RoleMark(me, "at").c_str());
-    return Trio() ? TrioSteps() : Steps();
+    return Crash() ? CrashSteps() : Trio() ? TrioSteps() : Steps();
 }
 
 }  // namespace coop::dev::atv_seat_drill::detail

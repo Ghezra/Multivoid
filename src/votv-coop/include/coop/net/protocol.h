@@ -2090,6 +2090,11 @@ enum class ReliableKind : uint16_t {
     // cancelled. The host judges the sender's body, reach and pace and runs the pumpkin's own take
     // (coop/world/halloween_sync). Never relayed; not pre-world. Late join: none, an ask is an act. PumpkinTakeAskPayload.
     PumpkinTakeAsk = 756,
+    // CLIENT->HOST: the ATV this client drives or syncs threw its driver in a crash, or exploded. HOST->ONE CLIENT: the
+    // receiver's player rides that ATV as a passenger and is thrown off it (AtvThrowPayload, coop/interactables/atv_crash).
+    // The host takes it from the ATV's driver or syncer alone and tells each passenger it seats; never relayed as sent; not
+    // pre-world. Late join: none, a throw is an act.
+    AtvThrow = 757,
     // CLIENT->HOST: mark this point for everybody (PingAskPayload). The host takes one per player per 4.5 s, drops a point that is
     // not a world point, and sends Ping to every client, the asker included. The message names no slot: the connection does.
     // Never relayed; not pre-world.
@@ -5994,6 +5999,13 @@ struct AtvWashPayload {
     float   fall;  // 4  -- above 0, at most 1 (the whole of an ATV's dirt)
 };
 static_assert(sizeof(AtvWashPayload) == 36, "AtvWashPayload must be 36 bytes");
+
+// A crash or an explosion that throws an ATV's passengers (AtvThrow).
+struct AtvThrowPayload {
+    WireKey key;     // 32 -- the ATV's Key
+    float   vel[3];  // 12 -- cm/s, half the ATV's own as the game throws its driver; the receiver clamps it
+};
+static_assert(sizeof(AtvThrowPayload) == 44, "AtvThrowPayload must be 44 bytes");
 
 // SurfaceWash: a sink's, a toilet's or a shower's cleanliness, 0 dirty to 1 clean.
 struct SurfaceWashPayload {

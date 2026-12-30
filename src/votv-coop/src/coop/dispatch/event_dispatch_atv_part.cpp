@@ -6,6 +6,7 @@
 
 #include "event_dispatch.h"  // co-located private header (src tree, not include/)
 
+#include "coop/interactables/atv_crash.h"
 #include "coop/interactables/atv_part_intent.h"
 #include "coop/interactables/atv_spawn_ask.h"
 #include "coop/interactables/atv_wash.h"
@@ -62,6 +63,21 @@ bool HandleAtvPartEvent(net::Session& session, const net::Session::ReliableMessa
         net::AtvWashPayload p{};
         std::memcpy(&p, msg.payload, sizeof(p));
         coop::atv_wash::OnWash(session, p, static_cast<uint8_t>(msg.senderPeerSlot));
+        break;
+    }
+    case net::ReliableKind::AtvThrow: {
+        // CLIENT->HOST: the sender's ATV crashed or exploded. HOST->CLIENT: this player is thrown off its passenger seat.
+        // Never relayed as sent: coop::atv_crash judges a client's and tells the passengers itself.
+        const bool fromClient = msg.senderPeerSlot >= 1 && msg.senderPeerSlot < net::kMaxPeers;
+        if ((session.role() == net::Role::Host ? !fromClient : msg.senderPeerSlot != 0) ||
+            msg.payloadLen != sizeof(net::AtvThrowPayload)) {
+            UE_LOGW("event_feed: AtvThrow dropped (role, sender slot %d or length %zu)", msg.senderPeerSlot,
+                    static_cast<size_t>(msg.payloadLen));
+            break;
+        }
+        net::AtvThrowPayload p{};
+        std::memcpy(&p, msg.payload, sizeof(p));
+        coop::atv_crash::OnThrow(session, p, static_cast<uint8_t>(msg.senderPeerSlot));
         break;
     }
     case net::ReliableKind::SurfaceWash: {

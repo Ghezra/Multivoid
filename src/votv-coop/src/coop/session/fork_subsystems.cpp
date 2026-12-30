@@ -16,6 +16,7 @@
 #include "coop/creatures/nisse_sync.h"    // the Nisse are the host's
 #include "coop/creatures/scout_target.h"   // the Rozital scouts hunt and pin any player
 #include "coop/creatures/wolfgang_sync.h" // Wolfgang is the host's
+#include "coop/interactables/atv_crash.h"
 #include "coop/interactables/atv_passenger.h"
 #include "coop/interactables/camera_aim_sync.h"
 #include "coop/interactables/camera_arrival.h"
@@ -104,6 +105,7 @@ void Install(coop::net::Session& session) {
     coop::fishing_sync::Install(&session);  // a fishing rod: every player's line, its bait and its catch, the rolls the host's
     coop::wall_preview_sync::Install(&session);  // a wall builder's preview: its holder sends it, each mirror shows it
     coop::atv_passenger::Install(&session);  // this player in an ATV's passenger spot
+    coop::atv_crash::Install(&session);  // a crash throws an ATV's passengers too
     coop::vacuum_pull::Install();  // a guest's vacuum moves the resting copies it pulls
     coop::camera_arrival::Install(&session);  // a camera named here takes what the host said of it before
     coop::camera_watch_sync::Install(&session);  // a camera's green light: any player watches it
