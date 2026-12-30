@@ -32,7 +32,7 @@ viewer sees and the guest's own pat and equipment; its face, its murder mode and
 coloured one's colour are the host's, sent as looks (`coop/creatures/npc_mirror_omega`, `ue_wrap/actors/kerfur`)
 `[V]` (`kerfur_colour_drill`). What it holds is the host's prop, sent as a look that names it: each copy attaches
 its mirror of that prop to its hand as the game's own take leaves it, waiting for the mirror's bind when the look
-comes first and for its arms to be posed when nobody looks at it (`coop/creatures/kerfur_held`) `[V]` (`kerfur_colour_drill` held). A coloured box's colour is the host's too, and a guest's pick on it is asked of the host
+comes first and for its arms to be posed when nobody looks at it, and keeping it at the hand while it is held, a record that lands on it included (`coop/creatures/kerfur_held`) `[V]` (`kerfur_colour_drill` held). A coloured box's colour is the host's too, and a guest's pick on it is asked of the host
 (`coop/props/prop_act_kerfur_colour`) `[V]`. The zombie family, the fossilhound
 and the eight coloured wisps go further: a mirror's event graph is refused but for what a viewer sees (the footstep, the
 zombie's climb, the hound's per-viewer loop, a wisp's fade and look; `coop/creatures/npc_mirror_brain`; the wisps' effects on a guest, `wisp_field` and `wisp_touch` `[V]`). Krampus's is refused whole: its copy ran
@@ -234,7 +234,8 @@ plays on every peer's wisp mirror. Then the wisp's hunt is over and it goes on e
 too; after a kill of the host it goes once the host lives again, so the game's own achievement for that death is given (a
 host with no guest keeps it, as the game does). A grabbed victim is no candidate for any wisp until it has died, lives again
 and its revive protection has run out (`wisp_hunt_drill`); one whose death never took is free again 5 s after the grab
-`[?]`.
+`[?]`. Its three beams are always drawn, and its tick puts their ends at its limbs each frame; a copy's tick is off, so the
+pose drive runs that one step (`beamsEnds`) `[V]` (`entity_probe` wispbeam): with no end set a guest saw a straight beam stuck on it.
 
 ### The black orb
 

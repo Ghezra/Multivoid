@@ -588,6 +588,10 @@ void ArmWispLanding(coop::element::ElementId eid) {
     }
 }
 
+void ArmBeams(coop::element::ElementId eid) {
+    if (coop::element::Npc* el = NpcMirrors().Get(eid)) el->MarkBeamMirror();
+}
+
 // The deer's floor: its ReceiveTick turns the mesh's SpringArm by the floor under it (CharacterMovement's
 // CurrentFloor), which a parked movement tick never refreshes, so the pose drive asks the engine for it as the mirror
 // moves.
@@ -649,6 +653,8 @@ constexpr Family kFamilies[] = {
     {P::name::NpcClass_WispB, &kRowWispB, kWispB, std::size(kWispB), nullptr, 0, &SetUpWispB, true, &ArmWispLanding,
      true},
     {P::name::NpcClass_Wisp, nullptr, nullptr, 0, nullptr, 0, nullptr, true, &ArmWispLanding, true},
+    {P::name::NpcClass_KillerWisp, nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmBeams},
+    {L"killerlamb_C", nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmBeams},
     {P::name::NpcClass_Deer, &kRowDeer, kDeer, std::size(kDeer), nullptr, 0, &SetUpDeer, true, &ArmDeerFloor},
     {P::name::NpcClass_ArirFollower, &kRowArirFollower, kArirFollower, std::size(kArirFollower), nullptr, 0,
      &SetUpArirFollower, true, nullptr},
