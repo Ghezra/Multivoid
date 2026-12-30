@@ -535,6 +535,7 @@ void TickDrills(coop::net::Session& session) {
     coop::dev::tower_drill::Tick(&session);  // [dev] the coordinate towers drill (a latched read when off)
     coop::dev::desk_verb_drill::Tick(&session);  // [dev] the desk's save family drill (a latched read when off)
     coop::dev::desk_crossing_drill::Tick(&session);  // [dev] the needle's crossing drill (a latched read when off)
+    coop::dev::desk_dial_drill::Tick(&session);  // [dev] the polarity dial drill (a latched read when off)
     coop::dev::desk_ping_drill::Tick(&session);  // [dev] the ping verdict drill (a latched read when off)
     coop::dev::command_drill::Tick(&session);  // [dev] the commands drill (a latched read when off)
     coop::dev::mv_drill::Tick(&session);  // [dev] the /mv drill (a latched read when off)
