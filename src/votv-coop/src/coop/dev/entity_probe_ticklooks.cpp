@@ -133,7 +133,7 @@ void TickLooksStep(coop::net::Session& session, bool host, uint64_t t) {
                 }
                 const float p = turn.Pitch / kDeg, y = turn.Yaw / kDeg;
                 const float dot = std::cos(p) * std::cos(y) * hit.normal.X + std::cos(p) * std::sin(y) * hit.normal.Y + std::sin(p) * hit.normal.Z;
-                if (Slope(hit.normal) >= 5.f && t >= s_steadyAt + 600u) {
+                if (Slope(hit.normal) >= 3.f && t >= s_steadyAt + 600u) {
                     ++s_steep;
                     s_slopes += Slope(hit.normal);
                     s_offs += std::acos((std::min)(std::fabs(dot), 1.f)) * kDeg;   // a decal is the same seen from either end
@@ -141,7 +141,7 @@ void TickLooksStep(coop::net::Session& session, bool host, uint64_t t) {
             }
         }
     }
-    if (t < s_seenAt + 16500u) return;
+    if (t < s_seenAt + 26000u) return;
     s_said = true;
     const std::string who = host ? "host" : "slot " + std::to_string(reg.LocalPeerId());
     const float slope = s_steep ? s_slopes / static_cast<float>(s_steep) : 0.f, off = s_steep ? s_offs / static_cast<float>(s_steep) : 0.f;
