@@ -15,3 +15,6 @@ CFG_FLAG(atv_wash_off, "atv_wash_off", "dev", false, "VOTVCOOP_ATV_WASH_OFF",
 CFG_FLAG(surface_wash_off, "surface_wash_off", "dev", false, "VOTVCOOP_SURFACE_WASH_OFF",
     "Developer red of the entity probe's surfwash (every peer): a wash of a sink, a toilet, a shower or a loose ATV wheel, and "
     "a toilet's use, stay on the copy they were made on, as before (coop/interactables/surface_wash, coop/props/prop_act_wheel).")
+CFG_FLAG(wheel_fix_off, "wheel_fix_off", "dev", false, "VOTVCOOP_WHEEL_FIX_OFF",
+    "Developer red of the entity probe's wheelfix (every peer): a toolbox's repair of a loose ATV wheel stays on the copy it "
+    "was made on, as before (coop/props/prop_act_wheel).")

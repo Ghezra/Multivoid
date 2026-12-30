@@ -135,8 +135,9 @@ it), the reply's count for the drill, and the six-byte state.
   (HostRun); an ATV battery's charge and pins are its own state, told at each half point. A charger's state waits for the
   batteries it names.
 - **Wheel** (`prop_act_wheel`, family 212, HostRun): a sponge's stroke or a washer's drop on a loose ATV wheel. The client's
-  wheel is washed at once, and what came off is asked of the host, summed to a hundredth and one ask at a time; the dirt is
-  its state. A wheel on an ATV is the ATV's ([vehicles.md](vehicles.md)).
+  wheel is washed at once, and what came off is asked of the host, summed to a hundredth and one ask at a time. A toolbox's
+  repair is asked too (op 2): the host judges the tool and its uses as it does an ATV's repair, and mends its own wheel. The
+  dirt, the durability and the repairs left are the state (the entity probe's `wheelfix`; red `wheel_fix_off`). A wheel on an ATV is the ATV's ([vehicles.md](vehicles.md)).
 - **Color** and **ColorLook** (`prop_act_color`, families 210 and 211): a pick on a glowstick or a wind machine is asked of
   the host, one ask at a time with the newest pick sent at the reply. The colour is an aspect, and waits for the copy it names.
 

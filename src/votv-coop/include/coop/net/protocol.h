@@ -4976,7 +4976,8 @@ enum class PropActFamily : uint8_t { Pocket = 1, Use = 2, Hold = 3, OmegaPutOn =
                                      Soap = 206, CarCharger = 208, CarBattery = 209, Color = 210,
                                      ColorLook = 211,
                                      // Wheel (coop/props/prop_act_wheel): a wash of a loose ATV wheel, op 1, what it took off
-                                     // its dirt (float, above 0, at most 1); state, the dirt (float).
+                                     // its dirt (float, above 0, at most 1); op 2, a toolbox's repair, no argument; state, the
+                                     // dirt and the durability (floats) and the repairs left (int32).
                                      Wheel = 212,
                                      // DingusMusic (a guest's switch of a dingus's music, coop/props/prop_act_dingus) carries its copy's
                                      // volume, a float of 0 to 1, in verb[0..3]; state, on or off and the volume. DingusPet carries the
