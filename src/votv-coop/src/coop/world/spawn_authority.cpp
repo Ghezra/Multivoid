@@ -73,7 +73,6 @@ UE_FACT_FN(kRowSphereBeginOverlapGrayTest, "spawn_authority", L"grayTest_C",
 UE_FACT_FN(kRowDeacCamsGrayTest, "spawn_authority", L"grayTest_C", L"deacCams", Declared);
 UE_FACT_FN(kRowDisableCamsGrayTest, "spawn_authority", L"grayTest_C", L"disableCams", Declared);
 UE_FACT_FN(kRowReceiveBeginPlayEg, "spawn_authority", L"eg_C", L"ReceiveBeginPlay", Declared);
-UE_FACT_FN(kRowReceiveTickEg, "spawn_authority", L"eg_C", L"ReceiveTick", Declared);
 UE_FACT_FN(kRowOnLandedEg, "spawn_authority", L"eg_C", L"OnLanded", Declared);
 UE_FACT_FN(kRowRetrieveEg, "spawn_authority", L"eg_C", L"retrieve", Declared);
 UE_FACT_FN(kRowTryToDespawnNisse, "spawn_authority", L"tomtenisse_C", L"tryToDespawn", Declared);
@@ -363,13 +362,11 @@ constexpr Row kRows[] = {
     {&kRowSphereBeginOverlapGrayTest,     "grayTest.SphereBeginOverlap"},
     {&kRowDeacCamsGrayTest,               "grayTest.deacCams"},
     {&kRowDisableCamsGrayTest,            "grayTest.disableCams"},
-    // eg_C: BeginPlay arms the wander (@1466); the tick bobs the mesh and calls retrieve() once
-    // player 0's camera is within 5000 (@15) -- refusing it costs the bob, while letting it run
-    // lets a client egg leave on its own. retrieve() is the fly-away despawn whose Delay loop
+    // eg_C: BeginPlay arms the wander (@1466). The tick runs on a copy, for the bob of its mesh; the retrieve() it calls
+    // once player 0's camera is within 5000 (@15) is refused here. retrieve() is the fly-away despawn whose Delay loop
     // writes rendered and setEvent (@1024, @1476). OnLanded arms check and a 10-300 s
     // retrieve (@1869).
     {&kRowReceiveBeginPlayEg,             "eg.ReceiveBeginPlay"},
-    {&kRowReceiveTickEg,                  "eg.ReceiveTick"},
     {&kRowOnLandedEg,                     "eg.OnLanded"},
     {&kRowRetrieveEg,                     "eg.retrieve"},
     // tomtenisse_C (a Nisse, a world-actor mirror, coop/creatures/nisse_sync): its BeginPlay arms five timers, and four

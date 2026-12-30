@@ -654,6 +654,8 @@ constexpr Family kFamilies[] = {
      true},
     {P::name::NpcClass_Wisp, nullptr, nullptr, 0, nullptr, 0, nullptr, true, &ArmWispLanding, true},
     {P::name::NpcClass_KillerWisp, nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmBeams},
+    {P::name::NpcClass_Eg, nullptr, nullptr, 0, nullptr, 0, nullptr, true, nullptr},           // its tick: the bob
+    {P::name::NpcClass_Puddle, nullptr, nullptr, 0, nullptr, 0, nullptr, true, &ArmDeerFloor},  // the tilt, the sound
     {L"killerlamb_C", nullptr, nullptr, 0, nullptr, 0, nullptr, false, &ArmBeams},
     {P::name::NpcClass_Deer, &kRowDeer, kDeer, std::size(kDeer), nullptr, 0, &SetUpDeer, true, &ArmDeerFloor},
     {P::name::NpcClass_ArirFollower, &kRowArirFollower, kArirFollower, std::size(kArirFollower), nullptr, 0,
@@ -819,7 +821,10 @@ void ParkMirror(void* actor, coop::element::ElementId eid) {
     void* const cls = R::ClassOf(actor);
     const Family* family = FamilyOfClass(cls);
     if (!family) family = ParkedFamilyOf(cls);
-    if (family && family->keepActorTick)
+    // [dev] red no_looks: the egg and the puddle are parked whole, as before.
+    static const bool noLooks = coop::config::ResolveEnum(coop::config_registry::rows::ambient_creature_red) == "no_looks";
+    const bool plain = noLooks && family && (R::NameEquals(R::NameOf(cls), P::name::NpcClass_Eg) || R::NameEquals(R::NameOf(cls), P::name::NpcClass_Puddle));
+    if (family && family->keepActorTick && !plain)
         ue_wrap::puppet::DisableMovementTick(actor);
     else
         ue_wrap::puppet::DisableCharacterTicks(actor);
