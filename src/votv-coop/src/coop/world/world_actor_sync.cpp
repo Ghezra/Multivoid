@@ -96,11 +96,12 @@ using coop::element::WaMirrors;   // canonical accessor (coop/element/mirror_man
 std::mutex g_actorToWaIdMutex;
 std::unordered_map<void*, coop::element::ElementId> g_actorToWaId;
 
-// Developer red arms: fireball_C (config_registry_rows_dev_shots.inc) or holeBottom_C (hole_red=parts) is off the
-// allowlist, so the host's is never enrolled and no mirror of it reaches a peer. Read once, after a class-name match.
+// Developer red arms: fireball_C (config_registry_rows_dev_shots.inc), holeBottom_C (hole_red=parts) or fakeRadarWalker_C
+// (week3_red=blip_local) is off the allowlist, so the host's is never enrolled and no mirror of it reaches a peer. Read once, after a class-name match.
 bool AllowlistEntryOff(const wchar_t* entry) {
     static const bool s = coop::config::ResolveFlag(::coop::config_registry::rows::shots_fireball_enrol_off);
-    return (s && std::wcscmp(entry, L"fireball_C") == 0) ||
+    static const bool s_blip = coop::config::ResolveEnum(::coop::config_registry::rows::week3_red) == "blip_local";
+    return (s && std::wcscmp(entry, L"fireball_C") == 0) || (s_blip && std::wcscmp(entry, L"fakeRadarWalker_C") == 0) ||
            (std::wcscmp(entry, L"holeBottom_C") == 0 && coop::hole_sync::Red("parts"));
 }
 

@@ -174,6 +174,7 @@ inline constexpr RefFn kRefFns[] = {
     {L"erierise_c", L"oncompleted_7485a2de4ec0d8b801273abf7396b39b", L"erierise_c.oncompleted_7485a2de4ec0d8b801273abf7396b39b", 0xbd4b34393d7d5e19ull, 0x9caad106ab25d533ull},
     {L"erierise_c", L"onnotifybegin_7485a2de4ec0d8b801273abf7396b39b", L"erierise_c.onnotifybegin_7485a2de4ec0d8b801273abf7396b39b", 0xbd4b34393d7d5e19ull, 0x772579980f37075eull},
     {L"eriezone_c", L"receivetick", L"eriezone_c.receivetick", 0x6082ffdfa2cda429ull, 0x64c662e1e148c793ull},
+    {L"fakeradarwalker_c", L"receivebeginplay", L"fakeradarwalker_c.receivebeginplay", 0x6a2d5d90ab51fa2dull, 0x4e2d950192882db5ull},
     {L"firetank_c", L"activate", L"firetank_c.activate", 0x6a2d5d90ab51fa2dull, 0x38862632356b4711ull},
     {L"firetank_c", L"bndevt__firetank_cube_k2node_componentboundevent_5_componentbeginoverlapsignature__delegatesignature", L"firetank_c.bndevt__firetank_cube_k2node_componentboundevent_5_componentbeginoverlapsignature__delegatesignature", 0x068571522f5f0453ull, 0xbcd522b62915cc51ull},
     {L"firetank_c", L"bndevt__testtank_backoffcollide_k2node_componentboundevent_1_componenthitsignature__delegatesignature", L"firetank_c.bndevt__testtank_backoffcollide_k2node_componentboundevent_1_componenthitsignature__delegatesignature", 0x28c5926c7d6d77e6ull, 0xfb48aca1d1b22beeull},

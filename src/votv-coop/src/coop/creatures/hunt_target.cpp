@@ -90,6 +90,9 @@ constexpr Hunter kHunters[] = {
     // A Nisse ends itself each 10 s once GetPlayerCameraManager(0) is 10 m off: served the host alone, the Nisse of a client's
     // tree ended within seconds of their birth. Served the nearest player, they stay while one is near (coop/creatures/nisse_sync).
     {L"tomtenisse_C", SP::kPlayerCamera},
+    // A radar blip of the lantern prank ends itself, every 2 to 5 s, once GetPlayerCameraManager(0) is within 100 m: served the
+    // host alone, a client who walked up to one never ended it. Served the nearest player, it ends for whoever comes.
+    {L"fakeRadarWalker_C", SP::kPlayerCamera},
     // The trashBase event's Ariral (arirTrasher_C, minted at the world's origin) throws the props in its `box`, the base,
     // each second while GetPlayerPawn(0) stands 50 m or more from that box: served the host alone, it wrecked the base while
     // a client stood in it. Served the player nearest its box, it waits while anyone is at the base.
@@ -240,11 +243,16 @@ const Hunter* HunterOfClass(void* cls) {
 }
 
 // [dev] The rows a probe's red takes out, and the lanes switched off.
+// [dev] the radar blip drill's red: a blip's near check reads the host's camera alone.
+bool BlipOff() {
+    static const bool s = coop::config::ResolveEnum(coop::config_registry::rows::week3_red) == "blip_host_near";
+    return s;
+}
 bool Off(const Hunter& h) {
     const auto is = [&](const wchar_t* cls) { return std::wcscmp(h.cls, cls) == 0; };
     return (ArirOff() && is(L"npc_arirFollower_C")) || (RockOff() && is(L"rockThrower_C")) ||
            (TrasherOff() && is(L"arirTrasher_C")) || (NestOff() && is(L"prop_waspnest_C")) || (RufusOff() && is(L"rufus_C")) ||
-           (BirchOff() && is(L"birch_C")) || (DeerOff() && is(L"deer_ded_C")) ||
+           (BirchOff() && is(L"birch_C")) || (BlipOff() && is(L"fakeRadarWalker_C")) || (DeerOff() && is(L"deer_ded_C")) ||
            (MoreOff() && (is(L"antibreather_C") || is(L"antibreatherSPawner_C"))) ||
            (!coop::scout_target::Active() && is(L"tentacleBall_C")) ||
            (!coop::nisse_sync::LookActive() && is(coop::nisse_sync::kNisseClass)) ||

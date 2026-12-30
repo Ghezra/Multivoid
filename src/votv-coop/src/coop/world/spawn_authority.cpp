@@ -269,6 +269,9 @@ UE_FACT_FN(kRowAlienJumpThrow, "spawn_authority", L"alienJump_C",
            L"throw", Declared);
 UE_FACT_FN(kRowAlienJumpBox, "spawn_authority", L"alienJump_C",
            L"BndEvt__hillRollerSpawner_Box_K2Node_ComponentBoundEvent_1_ComponentBeginOverlapSignature__DelegateSignature", Declared);
+// The lantern prank's radar blip: its begin play arms the timer that moves it about and ends it near this machine's camera.
+// A client's mirror arms none: the host's walk and end cross on the world-actor lane.
+UE_FACT_FN(kRowRadarBlipBeginPlay, "spawn_authority", L"fakeRadarWalker_C", L"ReceiveBeginPlay", Declared);
 // The church and the fires: the wandering church's own roll to a new place (its place is the host's,
 // coop/world/prank_sync); the angry church's storm, anger, truck and player strikes and its herb's harvest; the protection
 // volume's strikes on the pawns in it; the meat eater's carcass roll; the green fire spawner's roll and a green fire's
@@ -522,6 +525,7 @@ constexpr Row kRows[] = {
     {&kRowAlienJumpBeginPlay, "alienJump.ReceiveBeginPlay"},
     {&kRowAlienJumpThrow, "alienJump.throw"},
     {&kRowAlienJumpBox, "alienJump.box"},
+    {&kRowRadarBlipBeginPlay, "fakeRadarWalker.ReceiveBeginPlay"},
     {&kRowPossessAllKerfus, "kerfusPossessor.possssss"},
     {&kRowManualMurderfur, "kerfusPossessor.manualSpawnMurderfur"},
     {&kRowFleshroomSpit, "gap.fleshroom.spitOut"},

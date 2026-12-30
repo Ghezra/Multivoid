@@ -21,6 +21,12 @@ ubergraph punches every door in reach: the door's `addDamage` (5), the struck ma
 `PlaySoundAtLocation`. `door_C::addDamage` pushes the door's two leaves (`door_r_root`, `door_l_root`) part of the way
 open by the damage, and opens the door once the right leaf is more than 90 cm from its open place.
 
+The same prank leaves three radar blips (`fakeRadarWalker_C`), which only the radar shows. Each hops to a random point within
+20 m of its birth every 2 to 5 s, and at its birth and each hop ends itself once `GetPlayerCameraManager(0)` is within 100 m.
+They are the host's, mirrored as world actors: a client's own birth is refused, and so is a mirror's begin play, which would
+arm that timer on the copy (`coop/world/spawn_authority`). The host's near check is served the nearest player
+(`coop/creatures/hunt_target`), so a blip ends for whoever comes.
+
 The Ariral's float (`trigger_agrav_C`, one in the level) copies its gather, `comps`, to `buf` and takes each body off `buf` as it
 switches that body's gravity. Its show is on the trigger: `cloak(true)` plays a timeline that fades its shimmer in
 (`dynmat_0`, `dynmat_1`, `pointlight1`), its `pointlight` is attached to player 0's camera and shown, and its
@@ -312,6 +318,7 @@ knock the frame it starts. The fridge's quiet knock plays its sound alone on a c
 | the skeleton chair | `coop/world/skele_chair_sync` |
 | the Arirals' reputation | `coop/world/arir_rep_sync`; `coop/dev/week2_drill` (`rep`) |
 | the hunting Ariral's grab and feed | `coop/creatures/follower_host`, `coop/creatures/creature_hit`, `coop/player/player_damage`; `coop/dev/entity_probe` (mode `feed`) |
+| the lantern prank's radar blips | `coop/creatures/npc_world_enum`, `coop/world/spawn_authority`, `coop/creatures/hunt_target`; `coop/dev/radar_blip_drill` |
 | the drills | `coop/dev/entity_probe` (`fridge`, `bombbox`, `sndpath`, `skelechair`), `coop/dev/week3_drill` (`lantern`) |
 | the Easter zone and the ominous bunny | `coop/world/easter_sync`, `coop/props/prop_act_easter`, `ue_wrap/actors/ominous_bunny`, `coop/world/spawn_authority`; `coop/dev/easter_drill` |
 | the Halloween pumpkins | `coop/world/halloween_sync`, `ue_wrap/world/halloween`; `coop/dev/halloween_drill` |

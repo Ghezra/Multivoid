@@ -148,6 +148,7 @@ list(APPEND VOTVCOOP_DEV_SOURCES
     src/coop/dev/wall_fill_probe.cpp
     src/coop/dev/wall_preview_probe.cpp
     src/coop/dev/tower_poof_probe.cpp
+    src/coop/dev/radar_blip_drill.cpp
     src/coop/dev/puppet_blast_probe.cpp
     src/coop/dev/menu_spawn_drive.cpp
     src/coop/dev/hostmove_probe.cpp

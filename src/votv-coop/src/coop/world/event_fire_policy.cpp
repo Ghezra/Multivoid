@@ -91,7 +91,7 @@ const NoReplayRow kNoReplayRows[] = {
     { "graysforest", "npc lane (controller EX-catch); the touch and the ATV's lock: gray_host" },
     { "graystank", "the saucer's box and its Firetank ride the catch (ufoDropper_tank_C, firetankDeploy_C), the tank firetank_sync" },
     { "arirBuster", "the lantern prank: its crates and notepad the prop lane, the notepad's use asked of the host and its Ariral "
-                    "the catch; arirBusterSpawner_C itself ends at its begin play" },
+                    "the catch; its three radar blips the world-actor lane; arirBusterSpawner_C itself ends at its begin play" },
     { "eggvasion", "npc and world-actor lanes (eventer and egger EX-catch)" },
     { "boarwar", "boarInvasion_C's Firetanks and Ariral shooters ride the catch" },
     { "soltoClean", "soltomiaCleaning_C's show, throw and end ride soltomia_sync (EventCue 110-112 and 131) on a copy; "

@@ -208,6 +208,7 @@ inline constexpr const wchar_t* kWorldActorAllowlist[] = {
     L"rufusCorpse_C",              // a Rufus's corpse, minted by its death on the host
     L"lockerCorpse_C",             // the gore-in-a-locker scene, minted by the gamemode's locker roll
     L"alienJump_C",                // the eventer's jumping alien prank (coop/world/prank_sync)
+    L"fakeRadarWalker_C",          // a radar blip of the lantern prank, minted by its spawner on the host
     L"saltpile_C",                 // the salt event's pile, its heart a prop
     L"greenfire_C",                // a green fire, minted by its spawner's roll on the host
     L"arirGun_shoot_C",            // a wire gun's shots, minted by its wirePass (prop_wireComponent_rozgun_C); a held

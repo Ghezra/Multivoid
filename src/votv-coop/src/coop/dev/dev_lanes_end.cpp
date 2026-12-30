@@ -191,6 +191,7 @@
 #include "coop/dev/deck_row_drill.h"  // [dev] a deck play waits for its saved row
 #include "coop/dev/disc_take_drill.h"  // [dev] a gripped disc's files reach the pocket
 #include "coop/dev/spent_prop_drill.h"  // [dev] a placed prop spent at once leaves no second copy
+#include "coop/dev/radar_blip_drill.h"  // [dev] the lantern prank's radar blips are the host's
 #include "coop/dev/craft_drill.h"  // [dev] a client's craft at a workbench is the host's, its book told quietly
 #include "coop/dev/content_proof.h"  // [dev] the whiteboard proof legs: board, claim, cross, claimjoin, handoff, cap, share, hostile
 #include "coop/dev/order_selftest.h"  // exercise host-side order pricing end to end
@@ -415,6 +416,7 @@ void EndSession() {
     coop::dev::child_release_drill::OnDisconnect();  // [dev] the host's claim ends, the steps start over
     coop::dev::deck_row_drill::OnDisconnect();  // [dev] the drill's steps start over
     coop::dev::spent_prop_drill::OnDisconnect();
+    coop::dev::radar_blip_drill::OnDisconnect();
     coop::dev::disc_take_drill::OnDisconnect();  // [dev] the drill's steps start over
     coop::dev::craft_drill::OnDisconnect();  // [dev] the client's walk is cancelled and its run judged afresh; a host that made the craft keeps it for the joiner
     coop::dev::vending_drill::OnDisconnect();  // [dev] the client's walk is cancelled and its run judged afresh; a host that finished its legs keeps the machine for the joiner
