@@ -673,7 +673,10 @@ pub fn listed_lobbies(state: &MasterState) -> impl Iterator<Item = &Lobby> {
 }
 
 pub fn build_rows(state: &MasterState) -> Vec<Value> {
-    let now = Instant::now();
+    build_rows_at(state, Instant::now())
+}
+
+fn build_rows_at(state: &MasterState, now: Instant) -> Vec<Value> {
     let mut rows = Vec::new();
     for lo in listed_lobbies(state) {
         let mut row = json!({
@@ -697,20 +700,13 @@ pub fn build_rows(state: &MasterState) -> Vec<Value> {
             "build_key": lo.build_key,
             "build_sig": lo.build_sig,
         });
-        // The host's facts, each only when it sent one. The row carries no nick and no description: those
-        // are served by the detail, on a pick.
-        if lo.day > 0 {
-            row["day"] = json!(lo.day);
+        if let Some(start) = lo.check.started_at.filter(|_| lo.check.started) {
+            if !(cfg!(test) && std::env::var_os("COOP_TEST_UPTIME_RED").is_some()) {
+                let seconds = now.saturating_duration_since(start).as_secs();
+                row["uptime"] = json!(seconds.min(i32::MAX as u64));
+            }
         }
-        if lo.mode != roster::MODE_UNSENT {
-            row["mode"] = json!(lo.mode);
-        }
-        if let Some(custom) = lo.custom {
-            row["custom"] = json!(custom);
-        }
-        if let Some(cheats) = lo.cheats {
-            row["cheats"] = json!(cheats);
-        }
+        roster::write_row_facts(lo, &mut row);
         rows.push(row);
     }
     rows

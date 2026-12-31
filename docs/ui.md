@@ -31,7 +31,7 @@ window: 900x700, a title band, a top strip (the master tabs, a search box, Refre
 rows with a sortable header (`ui/server_browser_table`, the rows in the windowed list the Players page
 shares, `ui/native_row_list`; a header click sorts, a second one reverses,
 and the order moves only on a header click or Refresh), a 292 px pane at the right (`ui/server_browser_pane`:
-About with the name, the day, the version and the host's description, then the folding Players and More info
+About with the name, the day, optional uptime, the version and the host's description, then the folding Players and More info
 sections, one open at a time; the players and the description come from the master's detail of the picked row,
 asked for when it is picked; More info says whether the host's cheats are on, or that it did not say), an include row and a
 footer (Back, Join by IP, Join by code, Turn on while Master server and relay are off `[?]`, the status line, Join). A row shows a lock mark, the name,
@@ -55,6 +55,10 @@ shows a notice in the list area and disables Join. When a master stops answering
 the status lines name it and point at the other tabs. The address
 and the lobby password are typed in their own small windows rather than inline
 (`ui/browser_input_screens`).
+
+About shows the selected server's uptime when the master supplies it. The first minute reads "Uptime < 1 min",
+then hours and minutes count past 24 hours. A cached reply or a failed refresh leaves the clock running.
+The line disappears when the selection clears or the row has no valid uptime. `[V]`
 
 Hosting starts from the game's own Start game, which lists the save slots. Above the game's buttons sits one
 full-width bar, Host this game (multiplayer) (`ui/host_bar`), put on the main menu's slot screen only, never on the

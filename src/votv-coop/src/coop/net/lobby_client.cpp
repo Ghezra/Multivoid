@@ -2,12 +2,15 @@
 
 #include "coop/net/lobby_client.h"
 #include "coop/build_trust/build_trust.h"  // MarkOfLobby: each listed row's build claim
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/buildmark_red.h"  // the browser red: a row's claim is not checked
 #include "coop/game_build/game_build.h"
 
 #include "coop/net/http_client.h"
 #include "coop/net/lobby_detail.h"
 #include "coop/net/lobby_find.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/peer_identity.h"  // PublicKeyFromIdentityString -- the shape of a listed key
 #include "coop/text/name_filter.h"
 #include "coop/text/utf8_codec.h"
@@ -15,13 +18,46 @@
 #include "ue_wrap/core/log.h"
 
 #include <algorithm>
+#include <climits>
+#include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 
 namespace coop::net::lobby {
 namespace {
 
 namespace J = coop::net::jsonu;
+
+// Check both JSON integer widths before narrowing. A wrapped or clamped value could look like a fresh start.
+int UptimeSeconds(const J::Json& row) {
+    static const bool red = coop::config::ResolveFlag(::coop::config_registry::rows::browser_uptime_parse_red);
+    const auto it = row.find("uptime");
+    if (red || it == row.end() || !it->is_number_integer()) return -1;
+    if (it->is_number_unsigned()) {
+        const auto seconds = it->get<uint64_t>();
+        return seconds <= INT_MAX ? static_cast<int>(seconds) : -1;
+    }
+    const auto seconds = it->get<int64_t>();
+    return seconds >= 0 && seconds <= INT_MAX ? static_cast<int>(seconds) : -1;
+}
+
+// The master caches the list for five seconds. Repeated snapshots and delivery lag must not move the same
+// session's clock backwards. A missing value, a lower count or a different registration starts afresh.
+void StampUptimes(std::vector<LobbyRow>& rows, const std::vector<LobbyRow>& previous) {
+    static const bool red = coop::config::ResolveFlag(::coop::config_registry::rows::browser_uptime_clock_red);
+    std::unordered_map<std::string_view, const LobbyRow*> byId;
+    for (const auto& old : previous)
+        if (old.uptimeSec >= 0) byId.emplace(old.lobbyId, &old);
+    const auto now = static_cast<int64_t>(NowMs());
+    for (auto& row : rows) {
+        if (row.uptimeSec < 0) continue;
+        row.uptimeStartMs = now - int64_t{row.uptimeSec} * 1000;
+        const auto it = byId.find(row.lobbyId);
+        if (!red && it != byId.end() && row.uptimeSec >= it->second->uptimeSec)
+            row.uptimeStartMs = (std::min)(row.uptimeStartMs, it->second->uptimeStartMs);
+    }
+}
 
 // The master clamps each text to this many CHARACTERS (MAX_NAME, MAX_VERSION, MAX_GAME, MAX_WORLD in
 // server/src/lobby.rs); a UTF-8 character is at most 4 bytes.
@@ -105,6 +141,7 @@ bool FetchList(const std::string& masterUrl, const std::string& versionFilter, b
         r.playersCur = J::IntClamped(e, "players_cur", 0, 64);
         r.playersMax = J::IntClamped(e, "players_max", 0, 64);
         r.ageSec     = J::IntClamped(e, "age", 0, 2000000000);
+        r.uptimeSec  = UptimeSeconds(e);
         r.proto      = J::IntClamped(e, "proto", 0, 65535);  // the join gate; 0 means a host older than the field
         r.locked     = J::Bool(e, "locked");
         r.direct     = (J::Str(e, "conn") == "direct");  // direct lobbies
@@ -224,6 +261,12 @@ bool IsKnownErrorWord(const std::string& w) {
 
 }  // namespace
 
+int LobbyRow::UptimeNowSec() const {
+    if (uptimeSec < 0) return -1;
+    const int64_t seconds = (static_cast<int64_t>(NowMs()) - uptimeStartMs) / 1000;
+    return static_cast<int>((std::min)(seconds, int64_t{INT_MAX}));
+}
+
 void LobbyClient::RefreshAsync(const std::string& masterUrl, const std::string& versionFilter, bool trustTestKey) {
     {
         std::lock_guard<std::mutex> lk(mu_);
@@ -293,6 +336,7 @@ void LobbyClient::Fetch(const std::string& url, const std::string& versionFilter
         // longer shown.
         if (url != viewUrl_) return;
         if (ok) {
+            StampUptimes(parsed, rows_);
             rows_ = std::move(parsed);
             listed_ = listedNow;
             consecutiveFailures_ = 0;

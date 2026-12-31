@@ -556,6 +556,18 @@ msgid_plural "%u min"
 msgstr[0] "[[%u min]]"
 msgstr[1] "[[%u min]]"
 
+#, c-format
+msgid "%u minute"
+msgid_plural "%u minutes"
+msgstr[0] "[[%u minute]]"
+msgstr[1] "[[%u minutes]]"
+
+#, c-format
+msgid "%u second"
+msgid_plural "%u seconds"
+msgstr[0] "[[%u second]]"
+msgstr[1] "[[%u seconds]]"
+
 msgid "(for everyone)"
 msgstr "[[(for everyone)]]"
 
@@ -4029,6 +4041,10 @@ msgstr "[[Update the game to VOTV %1$s.]]"
 #, c-format
 msgid "Update the game, or use Multivoid b%1$s, the last build for VOTV %2$s."
 msgstr "[[Update the game, or use Multivoid b%1$s, the last build for VOTV %2$s.]]"
+
+#, c-format
+msgid "Uptime %s"
+msgstr "[[Uptime %s]]"
 
 msgid "Use at the next start"
 msgstr "[[Use at the next start]]"

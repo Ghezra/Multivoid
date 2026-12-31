@@ -4,11 +4,14 @@
 
 #include "l10n/l10n.h"
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/connwords_drill.h"    // the red arm that takes the connection word from the counts
 #include "coop/game_build/game_build.h"
 #include "coop/net/lobby_client.h"
 #include "coop/net/lobby_detail.h"
 #include "coop/net/master_slots.h"
+#include "coop/net/net_clock.h"
 #include "coop/net/build_number.h"
 #include "coop/net/protocol.h"  // BuildTag, SameLine
 #include "coop/player/roster_ledger.h"  // BuildMark, the picked row's
@@ -22,9 +25,8 @@
 #include "ue_wrap/engine/engine.h"
 #include "ue_wrap/engine/umg_build.h"
 #include "ue_wrap/engine/widget_click.h"
+#include "ue_wrap/engine/widget_state.h"
 #include "ue_wrap/world/game_mode.h"
-
-#include <windows.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -47,7 +49,7 @@ using NS::kFill;
 using NS::kJustLeft;
 using NS::kJustRight;
 
-// Slate units (1080p). About is the name block (3 lines of 16), the facts line, the day line, the version line and the
+// Slate units (1080p). About is the name block (3 lines of 16), the facts, day, optional uptime and version lines, and the
 // description (3 lines of 14, 22 high each in Russian), inside an 8 px inset; the sections' headers are 28 high; a player's row
 // is 28 and More info's rows are 22 at least, a label cell and a value that wraps. The open section's body takes what About and
 // the headers leave.
@@ -61,7 +63,7 @@ constexpr float kAboutH    = kInsetPx + kNameH + kLineH + kLineH + kLineH + kDes
 constexpr float kHeaderH   = 28.f;
 constexpr float kLabelW    = 172.f;   // "Custom content" at 14 px is about 150 wide, then a gap before its value
 constexpr float kPlayerRowH = 28.f;
-constexpr float kTimeW     = 52.f;
+constexpr float kTimeW     = 88.f;   // "744:00:00" at 14 px for the longest reported session
 constexpr float kMarkW     = 48.f;   // "host" at 14 px
 constexpr int32_t kNamePx  = 16, kLinePx = 15, kRowPx = 14, kHeaderPx = 14;
 // The budgets below are in columns: a letter is one, a Chinese, Japanese or Korean character is two (Columns). A name longer
@@ -79,11 +81,13 @@ const FLinearColor kHeaderFill{0.6f, 0.6f, 0.6f, 1.f};
 struct Txt {
     void*       w = nullptr;
     std::string last;
-    void Set(const std::string& utf8) {
-        if (!w || utf8 == last) return;
-        last = utf8;
+    bool Set(const std::string& utf8) {
+        if (!w) return false;
+        if (utf8 == last) return true;
         const std::wstring wide = coop::text::FromUtf8Lossy(utf8.data(), utf8.size());
-        E::SetWidgetText(w, wide.c_str());
+        if (!E::SetWidgetText(w, wide.c_str())) return false;
+        last = utf8;
+        return true;
     }
     // A line that is empty takes no height: a text block with no text still reports its font's line height as its desired size.
     // Written on the emptiness edge only, so the line is built collapsed (it is born empty).
@@ -122,6 +126,7 @@ struct Header {
 struct PlayerRow {
     void* box = nullptr;
     Txt   nick, time, mark;
+    int   seconds = 0;   // time in game at the last roster sample
     int   shown = -1;
     void Show(bool on) {
         const int s = on ? 1 : 0;
@@ -135,11 +140,26 @@ Header  g_playersH, g_moreH;
 void*   g_playersBody = nullptr;
 void*   g_moreBody    = nullptr;
 Txt     g_name, g_facts, g_day, g_version, g_desc, g_playersNote, g_playersFoot;
+struct Uptime {
+    Txt line;
+    std::string id;
+    float fullHeight = 0.f;   // section height with uptime collapsed
+    float playersHeight = 0.f, moreHeight = 0.f;
+    uint64_t nextAgeMs = 0;
+    int failures = 0;
+    uint64_t retryMs = 0;
+};
+Uptime g_uptime;
 Txt     g_buildNote;   // More info, under "Multivoid": what "unsigned build" means, for an unsigned server alone
 int     g_profileDue = -1;   // whether it stands: -1 until the screen first asks
 Fact    g_fDesc, g_fName, g_fConnection, g_fIn, g_fGame, g_fMultivoid, g_fWorld, g_fMode, g_fCheats, g_fCustom, g_fKey,
         g_fListed;
 PlayerRow g_players[LD::kMaxPlayers];
+struct PlayerTimes {
+    std::string master, lobby;
+    uint64_t sampledMs = 0, nextMs = 0;
+};
+PlayerTimes g_playerTimes;
 int     g_picked = -1;   // 1 a row is shown, 0 the empty state
 bool    g_headersBound = false;
 
@@ -174,8 +194,7 @@ void* BuildBody(void* col, void* barDonor, float heightPx, void** outBox) {
     void* box = NS::Spawn(L"SizeBox", col);
     void* scroll = box ? NS::SpawnScrollBox(box, barDonor) : nullptr;
     if (!scroll || !U::SetContent(box, scroll)) return nullptr;
-    U::SetSizeBoxHeight(box, heightPx);
-    NS::AddVFill(col, box, 0.f, kFill, NS::kTop);
+    if (!U::SetSizeBoxHeight(box, heightPx) || !NS::AddVFill(col, box, 0.f, kFill, NS::kTop)) return nullptr;
     *outBox = box;
     return scroll;
 }
@@ -325,12 +344,87 @@ std::string CutWithEllipsis(const std::string& s, size_t maxCols) {
     return s.substr(0, cut) + "...";
 }
 
-// A time in game as hours and minutes: 3725 s reads "1:02".
-std::string HoursMinutes(int seconds) {
-    const int s = (std::max)(0, seconds);
-    char out[32];
-    std::snprintf(out, sizeof(out), "%d:%02d", s / 3600, (s % 3600) / 60);
-    return out;
+// The master samples all players together. Count from that sample so late frames never cost a second.
+void PaintPlayerTimes(uint64_t now) {
+    const uint64_t elapsedMs = now - g_playerTimes.sampledMs;
+    g_playerTimes.nextMs = now + 1000 - elapsedMs % 1000;
+    for (PlayerRow& row : g_players) {
+        if (row.shown != 1) break;
+        const unsigned long long s = static_cast<unsigned>((std::max)(0, row.seconds)) + elapsedMs / 1000;
+        char text[32];
+        std::snprintf(text, sizeof(text), "%llu:%02llu:%02llu", s / 3600, s / 60 % 60, s % 60);
+        row.time.Set(text);
+    }
+}
+
+std::string UptimeText(int seconds) {
+    static const bool red = coop::config::ResolveFlag(::coop::config_registry::rows::browser_uptime_pane_red);
+    if (seconds < 0 || red) return {};
+    const unsigned days = seconds / 86400;
+    const unsigned hours = seconds / 3600 % 24;
+    const unsigned minutes = seconds / 60 % 60;
+    const unsigned secs = seconds % 60;
+    std::string duration;
+    const auto append = [&duration](unsigned count, const char* fmt) {
+        char unit[128];
+        l10n::Fmt(unit, sizeof(unit), fmt, count);
+        if (!duration.empty()) duration += ", ";
+        duration += unit;
+    };
+    if (days) append(days, l10n::Tn("%u day", "%u days", days));
+    if (seconds >= 3600) append(hours, l10n::Tn("%u hour", "%u hours", hours));
+    if (seconds >= 60) append(minutes, l10n::Tn("%u minute", "%u minutes", minutes));
+    append(secs, l10n::Tn("%u second", "%u seconds", secs));
+    return l10n::With(l10n::T("Uptime %s"), duration);
+}
+
+bool ApplyBodyHeight(void* box, float height, float& applied) {
+    if (height == applied) return true;
+    if (!U::SetSizeBoxHeight(box, height)) return false;
+    applied = height;
+    return true;
+}
+
+// The two scroll boxes keep explicit heights so a long list cannot stretch the pane. Each write can fail
+// separately. Check the live visibility even when the text has not changed.
+// A refused write gets two more attempts on the age cadence. A new selection or screen starts a fresh budget.
+void PaintUptime(const coop::net::lobby::LobbyRow* row) {
+    static const bool red = coop::config::ResolveFlag(::coop::config_registry::rows::browser_uptime_visibility_red);
+    const uint64_t now = coop::net::NowMs();
+    const int seconds = row ? row->UptimeNowSec() : -1;
+    // Use the row's next whole second so late frames do not accumulate into a skipped second.
+    g_uptime.nextAgeMs = now + 1000;
+    if (seconds >= 0) {
+        const int64_t elapsedMs = static_cast<int64_t>(now) - row->uptimeStartMs;
+        g_uptime.nextAgeMs -= static_cast<uint64_t>(elapsedMs % 1000);
+    }
+    const char* id = seconds < 0 ? "" : rows::SelectedId();
+    if (g_uptime.id != id) {
+        g_uptime.id = id;
+        g_uptime.failures = 0;
+        g_uptime.retryMs = 0;
+    }
+    if (g_uptime.failures >= 3 || now < g_uptime.retryMs) return;
+    const std::string text = UptimeText(seconds);
+    const bool wasEmpty = g_uptime.line.last.empty();
+    const bool written = g_uptime.line.Set(text);
+    const bool show = written && !text.empty();
+    // Allow for wrapping at the pane's 276 px text width. Keep the scroll area steady as the digits change.
+    const float lines = seconds >= 86400 ? 3.f : seconds >= 60 ? 2.f : 1.f;
+    const float height = show ? g_uptime.fullHeight - lines * kLineH : g_uptime.fullHeight;
+    const bool players = ApplyBodyHeight(g_playersBody, height, g_uptime.playersHeight);
+    const bool more = ApplyBodyHeight(g_moreBody, height, g_uptime.moreHeight);
+    const uint8_t want = show && players && more ? 0 : 1;
+    const bool matches = red ? wasEmpty == text.empty() : U::WidgetVisibility(g_uptime.line.w) == want;
+    const bool applied = matches || E::SetWidgetVisibility(g_uptime.line.w, want);
+    if (written && applied && players && more) {
+        g_uptime.failures = 0;
+        g_uptime.retryMs = 0;
+    } else {
+        g_uptime.retryMs = now + 1000;
+        if (++g_uptime.failures == 1) UE_LOGW("server_browser_pane: could not apply uptime, retrying on the age cadence");
+        if (g_uptime.failures == 3) UE_LOGW("server_browser_pane: uptime writes exhausted for this selection");
+    }
 }
 
 // The game mode's name for More info: the two the browser names, and "Other" for the rest (the mode numbers are
@@ -343,6 +437,7 @@ std::string ModeName(int mode) {
 
 // Every player row hidden, and both lines under the Players header empty: nothing is picked.
 void ClearPlayers() {
+    g_playerTimes = PlayerTimes{};
     g_playersNote.SetShown(std::string());
     g_playersFoot.SetShown(std::string());
     for (PlayerRow& p : g_players) p.Show(false);
@@ -361,7 +456,7 @@ bool Build(void* parent, void* barDonor, float heightPx, WC::Handler onHeaderCli
     if (void* s = NS::AddHFill(parent, box, 0.f, kFill, kFill))
         NS::SetSlotPadding(s, P::off::UHorizontalBoxSlot_Padding, 8.f, 0.f, 0.f, 0.f);
 
-    // About: the name (three lines, then cut), the password, the day, the version, the description (three lines, then cut).
+    // About: name (three lines, then cut), password, day, optional uptime, version, description (three lines, then cut).
     void* about = NS::Spawn(L"VerticalBox", col);
     if (!about) return false;
     NS::AddVFill(col, about, 0.f, kFill, NS::kTop);
@@ -374,10 +469,13 @@ bool Build(void* parent, void* barDonor, float heightPx, WC::Handler onHeaderCli
         NS::SetSlotPadding(s, P::off::UVerticalBoxSlot_Padding, kInsetPx, kInsetPx, kInsetPx, 0.f);
     void* facts = WrapText(about, kLinePx, NS::Text());
     void* day = WrapText(about, kLinePx, NS::Text());
+    void* uptime = WrapText(about, kRowPx, NS::Text());
     void* version = WrapText(about, kLinePx, NS::Value());
-    if (!facts || !day || !version) return false;
+    if (!facts || !day || !uptime || !version) return false;
+    if (!E::SetWidgetVisibility(uptime, 1)) return false;
     NS::SetSlotPadding(NS::SlotOf(facts), P::off::UVerticalBoxSlot_Padding, kInsetPx, 0.f, kInsetPx, 0.f);
     NS::SetSlotPadding(NS::SlotOf(day), P::off::UVerticalBoxSlot_Padding, kInsetPx, 0.f, kInsetPx, 0.f);
+    NS::SetSlotPadding(NS::SlotOf(uptime), P::off::UVerticalBoxSlot_Padding, kInsetPx, 0.f, kInsetPx, 0.f);
     NS::SetSlotPadding(NS::SlotOf(version), P::off::UVerticalBoxSlot_Padding, kInsetPx, 0.f, kInsetPx, 0.f);
     void* descBox = NS::Spawn(L"SizeBox", about);
     void* desc = descBox ? WrapText(descBox, kRowPx, NS::Text()) : nullptr;
@@ -389,6 +487,7 @@ bool Build(void* parent, void* barDonor, float heightPx, WC::Handler onHeaderCli
     g_name.w = name;
     g_facts.w = facts;
     g_day.w = day;
+    g_uptime.line.w = uptime;
     g_version.w = version;
     g_desc.w = desc;
 
@@ -409,6 +508,7 @@ bool Build(void* parent, void* barDonor, float heightPx, WC::Handler onHeaderCli
     if (!BuildHeader(col, l10n::Tc("server_browser", "More info"), g_moreH)) return false;
     void* moreScroll = BuildBody(col, barDonor, openH, &g_moreBody);
     if (!moreScroll) return false;
+    g_uptime.fullHeight = g_uptime.playersHeight = g_uptime.moreHeight = openH;
     if (!BuildFact(moreScroll, l10n::T("Name"), g_fName) ||
         !BuildFact(moreScroll, l10n::T("Connection"), g_fConnection) || !BuildFact(moreScroll, l10n::T("Already in"), g_fIn) ||
         !BuildFact(moreScroll, l10n::T("Game"), g_fGame) || !BuildFact(moreScroll, l10n::T("Multivoid"), g_fMultivoid))
@@ -444,22 +544,30 @@ void Forget() {
     g_headersBound = false;
     g_playersH = g_moreH = Header{};
     g_playersBody = g_moreBody = nullptr;
+    g_uptime = Uptime{};
     g_name = g_facts = g_day = g_version = g_desc = g_playersNote = g_playersFoot = g_buildNote = Txt{};
     g_fDesc = g_fName = g_fConnection = g_fIn = g_fGame = g_fMultivoid = g_fWorld = g_fMode = g_fCheats = g_fCustom = g_fKey =
         g_fListed = Fact{};
     for (PlayerRow& p : g_players) p = PlayerRow{};
+    g_playerTimes = PlayerTimes{};
     g_open = Section::Players;
     g_openApplied = -1;
     g_picked = -1;
 }
 
 void SyncAge() {
-    static uint64_t sLastMs = 0;
-    const uint64_t now = ::GetTickCount64();
-    if (g_picked != 1 || now - sLastMs < 1000) return;
-    sLastMs = now;
+    if (g_picked != 1 && (g_uptime.failures == 0 || g_uptime.failures >= 3)) return;
+    const uint64_t now = coop::net::NowMs();
+    if (g_open == Section::Players && g_players[0].shown == 1 && now >= g_playerTimes.nextMs)
+        PaintPlayerTimes(now);
+    if (now < g_uptime.nextAgeMs) return;
     coop::net::lobby::LobbyRow r;
-    if (rows::Selected(r)) PaintListed(r);
+    if (rows::Selected(r)) {
+        PaintListed(r);
+        PaintUptime(&r);
+    } else {
+        PaintUptime(nullptr);
+    }
 }
 
 void ShowPlayers(const LD::Detail& d, const std::string& lobbyName) {
@@ -484,15 +592,22 @@ void ShowPlayers(const LD::Detail& d, const std::string& lobbyName) {
     }
     g_playersNote.SetShown(note);
     const size_t n = list ? (std::min)(d.players.size(), LD::kMaxPlayers) : 0;
+    const uint64_t now = coop::net::NowMs();
     for (size_t i = 0; i < LD::kMaxPlayers; ++i) {
         PlayerRow& row = g_players[i];
-        row.Show(i < n);
-        if (i >= n) continue;
+        if (i >= n) { row.Show(false); continue; }
         const LD::Player& p = d.players[i];
-        row.nick.Set(p.nick.empty() ? lobbyName : p.nick);
-        row.time.Set(HoursMinutes(p.seconds));
-        row.mark.Set(p.host ? std::string(l10n::T("host")) : std::string());
+        const std::string& nick = p.nick.empty() ? lobbyName : p.nick;
+        const std::string mark = p.host ? l10n::T("host") : "";
+        // Even a failed refresh advances Detail::answers while keeping the old roster and times.
+        if (row.shown != 1 || row.seconds != p.seconds || row.nick.last != nick || row.mark.last != mark)
+            g_playerTimes.sampledMs = now;
+        row.seconds = p.seconds;
+        row.nick.Set(nick);
+        row.mark.Set(mark);
+        row.Show(true);
     }
+    if (n) PaintPlayerTimes(now);
     g_playersFoot.SetShown(n > 0 ? std::string(l10n::T("Names as announced by the host")) : std::string());
 }
 
@@ -522,6 +637,7 @@ void Sync() {
         g_name.Set(l10n::Tc("server_browser", "Pick a server to see its details."));
         g_facts.Set(std::string());
         g_day.Set(std::string());
+        PaintUptime(nullptr);
         g_version.Set(std::string());
         g_desc.Set(ProfileHint());
         g_playersH.label.Set(l10n::Tc("server_browser", "Players"));
@@ -542,6 +658,7 @@ void Sync() {
     char dayLine[64] = {};
     if (r.day > 0) l10n::Fmt(dayLine, sizeof(dayLine), l10n::T("Day %d"), r.day);
     g_day.Set(dayLine);
+    PaintUptime(&r);
     bool bad = false;
     g_version.Set(VersionLine(r, bad));
     E::SetTextBlockColorDispatch(g_version.w, bad ? NS::Bad() : NS::Value());
@@ -556,6 +673,8 @@ void Sync() {
     if (master.empty()) coop::net::master_slots::SayIfOff("lobby detail");   // RequestDetail stops on it
     LD::RequestDetail(master, r.lobbyId);
     const LD::Detail detail = LD::CopyDetail(master, r.lobbyId);
+    if (g_playerTimes.master != master || g_playerTimes.lobby != r.lobbyId)
+        g_playerTimes = PlayerTimes{master, r.lobbyId, coop::net::NowMs()};
     ShowPlayers(detail, r.name);
     // About shows the start in its three-line clipped box; when that is or may be a cut, More info gives the whole text as
     // its last row (a copy of a short description About shows whole only pushes the facts below the fold).
@@ -618,6 +737,7 @@ void*   PlayersHeader() { return g_playersH.btn; }
 void*   MoreInfoHeader() { return g_moreH.btn; }
 void*   PlayersBody() { return g_playersBody; }
 void*   MoreInfoBody() { return g_moreBody; }
+void*   UptimeLine() { return g_uptime.line.w; }
 void*   ConnectionLine() { return g_fConnection.ValueWidget(); }
 void*   AlreadyInLine() { return g_fIn.ValueWidget(); }
 void*   MultivoidLine() { return g_fMultivoid.ValueWidget(); }

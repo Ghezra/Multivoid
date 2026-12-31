@@ -679,7 +679,7 @@ msgstr "%s: повреждён или не прошёл проверку"
 msgid "%u (UDP)"
 msgstr "%u (UDP)"
 
-#: src/coop/comms/mute_notice.cpp
+#: src/coop/comms/mute_notice.cpp src/ui/server_browser_pane.cpp
 #, c-format
 msgid "%u day"
 msgid_plural "%u days"
@@ -687,7 +687,7 @@ msgstr[0] "%u день"
 msgstr[1] "%u дня"
 msgstr[2] "%u дней"
 
-#: src/coop/comms/mute_notice.cpp
+#: src/coop/comms/mute_notice.cpp src/ui/server_browser_pane.cpp
 #, c-format
 msgid "%u hour"
 msgid_plural "%u hours"
@@ -702,6 +702,22 @@ msgid_plural "%u min"
 msgstr[0] "%u мин"
 msgstr[1] "%u мин"
 msgstr[2] "%u мин"
+
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "%u minute"
+msgid_plural "%u minutes"
+msgstr[0] "%u минута"
+msgstr[1] "%u минуты"
+msgstr[2] "%u минут"
+
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "%u second"
+msgid_plural "%u seconds"
+msgstr[0] "%u секунда"
+msgstr[1] "%u секунды"
+msgstr[2] "%u секунд"
 
 #: src/ui/mod_settings/mod_settings_host_rows.cpp
 msgid "(for everyone)"
@@ -5290,6 +5306,11 @@ msgstr "Обновите игру до VOTV %1$s."
 #, c-format
 msgid "Update the game, or use Multivoid b%1$s, the last build for VOTV %2$s."
 msgstr "Обновите игру или используйте Multivoid b%1$s -- последнюю сборку для VOTV %2$s."
+
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "Uptime %s"
+msgstr "Время работы %s"
 
 #: src/ui/data_place_window.cpp
 msgid "Use at the next start"

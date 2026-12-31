@@ -657,13 +657,13 @@ msgstr "%s：已损坏或不符合要求"
 msgid "%u (UDP)"
 msgstr "%u (UDP)"
 
-#: src/coop/comms/mute_notice.cpp
+#: src/coop/comms/mute_notice.cpp src/ui/server_browser_pane.cpp
 #, c-format
 msgid "%u day"
 msgid_plural "%u days"
 msgstr[0] "%u 天"
 
-#: src/coop/comms/mute_notice.cpp
+#: src/coop/comms/mute_notice.cpp src/ui/server_browser_pane.cpp
 #, c-format
 msgid "%u hour"
 msgid_plural "%u hours"
@@ -674,6 +674,18 @@ msgstr[0] "%u 小时"
 msgid "%u min"
 msgid_plural "%u min"
 msgstr[0] "%u 分钟"
+
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "%u minute"
+msgid_plural "%u minutes"
+msgstr[0] "%u 分钟"
+
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "%u second"
+msgid_plural "%u seconds"
+msgstr[0] "%u 秒"
 
 #: src/ui/mod_settings/mod_settings_host_rows.cpp
 msgid "(for everyone)"
@@ -5256,6 +5268,11 @@ msgstr "请把游戏更新到 VOTV %1$s。"
 #, c-format
 msgid "Update the game, or use Multivoid b%1$s, the last build for VOTV %2$s."
 msgstr "请更新游戏，或使用 Multivoid b%1$s，即适用于 VOTV %2$s 的最后一个版本。"
+
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "Uptime %s"
+msgstr "运行时间 %s"
 
 #: src/ui/data_place_window.cpp
 msgid "Use at the next start"

@@ -137,6 +137,23 @@ pub fn apply_facts(lo: &mut Lobby, body: &Value, now: Instant) {
     }
 }
 
+// The host's facts, each only when it sent one. The row carries no nick and no description: those
+// are served by the detail, on a pick.
+pub(super) fn write_row_facts(lo: &Lobby, row: &mut Value) {
+    if lo.day > 0 {
+        row["day"] = json!(lo.day);
+    }
+    if lo.mode != MODE_UNSENT {
+        row["mode"] = json!(lo.mode);
+    }
+    if let Some(custom) = lo.custom {
+        row["custom"] = json!(custom);
+    }
+    if let Some(cheats) = lo.cheats {
+        row["cheats"] = json!(cheats);
+    }
+}
+
 /// `POST /v1/lobby` `{"id": "<lobbyId>"}`: one listed lobby's players and description.
 ///
 /// MTA's master list carries no player names: its client queries the picked server itself for them
