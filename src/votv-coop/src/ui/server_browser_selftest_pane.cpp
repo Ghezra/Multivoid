@@ -74,16 +74,30 @@ bool CheckUptimeRows(std::string& why) {
     return true;
 }
 
-bool UptimeReads(const wchar_t* want) {
+bool UptimeReads(const std::wstring& want) {
     void* line = SP::UptimeLine();
     std::wstring text;
-    return Read(line, text) && text == want && U::WidgetVisibility(line) == (*want ? 0 : 1);
+    return Read(line, text) && text == want && U::WidgetVisibility(line) == (want.empty() ? 1 : 0);
 }
 
-bool PickUptime(const char* id, const wchar_t* want) {
+// A refresh or a rebuild can span several seconds. The fixture fixes the larger units and the row
+// supplies the live second. Read back the whole English line, including zero units and plural endings.
+bool UptimeInMinute(const wchar_t* prefix, int minuteStart) {
+    coop::net::lobby::LobbyRow row;
+    if (!RW::Selected(row)) return false;
+    const int seconds = row.UptimeNowSec() - minuteStart;
+    if (seconds < 0 || seconds >= 60) return false;
+    return UptimeReads(prefix + std::to_wstring(seconds) + (seconds == 1 ? L" second" : L" seconds"));
+}
+
+bool DayUptime() {
+    return UptimeInMinute(L"Uptime 1 day, 0 hours, 0 minutes, ", 86400);
+}
+
+bool PickUptime(const char* id) {
     RW::Choose(id);
     SP::Sync();
-    return std::string(RW::SelectedId()) == id && UptimeReads(want);
+    return std::string(RW::SelectedId()) == id;
 }
 
 // Judges one drawn row against what a made detail says: whether it is shown, its nick and time exactly, and whether its mark
@@ -118,8 +132,8 @@ void CheckPlayers() {
     d.players = {{std::string(), 5400, true}, {"Ghezra", 3725, false}, {"Pel", 59, false}};
     SP::ShowPlayers(d, "Test Lobby");
     std::string why;
-    bool ok = RowSays(0, true, L"Test Lobby", L"1:30", true, why) && RowSays(1, true, L"Ghezra", L"1:02", false, why) &&
-              RowSays(2, true, L"Pel", L"0:00", false, why) && RowSays(3, false, nullptr, nullptr, false, why) &&
+    bool ok = RowSays(0, true, L"Test Lobby", L"1:30:00", true, why) && RowSays(1, true, L"Ghezra", L"1:02:05", false, why) &&
+              RowSays(2, true, L"Pel", L"0:00:59", false, why) && RowSays(3, false, nullptr, nullptr, false, why) &&
               LineSays(SP::PlayersFootnote(), why, "the footnote under the rows");
     if (ok) {
         d.namesHidden = true;
@@ -133,7 +147,7 @@ void CheckPlayers() {
     }
     if (ok)
         UE_LOGW("server_browser_native: PLAYERS PASS -- a made detail drew three rows (the nameless host as the lobby's name "
-                "and 'host', 3725 s as 1:02) and hidden names drew the hidden line and no row.");
+                "and 'host', 3725 s as 1:02:05) and hidden names drew the hidden line and no row.");
     else
         UE_LOGE("server_browser_native: PLAYERS FAIL -- %s.", why.c_str());
 }
@@ -169,6 +183,7 @@ void TickUptime(ue_wrap::widget_click::Handler onSort) {
     static Step step = Step::List;
     if (step == Step::Done || (mode != "parse" && mode != "pane")) return;
     static uint64_t generation = 0, data = 0;
+    static int64_t edgeStartMs = 0;
     static uint64_t layoutDeadline = 0;
     const auto finish = [](Outcome result, const char* why) {
         step = Step::Done;
@@ -200,51 +215,55 @@ void TickUptime(ue_wrap::widget_click::Handler onSort) {
         }
         if (l10n::ActiveLocale()[0] != '\0') return finish(Outcome::Invalid, "requires English");
         if (!UptimeReads(L"")) return finish(Outcome::Fail, "uptime without selection");
-        if (!PickUptime("day", L"Uptime 24:00")) return finish(Outcome::Fail, "day uptime missing");
+        if (!PickUptime("day") || !DayUptime()) return finish(Outcome::Fail, "day uptime missing");
         if (!ue_wrap::engine::SetWidgetVisibility(SP::UptimeLine(), 1) || U::WidgetVisibility(SP::UptimeLine()) != 1)
             return finish(Outcome::Invalid, "could not collapse the uptime line");
         SP::Sync();
-        if (!UptimeReads(L"Uptime 24:00")) return finish(Outcome::Fail, "uptime stayed collapsed");
-        if (!PickUptime("missing", L"")) return finish(Outcome::Fail, "old master kept uptime");
-        if (!PickUptime("max", L"Uptime 596523:14")) return finish(Outcome::Fail, "maximum uptime wrong");
-        if (!PickUptime("wrap", L"")) return finish(Outcome::Fail, "invalid uptime shown");
-        if (!PickUptime("zero", L"Uptime < 1 min")) return finish(Outcome::Fail, "zero uptime missing");
-        if (!PickUptime("edge", L"Uptime < 1 min")) return finish(Outcome::Fail, "first minute missing");
+        if (!DayUptime()) return finish(Outcome::Fail, "uptime stayed collapsed");
+        if (!PickUptime("missing") || !UptimeReads(L"")) return finish(Outcome::Fail, "old master kept uptime");
+        if (!PickUptime("max") || !UptimeReads(L"Uptime 24855 days, 3 hours, 14 minutes, 7 seconds"))
+            return finish(Outcome::Fail, "maximum uptime wrong");
+        if (!PickUptime("wrap") || !UptimeReads(L"")) return finish(Outcome::Fail, "invalid uptime shown");
+        if (!PickUptime("zero") || !UptimeReads(L"Uptime 0 seconds")) return finish(Outcome::Fail, "zero uptime missing");
+        coop::net::lobby::LobbyRow edge;
+        if (!PickUptime("edge") || !RW::Selected(edge) || edge.uptimeSec != 59 || !UptimeReads(L"Uptime 59 seconds"))
+            return finish(Outcome::Fail, "first minute missing");
+        edgeStartMs = edge.uptimeStartMs;
         generation = RW::PaintedGeneration();
         step = Step::Minute;
         return;
     }
     case Step::Minute:
         if (RW::PaintedGeneration() != generation) return finish(Outcome::Invalid, "list replaced before minute change");
-        if (UptimeReads(L"Uptime < 1 min")) return;
-        if (!UptimeReads(L"Uptime 0:01")) return finish(Outcome::Fail, "wrong minute");
+        if (UptimeReads(L"Uptime 59 seconds")) return;
+        if (!UptimeInMinute(L"Uptime 1 minute, ", 60)) return finish(Outcome::Fail, "wrong minute");
         fetch(Step::Cached);
         return;
     case Step::Cached:
-        if (!UptimeReads(L"Uptime 0:01")) return finish(Outcome::Fail, "cached list rolled back uptime");
-        fetch(Step::Refused);
+    case Step::Refused: {
+        coop::net::lobby::LobbyRow edge;
+        if (!RW::Selected(edge) || edge.uptimeStartMs != edgeStartMs || !UptimeInMinute(L"Uptime 1 minute, ", 60))
+            return finish(Outcome::Fail, step == Step::Cached ? "cached list rolled back uptime" : "failed fetch lost uptime");
+        fetch(step == Step::Cached ? Step::Refused : Step::Refresh);
         return;
-    case Step::Refused:
-        if (!UptimeReads(L"Uptime 0:01")) return finish(Outcome::Fail, "failed fetch lost uptime");
-        fetch(Step::Refresh);
-        return;
+    }
     case Step::Refresh: {
         coop::net::lobby::LobbyRow row;
         if (!RW::Selected(row) || row.uptimeSec != -1) return finish(Outcome::Fail, "replacement kept uptime");
         if (!UptimeReads(L"")) return finish(Outcome::Fail, "refresh left old uptime");
-        if (!PickUptime("max", L"Uptime < 1 min")) return finish(Outcome::Fail, "lower count kept old clock");
-        if (!PickUptime("day", L"Uptime 24:00")) return finish(Outcome::Fail, "reselection lost uptime");
+        if (!PickUptime("max") || !UptimeReads(L"Uptime 10 seconds")) return finish(Outcome::Fail, "lower count kept old clock");
+        if (!PickUptime("day") || !DayUptime()) return finish(Outcome::Fail, "reselection lost uptime");
         Actions::SyncEnabled();
         if (RW::Matching() <= RW::kMaxRows || !onSort || !TB::ServerHeader() || U::WidgetIsEnabled(Actions::JoinButton()) != true)
             return finish(Outcome::Invalid, "missing sort fixture or selection");
         onSort(TB::ServerHeader(), nullptr);
-        if (RW::CurrentSort().descending || !UptimeReads(L"Uptime 24:00"))
+        if (RW::CurrentSort().descending || !DayUptime())
             return finish(Outcome::Fail, "ascending sort lost uptime");
         onSort(TB::ServerHeader(), nullptr);
         if (*RW::SelectedId() || !UptimeReads(L"") || U::WidgetIsEnabled(Actions::JoinButton()) != false)
             return finish(Outcome::Fail, "sort kept dropped selection");
         onSort(TB::ServerHeader(), nullptr);
-        if (!PickUptime("day", L"Uptime 24:00")) return finish(Outcome::Fail, "sort lost reselection");
+        if (!PickUptime("day") || !DayUptime()) return finish(Outcome::Fail, "sort lost reselection");
         Browser::OnLanguageChanged();
         if (SP::UptimeLine()) return finish(Outcome::Fail, "Forget kept uptime widget");
         step = Step::Rebuilt;
@@ -252,7 +271,7 @@ void TickUptime(ue_wrap::widget_click::Handler onSort) {
         return;
     }
     case Step::Rebuilt: {
-        if (std::string(RW::SelectedId()) != "day" || !UptimeReads(L"Uptime 24:00"))
+        if (std::string(RW::SelectedId()) != "day" || !DayUptime())
             return finish(Outcome::Fail, "rebuilt uptime missing");
         // Slate gives even a visible widget zero cached height before layout. Both headers and the footer
         // have to be on the rebuilt screen before the line and the open section can be judged.

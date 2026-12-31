@@ -56,9 +56,15 @@ the status lines name it and point at the other tabs. The address
 and the lobby password are typed in their own small windows rather than inline
 (`ui/browser_input_screens`).
 
-About shows the selected server's uptime when the master supplies it. The first minute reads "Uptime < 1 min",
-then hours and minutes count past 24 hours. A cached reply or a failed refresh leaves the clock running.
-The line disappears when the selection clears or the row has no valid uptime. `[V]`
+About shows the selected server's uptime in words, such as "Uptime 16 minutes, 4 seconds". Players shows each
+player's time in the game as `H:MM:SS`, such as `0:16:03`. `[V]` Both clocks advance once a second between
+refreshes. About uses days, hours, minutes and seconds, omitting only leading zero units. "Uptime 59 seconds"
+becomes "Uptime 1 minute, 0 seconds". At one day it reads "Uptime 1 day, 0 hours, 0 minutes, 0 seconds".
+Player hours keep counting past 24. `[?]`
+
+A cached reply or a failed refresh leaves uptime running. The line disappears when the selection clears or
+the row has no valid uptime. `[V]` A listed server can require a password or hide its player list and still
+show uptime. In either case the master withholds individual names and times. `[?]`
 
 Hosting starts from the game's own Start game, which lists the save slots. Above the game's buttons sits one
 full-width bar, Host this game (multiplayer) (`ui/host_bar`), put on the main menu's slot screen only, never on the
