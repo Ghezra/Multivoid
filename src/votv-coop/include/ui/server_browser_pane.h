@@ -1,5 +1,5 @@
 // ui/server_browser_pane.h -- THE RIGHT PANE of the server browser: About (the picked server's name, whether it needs a
-// password, its day, its version and its description) over two folding sections, Players and More info, of which one is open
+// password, its day, uptime, version and description) over two folding sections, Players and More info, of which one is open
 // at a time (Players first), each with its own game scroll bar. It shows the picked server's LobbyRow and what the master's
 // detail holds for it (lobby_detail: the description and the players, asked for when a row is picked); every line caches what
 // it last wrote, so a repaint costs a dispatch only where the text changed. Game thread only.
@@ -28,7 +28,7 @@ void Forget();
 // Repaints from the picked row (or the empty state). Cheap: only a change writes.
 void Sync();
 
-// The "Listed Ns ago" row counts seconds, so it repaints on the 1 Hz cadence between fetches; only that row writes. Game thread.
+// Listed and uptime advance at 1 Hz between fetches. Only a changed line writes. Game thread.
 void SyncAge();
 
 // A section header's click: that section opens and the other folds. False when `button` is not a header of this pane.
@@ -57,6 +57,7 @@ void*   PlayersHeader();
 void*   MoreInfoHeader();
 void*   PlayersBody();
 void*   MoreInfoBody();
+void*   UptimeLine();       // About's uptime, collapsed when the master gave none
 void*   ConnectionLine();   // More info's Connection value: the host's Connection type
 void*   AlreadyInLine();    // More info's count of the players already in, by link; empty when the host reports none
 void*   MultivoidLine();    // More info's Multivoid value: the server's build

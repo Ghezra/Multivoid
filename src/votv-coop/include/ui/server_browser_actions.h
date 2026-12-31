@@ -29,6 +29,9 @@ bool BindEvents();
 // the slot, the list or the pick changed.
 void SyncEnabled();
 
+// Sorting or applying the sort again on Refresh can move the pick past the table's row limit.
+void SyncAfterSort();
+
 // Turn on is shown while the list shows the Online-services-off notice (panels::ServicesOffNoticeShown) and hidden
 // otherwise. SyncEnabled does it too; the menu tick calls it after the list's own repaint, which can raise or clear the notice.
 // Cheap per call: it asks the engine on a change only.

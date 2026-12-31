@@ -6,8 +6,12 @@
 #pragma once
 
 #include "ui/server_browser_selftest_phase.h"
+#include "ue_wrap/engine/widget_click.h"
 
 namespace ui::server_browser_selftest::pane {
+
+// Standalone browser_uptime_test on the rig's list, after the native browser paints. No pointer or join.
+void TickUptime(ue_wrap::widget_click::Handler onSort);
 
 // Phase numbers: between the master tabs and the row phases.
 constexpr int kFoldClick  = 42;

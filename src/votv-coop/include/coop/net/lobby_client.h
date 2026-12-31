@@ -41,6 +41,9 @@ struct LobbyRow {
     // old can be wrong either way). A host that sent no limit (0) is never called full.
     bool Full() const { return playersMax > 0 && playersCur >= playersMax; }
     int  ageSec = 0;        // seconds since the host's last heartbeat
+    int  uptimeSec = -1;    // seconds since the master saw the session start, -1 when unknown
+    int64_t uptimeStartMs = 0;  // estimated start on the local monotonic clock, possibly before this PC booted
+    int UptimeNowSec() const;
     int  proto = 0;         // the host's protocol version (0: a host that predates the field; the wire-level mismatch close stays the backstop)
     // An admission gate stands behind this: a joiner proves knowledge of the lobby password
     // inside the peer-admission exchange (coop/net/lobby_password.h for the construction,

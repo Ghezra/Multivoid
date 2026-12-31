@@ -165,6 +165,11 @@ locally for a scripted run, and serves a synthetic lobby list to the browser in 
 | `/v1/thanks` | the client, on opening the browser | the thanks list's text |
 | the signaling lines | both peers | the greeting, the challenge and its proof, the forwarded candidates |
 
+On `GET /v1/lobbies` the master includes `uptime` only for a running session with a confirmed start. It counts whole
+seconds since the first confirmation on this registration, capped at 2,147,483,647. A heartbeat resets `age` and
+leaves `uptime` running. `[V]` For a host that omits `started`, the first heartbeat counts as the start. `[V]`
+Re-registering after a master restart starts a new count. `[?]`
+
 ### What a hosted game tells the server list
 
 What a game sends while it is hosted, whether it is shown in the browser (listed) or not (hidden). The create is sent once when hosting

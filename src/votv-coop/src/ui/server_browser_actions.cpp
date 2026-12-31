@@ -5,6 +5,7 @@
 #include "l10n/l10n.h"
 
 #include "ui/server_browser_page.h"     // whether the browser is the screen on show, and how it is closed
+#include "ui/server_browser_pane.h"
 #include "ui/server_browser_panels.h"   // the notice line
 #include "ui/services_turn_on.h"        // the Turn on press
 #include "ui/browser_input_screens.h"   // where the two input doors lead
@@ -13,6 +14,8 @@
 #include "ui/server_browser_rows.h"     // the pick these act on
 #include "ui/server_browser_table.h"    // a refresh repaints the table
 
+#include "coop/config/config.h"
+#include "coop/config/config_registry.h"
 #include "coop/dev/multiplayer_click_drill.h"      // the red arm that leaves the clicks unbound
 
 #include "coop/net/lobby_client.h"
@@ -65,7 +68,8 @@ void DoRefresh() {
     sm::Refresh();
     ui::server_browser_rows::Resort();
     ui::server_browser_table::Sync(true);
-    ui::server_browser_table::ScrollPickIntoView();   // the re-sort keeps the pick and shows it
+    ui::server_browser_table::ScrollPickIntoView();   // show the pick if the re-sort kept it
+    SyncAfterSort();
     ui::server_browser_panels::SetNotice(l10n::T("Refreshing the server list..."));
 }
 
@@ -215,6 +219,13 @@ void SyncTurnOn() {
         UE_LOGW("server_browser_actions: Turn on could not be %s; it is asked again at the next menu tick",
                 offState == 1 ? "shown" : "hidden");
     }
+}
+
+void SyncAfterSort() {
+    static const bool red = coop::config::ResolveFlag(::coop::config_registry::rows::browser_uptime_sort_red);
+    if (red || *ui::server_browser_rows::SelectedId()) return;
+    ui::server_browser_pane::Sync();
+    SyncEnabled();
 }
 
 void SyncEnabled() {

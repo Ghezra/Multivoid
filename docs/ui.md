@@ -31,7 +31,7 @@ window: 900x700, a title band, a top strip (the master tabs, a search box, Refre
 rows with a sortable header (`ui/server_browser_table`, the rows in the windowed list the Players page
 shares, `ui/native_row_list`; a header click sorts, a second one reverses,
 and the order moves only on a header click or Refresh), a 292 px pane at the right (`ui/server_browser_pane`:
-About with the name, the day, the version and the host's description, then the folding Players and More info
+About with the name, the day, optional uptime, the version and the host's description, then the folding Players and More info
 sections, one open at a time; the players and the description come from the master's detail of the picked row,
 asked for when it is picked; More info says whether the host's cheats are on, or that it did not say), an include row and a
 footer (Back, Join by IP, Join by code, Turn on while Master server and relay are off `[?]`, the status line, Join). A row shows a lock mark, the name,
@@ -55,6 +55,16 @@ shows a notice in the list area and disables Join. When a master stops answering
 the status lines name it and point at the other tabs. The address
 and the lobby password are typed in their own small windows rather than inline
 (`ui/browser_input_screens`).
+
+About shows the selected server's uptime in words, such as "Uptime 16 minutes, 4 seconds". Players shows each
+player's time in the game as `H:MM:SS`, such as `0:16:03`. `[V]` Both clocks advance once a second between
+refreshes. About uses days, hours, minutes and seconds, omitting only leading zero units. "Uptime 59 seconds"
+becomes "Uptime 1 minute, 0 seconds". At one day it reads "Uptime 1 day, 0 hours, 0 minutes, 0 seconds".
+Player hours keep counting past 24. `[?]`
+
+A cached reply or a failed refresh leaves uptime running. The line disappears when the selection clears or
+the row has no valid uptime. `[V]` A listed server can require a password or hide its player list and still
+show uptime. In either case the master withholds individual names and times. `[?]`
 
 Hosting starts from the game's own Start game, which lists the save slots. Above the game's buttons sits one
 full-width bar, Host this game (multiplayer) (`ui/host_bar`), put on the main menu's slot screen only, never on the

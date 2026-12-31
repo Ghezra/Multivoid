@@ -50,6 +50,27 @@ fn row_of<'a>(rows: &'a [Value], ids: &(String, String, String)) -> &'a Value {
 }
 
 #[test]
+fn uptime_starts_on_confirmation_and_survives_heartbeats() {
+    let (mut state, start) = (MasterState::new(), clock());
+    let ids = lobby(&mut state, IP);
+    let row = |state: &MasterState, at| row_of(&super::build_rows_at(state, at), &ids).clone();
+    assert_eq!(beat(&mut state, start, &ids, json!({"started": false, "uptime": 90})).0, 200);
+    assert!(row(&state, start).get("uptime").is_none());
+
+    assert_eq!(beat(&mut state, start, &ids, json!({"started": true})).0, 200);
+    assert_eq!(row(&state, start)["uptime"], 0, "confirmed start must publish zero uptime");
+    assert_eq!(row(&state, start - Duration::from_secs(1))["uptime"], 0);
+    let later = start + Duration::from_secs(30);
+    assert_eq!(beat(&mut state, later, &ids, json!({"started": true})).0, 200);
+    let after = row(&state, later + Duration::from_secs(2));
+    assert_eq!(after["uptime"], 32);
+    assert_eq!(after["age"], 2);
+    assert_eq!(row(&state, start + Duration::from_secs(1 << 32))["uptime"], i32::MAX);
+    assert_eq!(beat(&mut state, later, &ids, json!({"started": false})).0, 200);
+    assert!(row(&state, later).get("uptime").is_none());
+}
+
+#[test]
 fn an_old_host_leaves_every_field_unset() {
     let (mut state, now) = (MasterState::new(), clock());
     let ids = lobby(&mut state, IP);

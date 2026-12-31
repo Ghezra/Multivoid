@@ -663,14 +663,14 @@ msgstr ""
 msgid "%u (UDP)"
 msgstr ""
 
-#: src/coop/comms/mute_notice.cpp
+#: src/coop/comms/mute_notice.cpp src/ui/server_browser_pane.cpp
 #, c-format
 msgid "%u day"
 msgid_plural "%u days"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/coop/comms/mute_notice.cpp
+#: src/coop/comms/mute_notice.cpp src/ui/server_browser_pane.cpp
 #, c-format
 msgid "%u hour"
 msgid_plural "%u hours"
@@ -681,6 +681,20 @@ msgstr[1] ""
 #, c-format
 msgid "%u min"
 msgid_plural "%u min"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "%u minute"
+msgid_plural "%u minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "%u second"
+msgid_plural "%u seconds"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -5241,6 +5255,11 @@ msgstr ""
 #: src/ui/game_build_dialog.cpp
 #, c-format
 msgid "Update the game, or use Multivoid b%1$s, the last build for VOTV %2$s."
+msgstr ""
+
+#: src/ui/server_browser_pane.cpp
+#, c-format
+msgid "Uptime %s"
 msgstr ""
 
 #: src/ui/data_place_window.cpp

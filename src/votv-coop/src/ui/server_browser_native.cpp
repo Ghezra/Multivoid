@@ -37,6 +37,7 @@
 #include "coop/dev/browser_state_drill.h"  // dev drill: the failed-read hold and the button block
 #include "coop/dev/multiplayer_click_drill.h"  // dev drill: the red arm that leaves Back and the actions unbound
 #include "ui/server_browser_selftest.h"  // the dev phase machine; ships dark
+#include "ui/server_browser_selftest_pane.h"
 #include "ue_wrap/core/cached_obj_ref.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
@@ -498,6 +499,7 @@ void OnRowClicked(int rank, bool doubled) {
 // A sortable header's own click: the list sorts by that column. Acts only while the browser is on show.
 void OnHeaderClicked(void* button, void* /*params*/) {
     if (!g_page.Shown() || !ui::server_browser_table::OnHeaderClicked(button)) return;
+    ui::server_browser_actions::SyncAfterSort();
     panels::Sync(true);
 }
 
@@ -773,6 +775,7 @@ void OnMenuTick(void* menu, void* switcher) {
     panels::Sync(false);
     ui::server_browser_actions::SyncTurnOn();   // the paint can raise or clear the off notice, which Turn on follows
     ui::server_browser_pane::SyncAge();
+    selftest::pane::TickUptime(&OnHeaderClicked);
 }
 
 }  // namespace ui::server_browser_native
