@@ -29,6 +29,9 @@ void* RowStruct(void* table);
 // False, with `out` empty and a line naming `who`, when the head is not plausible or a row is null.
 bool Rows(void* table, std::vector<RowRef>& out, const char* who);
 
+// Translate the X coordinate of a Vector2D member in a live row.
+void ShiftX(const RowRef& row, int32_t offset, float delta);
+
 // A column read by the engine, one string per row in the same order. `member` may be the member's
 // Blueprint-mangled name or its plain one; the engine accepts either. False on any failure.
 bool ColumnAsStrings(void* table, const std::wstring& member, std::vector<std::wstring>& out);

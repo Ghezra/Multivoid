@@ -24,6 +24,7 @@ namespace coop::prop_act_host {
 void Install(coop::net::Session* session);
 void Tick();                                      // serves every slot's queue; flushes the refusal tally
 void OnDisconnect();                              // the session ended: tallies, refusals and reservations cleared
+void LeaveCave(uint8_t slot);
 void OnPeerGone(uint8_t slot);                    // the DisconnectSlot fan-out; host only, self-gated
 void OnRequest(const coop::net::PropActRequestPayload& p, uint8_t senderSlot);
 // What the asker held when the request being judged arrived; inside the judge of a family with `notesHand`, else an empty hand.

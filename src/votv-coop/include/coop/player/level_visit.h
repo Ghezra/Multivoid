@@ -79,7 +79,7 @@ void SetQuitListener(QuitListener listener);
 // seam refuses. Any thread.
 bool IsVisitMap(const std::wstring& level);
 
-// True while a visit runs and `actor` belongs to a level other than the world's own, or stands far below the world
+// True for an actor of the shared cave, including on a surface host. Also true while a local visit runs and `actor` belongs to a level other than the world's own, or stands far below the world
 // (what the map's script spawned): an actor of the visited map, which the prop lanes leave alone (it is this
 // machine's, and goes with the map). Game thread.
 bool InVisitedMap(void* actor);

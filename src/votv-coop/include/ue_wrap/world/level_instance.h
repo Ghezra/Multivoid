@@ -16,6 +16,11 @@ namespace ue_wrap::level_instance {
 // engine finds its package.
 void* Load(void* worldContext, const std::wstring& map, const FVector& at);
 
+// Hold visibility immediately after Load. The loaded actors can be prepared before Show adds them to the world.
+bool SetVisible(void* streaming, bool visible);
+void* ResidentLevel(void* streaming);
+bool Removed(void* streaming);
+
 // The streaming level's loaded ULevel once it is loaded and shown, else null.
 void* LoadedLevel(void* streaming);
 

@@ -1,7 +1,7 @@
-// coop/comms/ping.h -- a player's ping: the spot he looks at, marked for every player for a few seconds.
+// coop/comms/ping.h -- a player's ping: the spot he looks at, marked for players on the same map for a few seconds.
 //
 // Gameplay layer. A press asks (Ask) and Update traces the local view ray to its first hit. A client sends the point to the
-// host, the host judges it and sends the mark to every client, the asker included, so a client shows its own ping only once
+// host, the host judges it and sends the mark to its audience, the asker included, so a client shows its own ping only once
 // the host has taken it; the host's own ping goes the same way without the judging. One live mark per player: a new one
 // replaces the last. Update projects the live marks onto the screen for the ui; nothing is projected while none lives.
 

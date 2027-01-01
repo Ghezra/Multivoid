@@ -83,7 +83,7 @@ stands 1.6 times the text size among words and 2.5 times in a line of emoji alon
 
 ### Pings
 
-A ping marks a spot for every player for four seconds (`coop/comms/ping`). The key is B by default (`ping.key`, set in
+A ping marks a spot for players on the same map for four seconds (`coop/comms/ping`). The key is B by default (`ping.key`, set in
 the game's Binds screen; empty turns it off) and pings on its press, which also reaches the game (`ui/ping_key`). It
 does not ping while a surface of the mod or a screen of the game holds input, with the chat bar open, under a dialog of
 the mod or the pause menu, in a window in the background or with no session; the log names which, when the reason
@@ -94,7 +94,7 @@ The pinging peer traces its view ray from the camera to its first hit on the wor
 own body, what it holds and what it sits on out of the way; a miss pings nothing, and the map's invisible bounds
 (`borders_C`) count as a miss. A client sends the point to the host (`PingAsk`). The host takes it only from a player
 whose world is up, only for a point inside the wire's coordinate bound, one per player per 4.5 s, and sends `Ping` to
-every client, the asker included, which is when the asker sees its own mark. The host's own ping goes the same way
+the cave visitors for a cave point, otherwise to all clients. Listeners show marks on their own side of the entrance. The host's own ping goes the same way
 without the judging, and each peer waits five seconds between its own pings. A player has one live mark: a new one replaces it, and it ends when it expires, when its
 player leaves, on a world change or with the session. A mark across the floor under which a visited map lies is not
 shown to a viewer on the other side of it `[?]`.
@@ -206,12 +206,12 @@ change and when hosting starts (`coop/voice/jam`); the net thread reads the sess
 of a jam. A client's own event count is not the host's, so the host tells its clients, at each end of a jam and to a joiner
 at its world-ready (`RadioJam`) `[V]` (`voice_engine_drill=jam_notice`, red `voice_jam_tell_off`).
 
-The radio does not cross between levels either: a player in the backrooms, or in one of the other two maps a clip leads to,
+Visitors in the same shared cave can hear one another on radio `[?]`. The radio does not cross between levels. A player in the backrooms, or in one of the other two maps a clip leads to,
 hears no radio, and no one hears theirs: two players there are each on a trip of their own and never meet. Each listener drops it for itself, ahead of the
 jitter buffer, from its own visit and the speaker's last pose (`coop/voice/voice_chat`, `coop/player/level_visit`); a
 burst's stop marker passes. `[V]` for a player in another level (`voice_engine_drill=radio_away`, red `voice_radio_away_off`).
 
-A player who holds the radio key while the radios are jammed, or while in another level, hears static on its own voice
+A player who holds the radio key while the radios are jammed, or while alone in another level, hears static on its own voice
 channel, through the radio's sound, and its own line reads `Radio interference` instead of `You (radio)`. What it sends
 is still sent, and is dropped where it arrives. `[V]` for a client, in a jam (`jam_notice`) and in
 another level (`radio_away`); for the host `[?]`.
@@ -264,7 +264,7 @@ tool against that is a ban.
 | a chat line | the host | a client's line is an intent; the host decides who hears it, and records it when everyone does |
 | the chat's channel table | the host | from `chat.json` in the server's folder; sent to all, applied by the host |
 | a mute | the host | a record by player id with its end, in the server's folder; the roster row carries the flag |
-| a ping | the host | a client's ping is an ask; the host judges it and sends it to all |
+| a ping | the host | a client's ping is an ask; the host judges it and sends it to its audience |
 | the feed | each peer | its own view, two tiers |
 | a voice frame | the speaker | an unreliable stream through the host |
 | a frame's radio flag | the speaker | the radio key held, while the reach rule is on; the host clears it while the rule is off, and drops a frame that carries it while its game runs an event |
@@ -282,7 +282,7 @@ tool against that is a ban.
 | `ChatChannels` | the host to a client | the channel table whole |
 | `ChatAnswer` | the host to one client | why a line was not taken, or that nobody near heard it, with the metres |
 | `PingAsk` | a client to the host | the point its view ray hit |
-| `Ping` | the host to all | the pinging player's slot and the point |
+| `Ping` | the host to visitors for a cave point, otherwise to all | the pinging player's slot and the point |
 | `VoiceFrame` (stream) | the speaker, relayed by the host | one twenty-millisecond frame, sequenced; its flags are whisper, stop and radio |
 | `VoiceState` | each peer, relayed | muted, disabled, whispering |
 | `RadioJam` | the host to its clients | whether the radios are jammed |

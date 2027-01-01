@@ -26,6 +26,9 @@ void OnState(const coop::net::CaveRockPayload& p);
 // HOST: every rock, to a joiner at its ready edge.
 void SendJoin(int slot);
 
+bool Open();
+// [dev] Exercise the real entrance with a chosen rock state on the host.
+bool SetDrillRock(bool closed);
 void OnDisconnect();
 
 }  // namespace coop::cave_rock_sync

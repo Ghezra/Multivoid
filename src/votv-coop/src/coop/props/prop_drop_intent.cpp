@@ -1,6 +1,8 @@
 // coop/props/prop_drop_intent.cpp -- see coop/props/prop_drop_intent.h for the design.
 
 #include "coop/player/level_visit.h"
+#include "coop/player/cave_visit.h"
+#include "coop/player/cave_stream.h"
 #include "coop/props/prop_drop_intent.h"
 
 #include "coop/config/config.h"             // the throw arms' dev knobs
@@ -182,7 +184,9 @@ void OnClientFinishSpawn(void* /*context*/, void* /*srcObj*/, void* result) {
     if (!actor || !R::IsLive(actor)) return;
     if (coop::prop_echo_suppress::IsMirrorSpawn(actor)) return;  // a host-authored mirror we adopt, not a place
     if (!ue_wrap::prop::IsDescendantOfProp(actor)) return;          // keyed Aprop_C lineage only
-    if (coop::level_visit::InVisitedMap(actor)) return;             // a visited map's own prop, never a place
+    // Only a personal placement in the shared cave can cross. The map's own births never echo.
+    if (level_visit::InVisitedMap(actor) && (cave_visit::Local() != cave_visit::Admission::In ||
+                                             cave_stream::Owns(actor))) return;
     if (PT::GetPropElementIdForActor(actor) != coop::element::kInvalidId) return;  // already tracked = not a fresh place
     // The hand-axis exclusion, the enqueue half (a fast path only, not load-bearing here: at
     // finish-spawn return the hold update has not yet written the holding actor, so the freshly
@@ -465,6 +469,8 @@ void Tick(coop::net::Session* session) {
         const bool sent = session->SendReliable(freshBirth ? coop::net::ReliableKind::ReelEjectIntent
                                                            : coop::net::ReliableKind::PropDropIntent,
                                                 &p, sizeof(p));
+        if (sent && cave_visit::Local() == cave_visit::Admission::In && loc.Z < level_visit::kVisitFloorZ)
+            cave_stream::Adopt(e.actor);
         if (sent && !freshBirth) {
             ++g_intentsSent;   // only an intent the session took: a refused send is no announce to wait for
             g_sent[g_sentNext].Set(e.actor);

@@ -79,7 +79,7 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::VelocityStickAsk:
     case ReliableKind::NestFeedAsk:
     case ReliableKind::EvilEndDone:
-    case ReliableKind::CaveBreatherAsk:
+    case ReliableKind::CaveIntent:
     case ReliableKind::GlueAsk:
     case ReliableKind::CoverIntent:
     case ReliableKind::FireExtIntent:
@@ -288,6 +288,9 @@ constexpr ClientAuthorship AuthorshipOf(ReliableKind k) {
     case ReliableKind::GeneratorState:
     case ReliableKind::FloodState:
     case ReliableKind::KerfurDressState:
+    case ReliableKind::CaveMember:
+    case ReliableKind::CaveLayout:
+    case ReliableKind::CaveObject:
     case ReliableKind::CaveRockState:
     case ReliableKind::ChairSeatState:
     case ReliableKind::PropRestPose:

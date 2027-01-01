@@ -72,6 +72,7 @@
 #include "coop/player/hunger_share.h"  // the host's shared-hunger rule on this peer's own player
 #include "coop/player/nightmare_roll.h"
 #include "coop/player/level_visit.h"
+#include "coop/player/cave_stream.h"
 #include "coop/player/puppet_hide.h"
 #include "coop/player/puppet_passenger.h"
 #include "coop/player/chair_seat.h"
@@ -89,6 +90,7 @@
 #include "coop/element/bind_wait.h"  // OnSlotLeft / Clear: the messages held for a deferred bind
 #include "coop/element/death_seam.h"  // an element's end of play, handed to the lanes that subscribed
 #include "coop/element/registry.h"  // ReportIfDue, ReportBandPeaksAtSessionEnd
+#include "coop/player/cave_visit.h"
 #include "coop/net/net_clock.h"  // NowMs: the id bands' pacing
 #include "coop/props/host_spawn_watcher.h"  // the host catches its world's births at their spawn's finish
 #include "coop/props/prop_drop_intent.h"  // client-place -> host-auth keyed-prop DROP INTENT
@@ -521,6 +523,8 @@ void Install(coop::net::Session& session) {
     coop::prop_tool_flags::Install(&session);  // the toolgun's prop-properties tool: tool_propProps_C's init watched
     coop::prop_stick_sync::Install(&session);  // wall-attachable stick mirror (camera-on-wall -- commit observer -> PropStickState; receiver replays forceStick)
     coop::nightmare_roll::Install(&session);  // a client's nightmare roll at the host's pace
+    coop::cave_stream::Install();
+    coop::cave_visit::Install(session);
     coop::level_visit::Install(&session);  // a clip's trip to another map is the clipping player's alone
     coop::child_prop_break::Install(&session);  // a bunkhouse door's break: the broken and fireDamage watches
     coop::prop_pry_sync::Install(&session);  // a pried plank or radiator: the crowbarOpen watch
@@ -567,6 +571,8 @@ void Install(coop::net::Session& session) {
 
 void TickGameplay(coop::net::Session& session, bool isConnected, bool isHost) {
     namespace PP = coop::dev::perf_probe;
+    coop::cave_stream::Tick();
+    coop::cave_visit::Tick(session);
     // Per-tick drains for subsystems that retry until the reliable channel accepts a queued
     // connect-time broadcast, and apply per-peer payloads that arrived before the puppet spawned.
     // A cheap early return when nothing is pending.

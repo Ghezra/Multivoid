@@ -4005,6 +4005,10 @@ msgstr ""
 msgid "The catalog is kept by wootguy (%s). Each model has its own author. Files come from GitHub, which sees your IP address."
 msgstr ""
 
+#: src/coop/player/cave_door.cpp
+msgid "The cave is unavailable right now."
+msgstr ""
+
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "The change holds until you close the game: the settings file could not be written."
 msgstr ""

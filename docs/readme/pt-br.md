@@ -86,7 +86,7 @@ O [BUILDING.md](../../BUILDING.md) cobre a toolchain local (Visual Studio, vcpkg
 ## Roadmap
 
 Para onde vamos:
-- **O jogo inteiro em grupo.** Cada criatura, evento e aparelho igual para todos os jogadores, clientes que constroem a base como o host, e acesso às cavernas, por enquanto fechadas no co-op.
+- **O jogo inteiro em grupo.** Cada criatura, evento e aparelho igual para todos os jogadores, clientes que constroem a base como o host. As cavernas já podem ser exploradas em grupo.
 - **Um servidor que continua ligado.** O jogo roda sozinho, sem ninguém na frente da tela: os amigos entram e saem, e o mundo continua lá sem o host.
 - **Servidores maiores.** Mais do que os dezesseis jogadores de hoje, com as ferramentas de que um host precisa para manter a ordem com tanta gente.
 - **Voices of the Void 0.10,** assim que sair uma versão estável. Até lá, o Multivoid fica na 0.9.0n.

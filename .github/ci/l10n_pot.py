@@ -114,6 +114,7 @@ ALLOWLIST = [
     "src/coop/custom_picture/custom_picture_names.cpp",
     "src/coop/object_content/kinds/paper_drawable_lane.cpp",
     "src/coop/object_content/kinds/whiteboard_lane.cpp",
+    "src/coop/player/cave_door.cpp",
     "src/coop/player/chair_aim.cpp",
     "src/coop/player/chair_seat.cpp",
     "src/coop/player/local_body.cpp",

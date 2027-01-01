@@ -187,6 +187,26 @@ void SendJoin(int slot) {
     }
 }
 
+bool SetDrillRock(bool closed) {
+    auto* s = g_session.load(std::memory_order_acquire);
+    if (!s || s->role() != N::Role::Host) return false;
+    const auto spawners = Spawners();
+    for (void* spawner : spawners) {
+        if (!SetClosed(spawner, closed)) return false;
+        SendIfMoved(*s, spawner);
+    }
+    return !spawners.empty();
+}
+
+bool Open() {
+    const auto spawners = Spawners();
+    for (auto* spawner : spawners) {
+        bool closed = false;
+        if (!Closed(spawner, closed) || closed) return false;
+    }
+    return !spawners.empty();
+}
+
 void OnDisconnect() {
     g_sent.clear();
     g_blockSpawner = nullptr;

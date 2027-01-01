@@ -22,6 +22,7 @@
 #include "coop/net/net_clock.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
+#include "coop/player/cave_stream.h"
 #include "coop/props/prop_act_families.h"
 #include "coop/props/prop_act_request.h"
 #include "coop/props/prop_act_state.h"
@@ -114,9 +115,11 @@ const Kind kKinds[] = {
     {L"prop_smokeDetec_C", L"isActive", L"alarm", L"activate", false, false, 5, 0, true, false},
     {L"prop_arirLamp_C", L"opened", nullptr, nullptr, false, false, 4, 0, false, false, L"open", L"inst"},
     {L"prop_lamp_C", L"active", nullptr, nullptr, false, false, 4, 0, false, false, L"upd", L"upd", L"fuel"},
+    // The map sets the mine light's switch. It has no player verb or save record of its own.
+    {L"prop_minelight_C", L"on", nullptr, nullptr, false, false, 0, 0, false, false},
 };
 constexpr size_t kKindCount = sizeof(kKinds) / sizeof(kKinds[0]);
-constexpr int kSpotKind = 3, kBeaconKind = 5, kOilLampKind = 8;
+constexpr int kSpotKind = 3, kBeaconKind = 5, kOilLampKind = 8, kMineLightKind = 9;
 constexpr const wchar_t* kTripodClass = L"prop_spotlight_C";
 
 // The classes of the state (their descendants follow): every switched class and the spotlight's tripod, whose head is the
@@ -124,7 +127,7 @@ constexpr const wchar_t* kTripodClass = L"prop_spotlight_C";
 // the tripod's (its head's `active`).
 constexpr const wchar_t* kClasses[] = {L"prop_deskLamp_C", L"prop_floorlamp_C", L"prop_lightIntWall1_C", L"prop_spotlightHead_C",
                                        L"prop_spotlight_C", L"prop_cookingPad_C", L"prop_beacon_C", L"prop_smokeDetec_C", L"prop_arirLamp_C",
-                                       L"prop_lamp_C", nullptr};
+                                       L"prop_lamp_C", L"prop_minelight_C", nullptr};
 constexpr const wchar_t* kRecordCarriers[] = {L"prop_deskLamp_C", L"prop_floorlamp_C", L"prop_lightIntWall1_C",
                                               L"prop_spotlightHead_C", L"prop_spotlight_C", L"prop_beacon_C", L"prop_arirLamp_C"};
 
@@ -303,7 +306,7 @@ bool Apply(void* obj, int kind, const State& st, bool join) {
     uint8_t mask = 0;
     if (!R::FindBoolProperty(cls, kKinds[kind].field, off, mask) || off < 0) return false;
     uint8_t& b = *(static_cast<uint8_t*>(obj) + off);
-    b = st.on ? static_cast<uint8_t>(b | mask) : static_cast<uint8_t>(b & ~mask);
+    if (((b & mask) != 0) != st.on) b = st.on ? static_cast<uint8_t>(b | mask) : static_cast<uint8_t>(b & ~mask);
     if (int32_t* const lv = LevelOf(obj, kind)) *lv = st.level;
     void* const show = R::FindDispatchFunctionCached(cls, join ? kKinds[kind].joinFn : kKinds[kind].applyFn);
     return show && R::CallFunction(obj, show, nullptr);
@@ -399,13 +402,17 @@ bool WriteBytes(void* prop, const uint8_t* buf, uint8_t len, bool join) {
     if (len != kStateLen && len != kLampStateLen) return false;
     void* const obj = SwitchedOf(prop);
     const int kind = KindOf(obj);
+    if (kind == kMineLightKind) {
+        if (len != kStateLen || buf[1]) return false;
+        if (coop::cave_stream::Red("lamps")) return false;
+    }
     if (float* const fuel = len == kLampStateLen ? FuelOf(obj, kind) : nullptr) std::memcpy(fuel, buf + kStateLen, sizeof(float));
     State cur;
     if (!ReadState(obj, kind, cur)) return false;
     State want;
     want.on = buf[0] != 0;
     want.level = kKinds[kind].level ? buf[1] : 0;
-    if (cur == want) {
+    if (cur == want && kind != kMineLightKind) {
         DisarmRecheck(prop);
         return true;
     }
@@ -413,7 +420,7 @@ bool WriteBytes(void* prop, const uint8_t* buf, uint8_t len, bool join) {
     const bool ran = Apply(obj, kind, want, join);
     g_applying = nullptr;
     State after;
-    const bool landed = ReadState(obj, kind, after) && after == want;
+    const bool landed = (kind != kMineLightKind || ran) && ReadState(obj, kind, after) && after == want;
     if (landed && cur.on != want.on && !g_retrying && ((!join && !coop::world_load_episode::InReconcileWindow()) || ClickInJoin()))
         ClickFor(obj, kind);
     if (kind == kBeaconKind) {
@@ -483,7 +490,7 @@ sg::Verdict PrePress(const sg::Call& c) {
     N::Session* const s = Linked();
     if (!s || s->role() != N::Role::Client || !c.object || c.object == g_applying) return sg::Verdict::Run;
     const int kind = KindOf(c.object);
-    if (kind < 0 || kKinds[kind].gateAtSetFn) return sg::Verdict::Run;   // another class's action, or the beacon's open() below
+    if (kind < 0 || kind == kMineLightKind || kKinds[kind].gateAtSetFn) return sg::Verdict::Run;   // another class's action, or the beacon's open() below
     bool step = false;
     if (c.tag == kTagPress) {
         const int32_t off = R::FindParamOffset(c.function, L"action");
@@ -612,6 +619,7 @@ std::optional<Tally> Judge(N::Session&, uint8_t, const N::PropActRequestPayload&
     void* const obj = SwitchedOf(target);
     const int kind = KindOf(obj);
     State cur;
+    if (kind == kMineLightKind) return Tally::FitFamilyRule;
     if (!ReadState(obj, kind, cur)) return Tally::FitFamilyUnread;
     const State want = WantedOf(req.verb, kind);
     if (kKinds[kind].offOnly && want.on && !cur.on && !OffOnlyOff()) return Tally::FitFamilyRule;   // the host's fires sound it

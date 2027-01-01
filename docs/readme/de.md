@@ -86,7 +86,7 @@ Mehr: [docs/architecture.md](../architecture.md) (die Übersicht), [docs/rules.m
 ## Roadmap
 
 Wohin die Reise geht:
-- **Das ganze Spiel gemeinsam.** Jede Kreatur, jedes Ereignis und jedes Gerät für alle Spieler gleich, Clients, die genauso an der Basis bauen wie der Host, und die Höhlen, die im Koop vorerst geschlossen sind.
+- **Das ganze Spiel gemeinsam.** Jede Kreatur, jedes Ereignis und jedes Gerät für alle Spieler gleich, Clients, die genauso an der Basis bauen wie der Host. Die Höhlen können gemeinsam erkundet werden.
 - **Ein Server, der weiterläuft.** Das Spiel läuft von allein, ohne dass jemand davorsitzt: Freunde kommen und gehen, und die Welt besteht auch ohne den Host weiter.
 - **Größere Server.** Mehr als die heutigen sechzehn Spieler, dazu die Werkzeuge, mit denen ein Host in so einer Runde für Ordnung sorgt.
 - **Voices of the Void 0.10,** sobald es eine stabile Version gibt. Bis dahin bleibt Multivoid bei 0.9.0n.

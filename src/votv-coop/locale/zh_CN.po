@@ -4017,6 +4017,10 @@ msgstr "模型的体形与玩家角色不符。"
 msgid "The catalog is kept by wootguy (%s). Each model has its own author. Files come from GitHub, which sees your IP address."
 msgstr "目录由 wootguy 维护（%s）。每个模型都有各自的作者。文件从 GitHub 下载，GitHub 会看到你的 IP 地址。"
 
+#: src/coop/player/cave_door.cpp
+msgid "The cave is unavailable right now."
+msgstr "洞穴当前不可用。"
+
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "The change holds until you close the game: the settings file could not be written."
 msgstr "设置文件无法写入，因此此更改只保留到你关闭游戏为止。"

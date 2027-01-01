@@ -9,8 +9,7 @@ four. What already works is in [status.md](status.md), and what is out of reach 
 Every creature, event and machine of the game is to be the same for all players: seen by everyone,
 used by anyone, and still there for a player who joins in the middle. Much of it is built already
 ([status.md](status.md) says how far each system is); the rest is taken family by family. Guests are
-to build as the host does, walls included. The caves are the last of it: a co-op game keeps its
-players out of them today, because a session holds one world.
+to build as the host does, walls included. The [shared caves](players.md#other-levels) run in the session world `[V]`.
 
 ## A server that stays on
 

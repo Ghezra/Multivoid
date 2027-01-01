@@ -1773,10 +1773,7 @@ enum class ReliableKind : uint16_t {
     // HOST->CLIENT: a run-ending the host's copy of a world thing ran is this client's (coop/player/run_end_deliver): the
     // client plays its sting and ends its own run, revived at the gate. Never relayed. RunEndDeliverPayload.
     RunEndDeliver = 750,
-    // CLIENT->HOST: this client's player was kicked out of its own cave visit; the host spawns the antibreather behind it
-    // for a minute (coop/player/level_visit_cave), a synced NPC every peer sees. Never relayed; not pre-world.
-    // CaveBreatherPayload.
-    CaveBreatherAsk = 751,
+    // 751 is retired. The host derives cave wakeups from sleep state.
     // CLIENT->HOST a glue point its player's glue bottle left on a prop (coop/props/joint_sync): the host judges it and
     // makes it on its copy of that prop, sent to all as GlueBorn. Never relayed; not pre-world. GlueBornPayload.
     GlueAsk = 684,
@@ -2095,8 +2092,14 @@ enum class ReliableKind : uint16_t {
     // The host takes it from the ATV's driver or syncer alone and tells each passenger it seats; never relayed as sent; not
     // pre-world. Late join: none, a throw is an act.
     AtvThrow = 757,
-    // CLIENT->HOST: mark this point for everybody (PingAskPayload). The host takes one per player per 4.5 s, drops a point that is
-    // not a world point, and sends Ping to every client, the asker included. The message names no slot: the connection does.
+    // Shared caves use the ordered gameplay lane. The client requests its own visit. The host alone
+    // admits visitors and streams completed tunnels and their contents after the static map is ready.
+    CaveIntent = 758,
+    CaveMember = 759,
+    CaveLayout = 760,
+    CaveObject = 761,
+    // CLIENT->HOST: mark this point for players on the same map (PingAskPayload). The host takes one per player per 4.5 s, drops a point that is
+    // not a world point, and sends Ping to that audience, the asker included. The message names no slot: the connection does.
     // Never relayed; not pre-world.
     PingAsk = 447,
     // HOST->CLIENTS: a player's mark: the slot and the point (PingPayload). Every peer shows it for a few seconds; a joiner gets no
@@ -4237,13 +4240,6 @@ struct NestFeedPayload {
     uint8_t pad[3];     // 3 -- 0
 };
 static_assert(sizeof(NestFeedPayload) == 8, "NestFeedPayload must be 8 bytes");
-
-// Where the antibreather of a cave's kick-out stands (CaveBreatherAsk): world cm, and its yaw in degrees.
-struct CaveBreatherPayload {
-    float at[3];  // 12
-    float yaw;    // 4
-};
-static_assert(sizeof(CaveBreatherPayload) == 16, "CaveBreatherPayload must be 16 bytes");
 
 // The Evil's ending (EvilEnding, EvilEndDone): what the sender says.
 inline constexpr uint8_t kEvilEndPlay = 1, kEvilEndErase = 2, kEvilEndDone = 3;

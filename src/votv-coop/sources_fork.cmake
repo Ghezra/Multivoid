@@ -58,7 +58,15 @@ set(VOTVCOOP_FORK_SOURCES
     src/coop/player/run_end_quit.cpp
     src/coop/player/run_end_deliver.cpp
     src/coop/player/level_visit_maps.cpp
+    src/coop/player/level_visit_visibility.cpp
     src/coop/player/level_visit_cave.cpp
+    src/coop/player/cave_stream.cpp
+    src/coop/player/cave_layout.cpp
+    src/coop/player/cave_contents.cpp
+    src/coop/player/cave_visit.cpp
+    src/coop/player/cave_door.cpp
+    src/harness/autotest/level_visit_resident.cpp
+    src/harness/autotest/level_visit_passage.cpp
     src/harness/autotest/level_visit_calls.cpp
 )
 

@@ -2,13 +2,20 @@
 // the visit it takes and its red arms. Included by config_registry_rows_dev.inc after the nightmare rows, so each row
 // keeps its place in every expansion of the list. The entry forms are config_registry_rows.inc's.
 
-CFG_ENUM(level_visit_drill, "level_visit_drill", "dev", "off", "off|client|host|close|join|alone", "VOTVCOOP_RUN_LEVEL_VISIT",
+CFG_ENUM(level_visit_drill, "level_visit_drill", "dev", "off", "off|client|host|close|join|alone|resident|passage|branches|mine|reenter|partial|loadfail|rest|lethal|exit|door|hardening_defer|hardening_cancel|hardening_lost|hardening_entry|hardening_sleep|hardening_eaten|hardening_birth|hardening_replay", "VOTVCOOP_RUN_LEVEL_VISIT",
     "Drill, the level-visit lane (a clip's trip to another map is the clipping player's alone); set on BOTH peers, with "
     "the peers' folder VOTVCOOP_CAN_DIR. client -- the client is the visitor and the host the watcher; host -- the roles "
     "swapped. The visitor takes the trip (level_visit_start), stays until the watcher has judged its copy of the "
     "visitor hidden by the poses it applies, ends the visit (level_visit_end) and comes back; the watcher judges the "
     "copy hidden at the first pose below the visit floor and shown at the first pose back above it. close -- the host "
     "closes the backrooms: the client's clip is answered no, and after the host opens them again a clip takes a trip. "
+    "resident tests a background cave on the host. passage, branches, mine and reenter exercise shared visits. "
+    "partial refuses the second content send, loadfail the stream. rest, lethal and exit end a guest visit "
+    "through sleep, death and the real return door. door walks to the surface entrance. "
+    "hardening_defer holds a lamp class through placement, hardening_cancel leaves during that hold. "
+    "hardening_lost destroys the generator. hardening_entry kills the host during loading. "
+    "hardening_sleep loses the sleeper's eyes. hardening_eaten moves the sleep boundary on the host. "
+    "hardening_birth loses a vein during a visit. hardening_replay rejects a lamp as the guest enters. "
     "join -- "
     "the host takes the trip and stays; the client, launched to join later, must find the host's copy hidden at the "
     "first pose it applies (INVALID when the host was not yet in the map), and logs the NPC mirrors and keyed props it "
@@ -23,6 +30,8 @@ CFG_ENUM(level_visit_drill, "level_visit_drill", "dev", "off", "off|client|host|
     "level_visit_home_off (a dimension's end, level_visit_map a dimension), ping_visit_off (the visitor's ping) and "
     "strike_red=visited (the lightning roll). It "
     "MUTATES the world (the visit loads a map, the host's setting changes).")
+CFG_STRING(cave_drill_red, "cave_drill_red", "dev", "", "VOTVCOOP_CAVE_DRILL_RED", false,
+    "Disable one shared cave guard for the level-visit drill (pawn, script, geometry, rotate, hits, cleanup, save, late, release, partial, breather, rock, load, death, return, mirror, defer, cancel, lost, alive, wake, eaten, lamps or birth).")
 CFG_ENUM(level_visit_start, "level_visit_start", "dev", "clip", "clip|call|none", "VOTVCOOP_LEVEL_VISIT_START",
     "How the level-visit drill's visitor takes the trip: clip -- the game's own clip (lastLoc under the floor, no camera "
     "taken, the clip's own map pick, which level_visit_map does not change); call -- the clip's own lib_C::loadLevel for "

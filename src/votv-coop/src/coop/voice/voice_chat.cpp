@@ -8,6 +8,7 @@
 #include "coop/notice/hint_feed.h"
 #include "coop/player/hand_carry.h"
 #include "coop/player/level_visit.h"
+#include "coop/player/cave_visit.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/remote_player.h"
 #include "coop/props/remote_prop.h"
@@ -187,7 +188,8 @@ uint64_t g_refusedApart[coop::net::kMaxPeers] = {};  // [dev] radio frames dropp
 // machine's own visit and the speaker's last pose (coop/player/level_visit). The developer red voice_radio_away_off: never.
 bool RadioApart(int slot) {
     static const bool off = CFG::ResolveFlag(coop::config_registry::rows::voice_radio_away_off);
-    return !off && (coop::level_visit::CurrentLevel() != nullptr || coop::level_visit::SlotBelow(slot));
+    return !off && !coop::cave_visit::Together(slot) &&
+           (coop::level_visit::CurrentLevel() != nullptr || coop::level_visit::SlotBelow(slot));
 }
 
 // The radio key held while nobody hears it: static on this player's own voice channel, which is free for it but under the
@@ -671,8 +673,12 @@ bool RadioJammed() {
     // With the reach rule off no frame is on the radio. With nobody connected the voice lines are hidden, and a static
     // nothing explains is worse than silence.
     auto* s = g_session.load(std::memory_order_acquire);
-    return g_started && s && s->connected() && g_capture.IsOnRadio() &&
-           (coop::voice::jam::Jammed() || coop::level_visit::CurrentLevel() != nullptr);
+    if (!g_started || !s || !s->connected() || !g_capture.IsOnRadio()) return false;
+    if (coop::voice::jam::Jammed()) return true;
+    if (!coop::level_visit::CurrentLevel()) return false;
+    for (int slot = 0; slot < coop::net::kMaxPeers; ++slot)
+        if (slot != coop::players::Registry::Get().LocalPeerId() && coop::cave_visit::Together(slot)) return false;
+    return true;
 }
 bool TalkKeyHeldWithoutMicrophone() {
     // With no device the capture has no thread to read the talk keys, so they are read here.

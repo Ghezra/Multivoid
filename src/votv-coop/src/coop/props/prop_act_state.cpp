@@ -1,6 +1,8 @@
 // coop/props/prop_act_state.cpp -- see coop/props/prop_act_state.h.
 
 #include "coop/props/prop_act_state.h"
+#include "coop/player/cave_stream.h"
+#include "coop/player/cave_visit.h"
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
@@ -136,11 +138,20 @@ bool Build(void* prop, const PF::Family* fam, N::PropActStatePayload& p, bool jo
 // `slot` below zero is every client. A broadcast reaches the peers whose world is ready only, as MTA's BroadcastOnlyJoined does
 // (MTA's CStaticFunctionDefinitions.cpp:1034): a peer that is not ready is sent its snapshot at its edge. An event is never
 // recorded as told: it is a level of nothing, and its next occurrence is told as this one was.
-bool Send(const PF::Family& fam, const N::PropActStatePayload& p, int slot) {
+bool Send(const PF::Family& fam, const N::PropActStatePayload& p, int slot, int except = -1) {
     if (!g_session || !g_session->connected()) return false;
     const int size = WireSize(p);
-    const bool ok = slot >= 0 ? g_session->SendReliableToSlot(slot, N::ReliableKind::PropActState, &p, size)
-                              : g_session->SendReliable(N::ReliableKind::PropActState, &p, size);
+    bool ok = true;
+    void* caveProp = slot < 0 ? ActorOf(fam, p.eid) : nullptr;
+    if (cave_stream::Owns(caveProp)) {
+        for (int i = 1; i < N::kMaxPeers; ++i)
+            if (i != except && cave_visit::HasBirth(i, caveProp) &&
+                !g_session->SendReliableToSlot(i, N::ReliableKind::PropActState, &p, size))
+                ok = false;
+    } else {
+        ok = slot >= 0 ? g_session->SendReliableToSlot(slot, N::ReliableKind::PropActState, &p, size)
+                       : g_session->SendReliable(N::ReliableKind::PropActState, &p, size);
+    }
     if (slot < 0 && ok) {
         if (!fam.event) g_told[Key(p.eid, p.kind)] = Sig(fam, p);
         ++g_counts.changes;
@@ -369,6 +380,8 @@ void OnReport(uint8_t slot, const N::PropActStatePayload& p) {
     void* const prop = ActorOf(*fam, p.eid);
     if (!prop || !R::IsLive(prop)) return RefuseReport(slot, p, "the element is gone");
     N::PropActStatePayload out = p;
+    if (cave_stream::Owns(prop) && (!cave_visit::Inside(slot) || !cave_visit::HasBirth(slot, prop)))
+        return RefuseReport(slot, p, "the reporter has no cave copy");
     const PF::Family::ReportVerdict verdict = fam->acceptReport(slot, prop, out.bytes, out.len);
     if (verdict == PF::Family::ReportVerdict::Refused) {
         // The sender is answered with the state the host holds, as a refused ask is (prop_act_host): its copy is put right, and it
@@ -384,6 +397,10 @@ void OnReport(uint8_t slot, const N::PropActStatePayload& p) {
         return;
     }
     // Every client but the sender: its own copy is the truth of what it reported, and the host's value may be older than its next.
+    if (cave_stream::Owns(prop)) {
+        Send(*fam, out, -1, slot);
+        return;
+    }
     if (g_session->SendReliable(N::ReliableKind::PropActState, &out, WireSize(out), slot)) {
         g_told[Key(out.eid, out.kind)] = Sig(*fam, out);
         ++g_counts.changes;
@@ -391,8 +408,16 @@ void OnReport(uint8_t slot, const N::PropActStatePayload& p) {
     }
 }
 
+bool SendBirthStateTo(uint8_t slot, void* prop) {
+    const auto* fam = FamilyFor(prop, 0);
+    if (!fam || fam->event) return true;
+    N::PropActStatePayload p{};
+    return Build(prop, fam, p, true) && Send(*fam, p, slot);
+}
+
 bool SendStateTo(uint8_t slot, void* prop, uint8_t kind) {
     if (!IsHost() || slot == 0) return false;
+    if (cave_stream::Owns(prop) && !cave_visit::HasBirth(slot, prop)) return false;
     const PF::Family* const fam = FamilyFor(prop, kind);   // the level by default: an event is not a state to repeat
     N::PropActStatePayload p{};
     if (!Build(prop, fam, p, false)) return false;
@@ -413,6 +438,7 @@ struct Snapshot {
 void SnapshotVisit(void* ctx, void* prop) {
     Snapshot& s = *static_cast<Snapshot*>(ctx);
     if (s.aspect && (!prop || !R::IsLive(prop))) return;
+    if (cave_stream::Owns(prop)) return;
     const PF::Family* const fam = s.aspect ? s.aspect : FamilyFor(prop, 0);   // the level kind of the class, or the aspect's
     N::PropActStatePayload p{};
     if (!Build(prop, fam, p, true)) return;
@@ -518,6 +544,7 @@ void SeedHeldForSelftest(uint32_t eid, uint8_t kind, const uint8_t* bytes, uint8
 }
 
 void ForgetElement(uint32_t eid) {
+    if (IsClient()) g_held.erase(g_held.lower_bound(Key(eid, 0)), g_held.upper_bound(Key(eid, 0xFF)));
     for (auto it = g_told.lower_bound(Key(eid, 0)); it != g_told.end() && it->first <= Key(eid, 0xFF);) it = g_told.erase(it);
 }
 

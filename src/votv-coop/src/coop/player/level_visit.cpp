@@ -1,9 +1,12 @@
 // coop/player/level_visit.cpp -- see coop/player/level_visit.h.
 
 #include "coop/player/level_visit.h"
+#include "coop/player/cave_stream.h"
+#include "coop/player/cave_door.h"
 
 #include "coop/config/config.h"
 #include "coop/config/config_registry.h"
+#include "coop/player/cave_visit.h"
 #include "coop/net/protocol.h"
 #include "coop/net/session.h"
 #include "coop/player/death_revive.h"
@@ -16,14 +19,11 @@
 #include "coop/player/run_end_travel.h"
 #include "coop/player/shelter_spot.h"
 #include "coop/player/puppet_events.h"
-#include "coop/player/puppet_hide.h"
 
 #include "ue_wrap/actors/vitals.h"
-#include "ue_wrap/core/call.h"
 #include "ue_wrap/core/field_io.h"
 #include "ue_wrap/core/game_thread.h"
 #include "ue_wrap/core/log.h"
-#include "ue_wrap/core/object_index.h"
 #include "ue_wrap/core/reflection.h"
 #include "ue_wrap/core/reflection_props.h"
 #include "ue_wrap/core/script_gate.h"
@@ -48,11 +48,13 @@
 #include <vector>
 
 namespace coop::level_visit {
+void OnPose(uint8_t slot, const net::PoseSnapshot& pose);
+void ApplyVisitHide();
+void ClearVisitHide();
 namespace {
 
 namespace R  = ue_wrap::reflection;
 namespace E  = ue_wrap::engine;
-namespace OI = ue_wrap::object_index;
 namespace LVM = coop::level_visit_maps;
 namespace LVC = coop::level_visit_cave;
 namespace sg = ue_wrap::script_gate;
@@ -141,28 +143,11 @@ bool IsPlayerPawn(void* obj) {
     return obj && R::NameEquals(R::NameOf(R::ClassOf(obj)), ue_wrap::profile::name::MainPlayerClass);
 }
 
-// `pc` possesses `pawn` (AController::Possess): the pawn it had is let go, and the view follows the new one.
-bool Possess(void* pc, void* pawn) {
-    void* fn = pc && R::IsLive(pc) ? R::FindDispatchFunctionCached(R::ClassOf(pc), L"Possess") : nullptr;
-    ue_wrap::ParamFrame pf(fn);
-    return fn && pf.valid() && pawn && pf.Set<void*>(L"InPawn", pawn) && ue_wrap::Call(pc, pf);
-}
-
 int32_t GiOffset(const wchar_t* name) {
     void* gi = ue_wrap::world_singleton::GameInstance();
     return gi ? R::FindPropertyOffset(R::ClassOf(gi), name) : -1;
 }
 
-void Teleport(void* player, const ue_wrap::FVector& at) {
-    void* f = player ? R::FindDispatchFunction(R::ClassOf(player), L"teleportWObackrooms", nullptr) : nullptr;
-    ue_wrap::ParamFrame pf(f);
-    ue_wrap::FTransform t{};
-    t.TX = at.X; t.TY = at.Y; t.TZ = at.Z;
-    if (f && pf.valid() && pf.Set<ue_wrap::FTransform>(L"newTransform", t)) ue_wrap::Call(player, pf);
-}
-
-// Every actor of the world's own level (the level the local player is in): what the object index lists with that
-// outer, over the actor classes only (the walk skips every other class's instances, most of the object array).
 void* HeldActor(void* me) {
     static int32_t sOff = -2;
     if (sOff == -2) sOff = me ? R::FindPropertyOffset(R::ClassOf(me), L"holding_actor") : -2;
@@ -209,33 +194,6 @@ bool HomeOff() {
 
 // ---- the watches (game thread, inside the VM's body loop: decisions only, the work is the tick's) ----------------
 
-// The game's own clip check, mainGamemode_C::canBackrooms(out return): mainPlayer_C's tick asks it every tick, and its
-// answer gates the whole clip chain (black screen, teleport, save, then lib_C::loadLevel). It is answered no, in the out
-// parameter, for this machine's own player while the host has closed the backrooms, a visit runs, or the quiet window
-// after one is open (the view's jump into the map and back out would read as a clip); otherwise the game's own logic
-// runs. A player that is not this machine's own (a copy, whose tick is off, or the visited map's placed player, which
-// ticks and is the view target until it is taken) is always answered no: a trip is this machine's own player's alone.
-// When the out parameter cannot be written the body runs and the clip is not held: said once.
-bool AnswerNo(const sg::Call& call) {
-    static void* sFn = nullptr;
-    static int32_t sOff = -1;
-    if (call.function != sFn) {
-        sFn = call.function;
-        sOff = R::FindParamOffset(call.function, L"return");
-    }
-    uint8_t* out = sOff >= 0 ? sg::OutParamPtr(call, sOff) : nullptr;
-    if (!out) {
-        static bool s_warned = false;
-        if (!s_warned) {
-            s_warned = true;
-            UE_LOGW("level_visit: canBackrooms's result cannot be written -- the clip is NOT held (said once)");
-        }
-        return false;
-    }
-    *out = 0;
-    return true;
-}
-
 sg::Verdict OnCanBackroomsPre(const sg::Call& call) {
     if (!call.function || !call.callerObject || !InSession() || CloseOff()) return sg::Verdict::Run;
     if (!OwnPlayer(call.callerObject)) {
@@ -245,10 +203,10 @@ sg::Verdict OnCanBackroomsPre(const sg::Call& call) {
             UE_LOGI("level_visit: the game's clip check is answered no for a player that is not this machine's own "
                     "(said once)");
         }
-        return AnswerNo(call) ? sg::Verdict::Cancel : sg::Verdict::Run;
+        return LVM::AnswerNo(call) ? sg::Verdict::Cancel : sg::Verdict::Run;
     }
     const bool closed = g_closed.load();
-    const bool visiting = VisitUnderway();
+    const bool visiting = VisitUnderway() || cave_stream::State() != cave_stream::Phase::Empty;
     const int why = closed ? 1 : visiting ? 2 : ::GetTickCount64() < g_quietUntilMs.load() ? 3 : 0;
     ++g_clipChecksAsked;
     g_lastClipWhy = why;
@@ -259,7 +217,7 @@ sg::Verdict OnCanBackroomsPre(const sg::Call& call) {
             UE_LOGI("level_visit: the game's clip check is answered no -- %hs",
                     why == 1 ? "the host has closed the backrooms" : why == 2 ? "a visit runs" : "a visit just ended");
     }
-    if (!why || !AnswerNo(call)) return sg::Verdict::Run;
+    if (!why || !LVM::AnswerNo(call)) return sg::Verdict::Run;
     if (closed) ++g_clipsHeldClosed;
     return sg::Verdict::Cancel;
 }
@@ -331,6 +289,32 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
         UE_LOGI("level_visit: a trip to %ls is refused -- a visit is already under way", map.c_str());
         return sg::Verdict::Cancel;
     }
+    if (spec->kind == LVM::Kind::Cave) {
+        LVM::ClearSubArea();
+        if (!cave_door::Consume(author)) {
+            cave_door::Refused();
+            return sg::Verdict::Cancel;
+        }
+        g_tripPending = true;
+        ue_wrap::game_thread::Post([] {
+            if (!g_tripPending) return;
+            g_tripPending = false;
+            void* me = Local();
+            if (!InSession() || !me || !E::TryGetActorLocation(me, g_home)) return cave_door::Refused();
+            g_kind = LVM::Kind::Cave;
+            g_map = L"sl_caves";
+            g_lastEnd.clear();
+            g_phase = Phase::Loading;
+            ++g_tripsStarted;
+            cave_visit::Request(*g_session.load());
+        });
+        return sg::Verdict::Cancel;
+    }
+    if (cave_stream::State() != cave_stream::Phase::Empty) {
+        ClearRefusedClipScreen();
+        cave_door::Refused();
+        return sg::Verdict::Cancel;
+    }
     g_tripPending = true;
     ++g_tripsStarted;
     static int32_t sOptOff = -2, sClearOff = -2;
@@ -341,6 +325,7 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
     UE_LOGI("level_visit: the %hs trip to %ls is this player's alone -- the map is loaded below the world",
             dim ? "dimension" : "clip", map.c_str());
     ue_wrap::game_thread::Post([map, spec, option, clearSub] {
+        if (!g_tripPending || !InSession()) return;
         struct Settled { ~Settled() { g_tripPending = false; } } settled;
         void* me = Local();
         if (!me) return;
@@ -370,7 +355,6 @@ sg::Verdict OnLoadLevelPre(const sg::Call& call) {
             g_subArea = *reinterpret_cast<const R::FName*>(static_cast<uint8_t*>(gi) + offSub);
             if (clearSub) *reinterpret_cast<R::FName*>(static_cast<uint8_t*>(gi) + offSub) = R::FName{};
         }
-        if (spec->kind == LVM::Kind::Cave) g_subArea = R::FName{}, LVM::ClearSubArea();
         g_controller = E::GetController(me);  // the placed player takes it as its level begins play: kept now
         g_controllerSlot = R::SlotOf(g_controller);
         coop::death_screen::ClearBlackScreen();
@@ -469,9 +453,7 @@ sg::Verdict OnQuitGamePre(void* context, void* sourceObject, const uint8_t* parm
 
 // ---- the visit (game thread) ---------------------------------------------------------------------------------------
 
-void Finish(bool revive, const wchar_t* why) {
-    if (g_phase == Phase::None) return;
-    void* me = Local();
+void FinishPrivate(void* me) {
     LVM::EndLevelEvents(g_level);
     if (me) LI::DeactivateUntaggedReverb(me);
     void* gi = ue_wrap::world_singleton::GameInstance();
@@ -489,7 +471,7 @@ void Finish(bool revive, const wchar_t* why) {
     }
     if (me && E::GetController(me) == nullptr && R::IsLiveAt(g_controller, g_controllerSlot))
         UE_LOGW("level_visit: the player had no controller at the visit's end -- possessed again (ok=%d)",
-                Possess(g_controller, me) ? 1 : 0);
+                LVM::Possess(g_controller, me) ? 1 : 0);
     coop::level_visit_sky::Show();
     LVM::ReleaseFallRescue(me);
     // What the map's script spawned into the world's level goes with the map; the visitor, the copies of other
@@ -527,6 +509,18 @@ void Finish(bool revive, const wchar_t* why) {
     g_worldActors.clear();
     g_carried = nullptr;
     g_carriedClass = nullptr;
+}
+
+void Finish(bool revive, const wchar_t* why) {
+    if (g_phase == Phase::None) return;
+    void* me = Local();
+    const bool shared = g_kind == LVM::Kind::Cave;
+    if (!shared) FinishPrivate(me);
+    else cave_visit::StopAmbience();
+    if (shared && g_phase == Phase::In) {
+        coop::level_visit_sky::Show();
+        LVM::ReleaseFallRescue(me);
+    }
     // A dimension's end is no death: the player goes back where it set off (the game's next launch continues there).
     // A ragdolled player (sl_place drops its arrival in one) is stood up first, on the map's floor: the teleport moves
     // the capsule only, and the ragdoll's recovery would put it back with the body below the world.
@@ -541,13 +535,15 @@ void Finish(bool revive, const wchar_t* why) {
     if (home && me && E::ReadMainPlayerRagdollState(me, ragdoll, dead) && ragdoll)
         UE_LOGI("level_visit: the visitor was ragdolled -- stood up before it goes home (ok=%d)",
                 E::SetMainPlayerRagdollMode(me, false, false, false) ? 1 : 0);
-    const bool unloaded = LI::Unload(Streaming());
+    const bool unloaded = !shared && LI::Unload(Streaming());
     const bool canRevive = revive && !home && coop::death_revive::ReviveAvailable();
+    bool returned = true;
     if (canRevive) coop::death_revive::NoteRunEndCancelled(nullptr, L"the visit's end", false);
-    else if (revive && me) Teleport(me, home ? to : g_home);
+    else if (revive) returned = shared ? cave_visit::MoveHome(me, to) : LVM::Teleport(me, home ? to : g_home);
+    if (shared) cave_visit::Leave(*g_session.load());
     UE_LOGI("level_visit: %ls ended (%ls%ls) -- unloaded=%d, %hs", g_map.c_str(), why, g_endBy.c_str(),
             unloaded ? 1 : 0,
-            home        ? (to.X != g_home.X ? "the player wakes at its wake spot" : "the player is back where it set off")
+            !returned   ? "return failed" : home ? (to.X != g_home.X ? "the player wakes at its wake spot" : "the player is back where it set off")
             : canRevive ? "the player is revived in the world"
             : revive    ? "the player is put back where it clipped"
                         : "the player is already back");
@@ -563,55 +559,6 @@ void Finish(bool revive, const wchar_t* why) {
     g_kind = LVM::Kind::Clip;
     g_limitSec = 0;
 }
-
-// The map's own placed player (each map is a world of its own and carries one): where its player starts, and then
-// gone, so it is not a second player in this one. It possessed this machine's controller as its level began play
-// (it is placed to be the map's player), so the controller goes back to this machine's player first.
-ue_wrap::FVector TakePlacedPlayer(void* me) {
-    ue_wrap::FVector at = kOrigin;
-    void* cls = OI::ClassByName(L"mainPlayer_C");
-    struct Ctx { void* level; void* found; } c{g_level, nullptr};
-    if (cls)
-        OI::ForEachInstance(cls, [](void* ctx, void* o, int32_t) {
-            auto* k = static_cast<Ctx*>(ctx);
-            if (!k->found && R::IsLive(o) && R::OuterOf(o) == k->level) k->found = o;
-        }, &c);
-    if (c.found) {
-        E::TryGetActorLocation(c.found, at);
-        void* pc = E::GetController(c.found);
-        if (pc && me && E::GetController(me) == nullptr) {
-            UE_LOGI("level_visit: the map's placed player had taken the controller -- given back (ok=%d)",
-                    Possess(pc, me) ? 1 : 0);
-        }
-        void* destroy = R::FindDispatchFunctionCached(R::ClassOf(c.found), L"K2_DestroyActor");
-        ue_wrap::ParamFrame d(destroy);
-        if (destroy && d.valid()) ue_wrap::Call(c.found, d);
-    }
-    return at;
-}
-
-// What each slot's last applied pose says: its player stands below the visit floor, in a visited map. The pose
-// listener only records (coop/player/puppet_events.h); Tick hands the record to puppet_hide, which owns the flag.
-// Recorded on every pose, so a copy born below, a respawned copy and a lost packet all follow the next pose.
-bool g_below[coop::players::kMaxPeers] = {};
-
-void OnPose(uint8_t slot, const coop::net::PoseSnapshot& pose) {
-    if (slot < coop::players::kMaxPeers) g_below[slot] = pose.z < kVisitFloorZ;
-}
-
-// [dev red] level_visit_hide_off: the record never hides a copy.
-bool HideOff() {
-    static const bool off = coop::config::ResolveFlag(coop::config_registry::rows::level_visit_hide_off);
-    return off;
-}
-
-// The visit reason of every copy's hidden flag, from the record. The same answer again changes nothing there.
-void ApplyVisitHide() {
-    const bool off = HideOff();
-    for (int slot = 0; slot < static_cast<int>(coop::players::kMaxPeers); ++slot)
-        coop::puppet_hide::Set(static_cast<uint8_t>(slot), coop::puppet_hide::Reason::Visit, g_below[slot] && !off);
-}
-
 
 // The visitor's item that its death dropped in the map, back in its hand once it is revived (or at its feet).
 void GiveBack() {
@@ -688,10 +635,6 @@ void Install(coop::net::Session* session) {
 
 void SetQuitListener(QuitListener listener) { g_quitListener = listener; }
 
-void OnPeerLeft(uint8_t slot) {
-    if (slot < coop::players::kMaxPeers) g_below[slot] = false;
-}
-
 void Tick() {
     if (!InSession()) return;
     if (!g_quitHooked) Install(g_session.load(std::memory_order_acquire));
@@ -702,13 +645,28 @@ void Tick() {
     }
     void* me = Local();
     g_hookCheckQuit = false;
-    if (void* h = HeldActor(me); h && OfTheWorld(h)) {
+    if (void* h = HeldActor(me); g_kind != LVM::Kind::Cave && h && OfTheWorld(h)) {
         g_carried = h;
         g_carriedSlot = R::SlotOf(h);
         g_carriedClass = R::ClassOf(h);
     }
     // A map that ends before it has loaded ends a visit the player never began: it is still in the world.
     if (g_endAsked.load()) return Finish(g_phase == Phase::In && g_endIsDeath.load(), L"the map's own end");
+    if (cave_visit::Local() == cave_visit::Admission::Refused) {
+        cave_door::Refused();
+        return Finish(g_phase == Phase::In, L"cave refused");
+    }
+    if (g_phase == Phase::Loading && g_kind == LVM::Kind::Cave) {
+        if (!cave_visit::CanPlace(me)) return;
+        g_level = cave_stream::Level();
+        g_levelSlot = R::SlotOf(g_level);
+        const auto p = cave_visit::Arrival();
+        if (!cave_visit::MoveInside(me, p)) return Finish(true, L"placement failed");
+        g_phase = Phase::In;
+        cave_visit::Placed();
+        UE_LOGI("cave_visit: arrived at %.1f %.1f %.1f", p.X, p.Y, p.Z);
+        return;
+    }
     if (g_phase == Phase::Loading) {
         // Polled: the streaming level's own loaded event (ULevelStreaming's OnLevelLoaded / OnLevelShown) would announce
         // it, but no production code of ours binds an engine delegate (the one binder in the tree, coop/dev/
@@ -726,7 +684,7 @@ void Tick() {
             if (::GetTickCount64() - g_loadAtMs > kLoadBoundMs) Finish(false, L"the map did not load");
             return;
         }
-        const ue_wrap::FVector start = TakePlacedPlayer(me);
+        const ue_wrap::FVector start = LVM::TakePlacedPlayer(me, g_level);
         // The placed player began play as the controller's player and put up its own black screen, as a player who
         // starts a level does; the visitor did not start one.
         const bool cleared = coop::death_screen::ClearBlackScreen();
@@ -734,7 +692,7 @@ void Tick() {
         LVM::RemoveWorldDuplicates(g_level);
         LVM::HoldCycleTick(g_level);
         coop::level_visit_sky::Hide(g_level);
-        if (me) Teleport(me, {start.X, start.Y, start.Z + 50.f});
+        if (me) LVM::Teleport(me, {start.X, start.Y, start.Z + 50.f});
         g_phase = Phase::In;
         g_inAtMs = ::GetTickCount64();
         UE_LOGI("level_visit: %ls loaded below the world; the player is in it at (%.0f,%.0f,%.0f)", g_map.c_str(),
@@ -744,7 +702,6 @@ void Tick() {
     if (const LVC::Sleep sl = LVC::TakeSleep(); sl != LVC::Sleep::None) {
         g_wakeAtSpot = sl == LVC::Sleep::Eaten;
         Finish(true, sl == LVC::Sleep::Eaten ? L"eaten in the cave" : L"kicked out of the cave");
-        if (sl == LVC::Sleep::Kicked) LVC::BreatherBehind(me, g_session.load(std::memory_order_acquire));
         return;
     }
     if (g_limitSec && ::GetTickCount64() - g_inAtMs > g_limitSec * 1000ULL) {
@@ -758,7 +715,7 @@ void Tick() {
     const bool haveState = me && E::ReadMainPlayerRagdollState(me, ragdoll, dead);
     if (haveState && dead && g_kind != LVM::Kind::Clip && !HomeOff()) {
         g_deathHome = g_home;
-        g_deathHomePending = true;
+        g_deathHomePending = g_kind != LVM::Kind::Cave || !cave_stream::Red("death");
         return Finish(false, L"a death in the dimension");
     }
     // A ragdolled player's capsule is not where its body is (sl_place drops its arrival in a ragdoll, as do the shake
@@ -777,17 +734,20 @@ void OnDisconnect(coop::subsystems::DisconnectEdge edge) {
     if (edge == coop::subsystems::DisconnectEdge::LastPeerLeft) return;  // the host alone keeps its visit
     if (g_phase != Phase::None) {
         void* me = Local();
-        Finish(false, L"the session ended");
-        if (me) Teleport(me, g_home);
+        const bool shared = g_kind == LVM::Kind::Cave;
+        Finish(shared && g_phase == Phase::In, L"the session ended");
+        if (me && !shared) LVM::Teleport(me, g_home);
     }
+    g_tripPending = false;
     g_deathHomePending = false;
     g_return = nullptr;  // an item the visit gave back to the home spot stays there: it is not handed over in a next session
-    for (bool& b : g_below) b = false;
+    ClearVisitHide();
 }
 
 bool IsVisitMap(const std::wstring& level) { return LVM::Find(level) != nullptr; }
 
 bool InVisitedMap(void* actor) {
+    if (cave_stream::Owns(actor)) return true;
     if (g_phase == Phase::None || !actor) return false;
     void* me = Local();
     void* level = R::OuterOf(actor);
@@ -796,8 +756,6 @@ bool InVisitedMap(void* actor) {
     ue_wrap::FVector at{};
     return E::TryGetActorLocation(actor, at) && at.Z < kVisitFloorZ;
 }
-
-bool SlotBelow(int slot) { return slot >= 0 && slot < static_cast<int>(coop::players::kMaxPeers) && g_below[slot]; }
 
 bool Visiting() { return VisitUnderway(); }
 
@@ -813,6 +771,11 @@ bool TakeDeathHome(float& x, float& y, float& z) {
 }
 
 bool QuitHome() {
+    if (g_phase == Phase::Loading && g_kind == LVM::Kind::Cave) {
+        g_endIsDeath.store(false);
+        g_endAsked.store(true);
+        return true;
+    }
     if (g_phase != Phase::In || g_kind == LVM::Kind::Clip || HomeOff()) return false;
     g_endBy += L", the pause menu's quit";
     g_endIsDeath.store(true);

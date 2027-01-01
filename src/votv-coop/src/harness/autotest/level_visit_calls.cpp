@@ -1,6 +1,11 @@
 // harness/autotest/level_visit_calls.cpp -- TEST-ONLY: see level_visit_calls.h.
 
 #include "level_visit_calls.h"
+#include "ue_wrap/actors/sleep.h"
+#include "disc_drills.h"
+#include "coop/player/cave_stream.h"
+#include "ue_wrap/core/field_io.h"
+#include "ue_wrap/actors/vitals.h"
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/fname_utils.h"
@@ -44,15 +49,22 @@ bool LoadLevel(void* author, const std::wstring& map, const std::wstring& option
            pf.Set<void*>(L"__WorldContext", author) && ue_wrap::Call(lib, pf);
 }
 
+bool PrepareSleep(const std::string& map, const std::string& end) {
+    if (map != "sl_caves" || end != "eaten") return true;
+    bool ready = false;
+    disc_drill::OnGameThread([&] {
+        void* script = coop::cave_stream::Script();
+        ready = script && ue_wrap::field_io::WriteFloatProperty(script, L"lvl", 1.e9f);
+    });
+    return ready;
+}
+
 bool End(const std::string& end, void* me, void* script) {
     if (end == "wait") return true;
     if (end == "death") return E::InvokeAddPlayerDamage(me, 1000.f, /*blood=*/true);  // the game's own lethal hit
-    if (end == "sleep" || end == "eaten") {   // the cave's own sleep body, on its level script
-        void* fn = script ? R::FindFunction(R::ClassOf(script), L"sleeped") : nullptr;
-        const int32_t lvl = script ? R::FindPropertyOffset(R::ClassOf(script), L"lvl") : -1;
-        if (end == "eaten" && lvl >= 0) *reinterpret_cast<float*>(static_cast<uint8_t*>(script) + lvl) = 1.0e9f;
-        ue_wrap::ParamFrame pf(fn);
-        return fn && pf.valid() && ue_wrap::Call(script, pf);
+    if (end == "sleep" || end == "eaten") {
+        return ue_wrap::vitals::Write(ue_wrap::vitals::Field::Sleep, 80.f) &&
+               ue_wrap::sleep::CallSleepBedless() && ue_wrap::sleep::IsSleeping();
     }
     if (end == "leave") {   // the cave's own way out: its transition's Enter, as the player's use calls it
         struct Ctx { void* level; void* found; } k{script ? R::OuterOf(script) : nullptr, nullptr};

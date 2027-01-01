@@ -1,6 +1,10 @@
 // Host validation and creation of drops and device ejects.
 #include "coop/props/prop_drop_intent.h"
 
+#include "coop/player/level_visit.h"
+#include "coop/player/cave_visit.h"
+#include "coop/player/cave_stream.h"
+#include "coop/player/cave_contents.h"
 #include "coop/config/config.h"             // the throw arms' dev knobs
 #include "coop/config/config_registry.h"
 #include "coop/items/item_contents.h"        // a key another player's entry owns is refused at the drop
@@ -104,6 +108,10 @@ void* HostSpawnPlacedProp(const coop::net::PropDropIntentPayload& p, const std::
     }
     const ue_wrap::FVector  loc{p.locX, p.locY, p.locZ};
     const ue_wrap::FRotator rot{p.rotPitch, p.rotYaw, p.rotRoll};
+    if ((loc.Z < level_visit::kVisitFloorZ) != cave_visit::Inside(authorSlot)) {
+        UE_LOGW("[PROP-DROP] placement outside slot %u's map", authorSlot);
+        return nullptr;
+    }
     void* actor = E::BeginDeferredSpawn(clsObj, loc, rot);
     if (!actor) {
         UE_LOGW("[PROP-DROP] HOST BeginDeferredSpawn('%ls') failed", cls.c_str());
@@ -150,6 +158,11 @@ void* HostSpawnPlacedProp(const coop::net::PropDropIntentPayload& p, const std::
             (p.physFlags & pf::kSleep) != 0);
     }
     // No mirror mark: the host finish-spawn watcher must see this and broadcast it.
+    // A cave drop uses the same birth, addressed to its visitors after their layout.
+    if (cave_visit::Inside(authorSlot)) {
+        cave_stream::Adopt(actor);
+        cave_contents::Born(actor);
+    }
     if (!E::FinishDeferredSpawn(actor, loc, rot)) {
         UE_LOGW("[PROP-DROP] HOST FinishDeferredSpawn('%ls') failed", cls.c_str());
         return nullptr;
@@ -246,7 +259,7 @@ void ApplyIntent(coop::net::Session& session, const coop::net::PropDropIntentPay
     if (actor) coop::drive_rack_sync::NoteClientPlaced(actor, key);
     if (actor) {
         UE_LOGI("[PROP-DROP] HOST spawned client-placed prop key='%ls' cls='%ls' slot=%u at (%.1f,%.1f,%.1f) throw seq %u "
-                "-- FinishSpawn watcher broadcasts it this tick",
+                "-- routed through the birth lane",
                 key.c_str(), cls.c_str(), senderSlot, p.locX, p.locY, p.locZ, static_cast<unsigned>(p.throwSeq));
         // A thrown prop is elected its thrower's syncer where the watcher would open the birth coast, once the spawn has its
         // element id (coop/props/prop_throw.h).
