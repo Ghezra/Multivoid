@@ -4047,6 +4047,10 @@ msgstr "Тело модели не похоже по форме на тело и
 msgid "The catalog is kept by wootguy (%s). Each model has its own author. Files come from GitHub, which sees your IP address."
 msgstr "Каталог ведёт wootguy (%s). У каждой модели свой автор. Файлы скачиваются с GitHub, он видит ваш IP-адрес."
 
+#: src/coop/player/cave_door.cpp
+msgid "The cave is unavailable right now."
+msgstr "Пещера сейчас недоступна."
+
 #: src/ui/pause_players/pause_players_status.cpp
 msgid "The change holds until you close the game: the settings file could not be written."
 msgstr "Не удалось записать файл настроек, поэтому изменение будет действовать только до закрытия игры."

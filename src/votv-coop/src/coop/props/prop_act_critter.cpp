@@ -29,6 +29,8 @@
 #include "coop/player/run_end_deliver.h"
 #include "coop/props/prop_act_run.h"
 #include "coop/props/prop_act_state.h"
+#include "coop/player/cave_stream.h"
+#include "coop/player/cave_visit.h"
 
 #include "ue_wrap/core/call.h"
 #include "ue_wrap/core/component_calls.h"
@@ -216,12 +218,23 @@ bool Read(void* prop, uint8_t* buf, uint8_t& len) {
     K::Kv kv;
     if (!ReadKv(prop, kv)) return false;
     K::Pack(kv, buf, len);
+    // A vein counts down and a crystal counts up between drops. Both state changes matter.
+    if (IsMined(kv.kind)) {
+        const int32_t* hits = K::IntAt(prop, L"hits");
+        if (!hits || *hits < 0 || *hits > 255) return false;
+        buf[len++] = static_cast<uint8_t>(*hits);
+    }
     return true;
+}
+
+bool Decode(const uint8_t* buf, uint8_t len, K::Kv& kv) {
+    return len >= K::kKvLen && K::Unpack(buf, K::kKvLen, kv) &&
+           len == K::kKvLen + (IsMined(kv.kind) ? 1 : 0);
 }
 
 bool Valid(const uint8_t* buf, uint8_t len) {
     K::Kv kv;
-    if (!K::Unpack(buf, len, kv) || kv.kind >= kKinds) return false;
+    if (!Decode(buf, len, kv) || kv.kind >= kKinds) return false;
     switch (kv.kind) {
     case kDuc:    return kv.value == 0;   // its quacks, as a byte counts them
     case kRad:    return kv.value >= 0 && kv.flags == static_cast<uint8_t>((kv.value & 0x7F) | ((kv.value & kRadShown) ? 0x80 : 0));
@@ -235,7 +248,11 @@ bool Valid(const uint8_t* buf, uint8_t len) {
     }
 }
 
-uint64_t Signature(const uint8_t* buf, uint8_t len) { return K::Signature(buf, len, true); }
+uint64_t Signature(const uint8_t* buf, uint8_t len) {
+    if (len == K::kKvLen + 1)
+        return (K::Signature(buf, K::kKvLen, false) << 8) | buf[K::kKvLen];
+    return K::Signature(buf, len, true);
+}
 
 // CLIENT: an unwise arir's slap of this player, as the host's copy punches the host's: its own body within 2 m.
 void SlapMe(void* o) {
@@ -258,7 +275,12 @@ void SlapMe(void* o) {
 // CLIENT: the host's state onto this copy. `join`: a joiner's snapshot takes the counts without playing them.
 bool Write(void* prop, const uint8_t* buf, uint8_t len, bool join) {
     K::Kv kv;
-    if (!K::Unpack(buf, len, kv) || static_cast<int>(kv.kind) != KindOf(prop)) return false;
+    if (!Decode(buf, len, kv) || static_cast<int>(kv.kind) != KindOf(prop)) return false;
+    if (IsMined(kv.kind) && !cave_stream::Red("hits")) {
+        int32_t* hits = K::IntAt(prop, L"hits");
+        if (!hits) return false;
+        *hits = buf[K::kKvLen];
+    }
     const bool on = (kv.flags & kOn) != 0;
     const uint32_t eid = EidOf(prop);
     g_applying = prop;
@@ -487,6 +509,7 @@ std::optional<Tally> Judge(N::Session& session, uint8_t slot, const N::PropActRe
     const uint8_t op = static_cast<uint8_t>(req.verb[0]);
     if (op == 0 || op >= kOpEnd || !K::ZeroFrom(req.verb, op == kOpMine ? 1 + 3 * sizeof(float) : 1)) return Tally::FitFamilyArg;
     if (op == kOpMine) {
+        if (cave_stream::Owns(prop) != cave_visit::Inside(slot)) return Tally::FitFamilyRule;
         ue_wrap::FVector own{};
         if (!IsMined(KindOf(prop)) || !E::TryGetActorLocation(prop, own)) return Tally::FitFamilyArg;
         const ue_wrap::FVector at = StruckPoint(req);
@@ -581,4 +604,9 @@ const PF::Family kFamily = {
 const PF::Registrar kRegister(kFamily);
 
 }  // namespace
+
+bool DrillMine(void* actor, void* body) {
+    ue_wrap::FVector at{};
+    return actor && body && E::TryGetActorLocation(actor, at) && Mine(actor, body, at);
+}
 }  // namespace coop::prop_act_critter

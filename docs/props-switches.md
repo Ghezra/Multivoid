@@ -7,6 +7,11 @@ themselves are on [props.md](props.md).
 
 ## What the game does
 
+Each of the five cave lamps (`prop_minelight_C`) has `on` set in the map. Its `upd` sets two spotlights,
+one point light and the material on the lamp `[RD]`. The host sends the bit with the prop's state.
+At entry both peers had all 15 lights visible and the same material, `inst_mineLight` `[V]`
+(`hardening_replay`, red `lamps`). The host rejects switch requests for these lamps (`prop_act_switch.cpp`, `Judge`).
+
 The desk lamp (`prop_deskLamp_C`), the floor lamp (`prop_floorlamp_C`), the wall lights (`prop_lightIntWall1_C`, and
 `prop_lightIntWall2_C`, which inherits it) and the hot plate (`prop_cookingPad_C`) flip their own `active` from their
 radial action or their right click and run `upd`, which shows the light, the glow or the heat for `active` and the

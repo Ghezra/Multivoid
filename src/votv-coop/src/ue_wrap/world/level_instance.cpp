@@ -40,13 +40,29 @@ void* Load(void* worldContext, const std::wstring& map, const FVector& at) {
     return pf.Get<bool>(L"bOutSuccess") ? pf.Get<void*>(L"ReturnValue") : nullptr;
 }
 
+bool SetVisible(void* streaming, bool visible) {
+    return streaming && R::IsLive(streaming) &&
+           CallWithBool(streaming, L"SetShouldBeVisible", L"bInShouldBeVisible", visible);
+}
+
 void* LoadedLevel(void* streaming) {
-    if (!streaming || !R::IsLive(streaming) || !CallBool(streaming, L"IsLevelLoaded") ||
-        !CallBool(streaming, L"IsLevelVisible"))
-        return nullptr;
+    void* level = ResidentLevel(streaming);
+    return level && CallBool(streaming, L"IsLevelVisible") ? level : nullptr;
+}
+
+void* ResidentLevel(void* streaming) {
+    if (!streaming || !R::IsLive(streaming) || !CallBool(streaming, L"IsLevelLoaded")) return nullptr;
     void* f = R::FindDispatchFunctionCached(R::ClassOf(streaming), L"GetLoadedLevel");
     ParamFrame pf(f);
     return (f && pf.valid() && Call(streaming, pf)) ? pf.Get<void*>(L"ReturnValue") : nullptr;
+}
+
+bool Removed(void* streaming) {
+    if (!streaming || !R::IsLive(streaming)) return true;
+    void* f = R::FindDispatchFunctionCached(R::ClassOf(streaming), L"GetLoadedLevel");
+    ParamFrame pf(f);
+    return f && pf.valid() && Call(streaming, pf) && !pf.Get<void*>(L"ReturnValue") &&
+           !CallBool(streaming, L"IsLevelVisible");
 }
 
 std::string DescribeState(void* streaming) {
@@ -62,10 +78,11 @@ std::string DescribeState(void* streaming) {
 
 bool Unload(void* streaming) {
     if (!streaming || !R::IsLive(streaming)) return false;
-    const bool hidden = CallWithBool(streaming, L"SetShouldBeVisible", L"bInShouldBeVisible", false);
+    const bool hidden = SetVisible(streaming, false);
     const bool unloaded = CallWithBool(streaming, L"SetShouldBeLoaded", L"bInShouldBeLoaded", false);
-    CallWithBool(streaming, L"SetIsRequestingUnloadAndRemoval", L"bInIsRequestingUnloadAndRemoval", true);
-    return hidden && unloaded;
+    const bool removal = CallWithBool(streaming, L"SetIsRequestingUnloadAndRemoval",
+                                      L"bInIsRequestingUnloadAndRemoval", true);
+    return hidden && unloaded && removal;
 }
 
 bool DeactivateUntaggedReverb(void* worldContext) {

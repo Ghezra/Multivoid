@@ -1,5 +1,7 @@
 // coop/props/prop_act_host.cpp -- see coop/props/prop_act_host.h.
 
+#include "coop/player/cave_visit.h"
+#include "coop/player/cave_stream.h"
 #include "coop/props/prop_act_host.h"
 #include "prop_act_host_detail.h"  // co-located private header: the slots, the tallies and the release the commit path shares
 
@@ -413,6 +415,10 @@ void ReadInputs(uint8_t slot, const Queued& q, internal::ActInputs& in, void*& a
     in.askerDead = coop::players::Registry::Get().LifeOf(slot) == coop::players::PuppetLife::Dead;
     if (in.askerDead) return;
     if (!coop::prop_act_judge::ReadTarget(*g_session, slot, q.req, in, actor, dist, allowed)) return;
+    if (cave_stream::Owns(actor) && !cave_visit::Inside(slot)) {
+        in.familyFits = false;
+        return;
+    }
     // The act's facts are the dear reads, so they come last; MTA's entry tests its cheap conditions first too
     // (trailer, action, occupant, then distance: CGame.cpp:3105-3113).
     in.familyFits = fam ? RegisteredFits(*fam, slot, q, actor) : FamilyFits(actor, q.req.family, slot);
@@ -594,6 +600,12 @@ void OnRequest(const coop::net::PropActRequestPayload& p, uint8_t senderSlot) {
 const coop::hand_item::HoldSeen& HandAtArrival() {
     static const coop::hand_item::HoldSeen kEmpty;
     return g_handAtArrival ? *g_handAtArrival : kEmpty;
+}
+
+void LeaveCave(uint8_t slot) {
+    if (!InRoster(slot)) return;
+    const auto eid = prop_hold::ReservedEid(slot);
+    if (eid && cave_stream::Owns(element::LivePropActor(eid))) ReleaseFor(slot);
 }
 
 // MTA releases a departed ped's vehicle in the element's destructor (CPed.cpp:92-127); the roster's departure is the

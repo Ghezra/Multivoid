@@ -14,6 +14,7 @@
 #include "coop/creatures/kerfur_prop_adoption.h"  // a kerfur prop's fuzzy miss defers to the polled adoption
 #include "coop/creatures/kerfur_reconcile.h"  // the post-quiescence retry of the kerfur off-to-active retire
 #include "coop/element/bind_wait.h"      // MarkDeferred: the kerfur prop's adoption is a deferred bind; GiveUp: an unresolvable class
+#include "coop/player/cave_contents.h"
 #include "coop/element/class_load_wait.h"  // ParkSpawn: a spawn waiting on its class load
 #include "coop/element/mirror_defer.h"  // hide a fresh host mirror until the reveal
 #include "coop/element/quiescence_drain.h"  // ArmHostVacateTwin: a row whose twin at the key has the other form
@@ -278,6 +279,7 @@ void OnSpawn(const coop::net::PropSpawnPayload& payload, int senderSlot,
             [held, senderSlot, fromConvert, deferKerfur, skipBind] {
                 OnSpawn(held, senderSlot, coop::players::Registry::Get().Local(), fromConvert, deferKerfur, nullptr,
                         skipBind);
+                coop::cave_contents::Retried(held);
             },
             [eid] { return coop::element::Registry::Get().Get(eid) != nullptr; });
         return;

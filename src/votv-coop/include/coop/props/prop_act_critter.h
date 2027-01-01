@@ -9,5 +9,6 @@ namespace coop::prop_act_critter {
 
 // The wire kind of the critters' state (protocol.h's state-kind list).
 inline constexpr uint8_t kStateKind = 17;
+bool DrillMine(void* actor, void* body);
 
 }  // namespace coop::prop_act_critter

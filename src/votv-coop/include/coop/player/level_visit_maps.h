@@ -1,6 +1,6 @@
 // coop/player/level_visit_maps.h -- the maps coop/player/level_visit loads in place below the world, and what each needs.
 //
-// Two kinds. A clip map (sl_backroomsObsolete, untitled_untitled, untitled_219) is where the game's clip drops a player;
+// Three kinds. A clip map (sl_backroomsObsolete, untitled_untitled, untitled_219) is where the game's clip drops a player;
 // its End is the player's death there, and the usual revive brings it back. A dimension (sl_place, sl_woid, sl_poopDim,
 // sl_goop, sl_alexpdim) is where a world object sends a player through lib_C::loadLevel; in the game the trip ends with
 // the game closing itself (lib_C::End, QuitGame) or the player quitting, and the next launch continues from the save the
@@ -8,15 +8,23 @@
 // as do the pause menu's quit and a death there. sl_goop and sl_poopDim have no way out in the game (the player quits or
 // dies, and continues from the trip's save), so a visit there ends by itself after five minutes, as the backrooms' own
 // clock ends a visit there. The caves (sl_caves, a Cave) are entered through lib_C::Load Level as Sub Area, which sets
-// the sub-area and then calls loadLevel: each player's own cave, its sleep handled by coop/player/level_visit_cave.
+// the sub-area and then calls loadLevel: one shared cave, its sleep handled by coop/player/level_visit_cave.
 
 #pragma once
+#include "ue_wrap/core/types.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
+namespace ue_wrap::script_gate { struct Call; }
+
 namespace coop::level_visit_maps {
+
+bool Teleport(void* player, const ue_wrap::FVector& at);
+bool Possess(void* pc, void* pawn);
+ue_wrap::FVector TakePlacedPlayer(void* me, void* level);
+bool AnswerNo(const ue_wrap::script_gate::Call& call);
 
 enum class Kind : uint8_t { Clip, Dimension, Cave };
 

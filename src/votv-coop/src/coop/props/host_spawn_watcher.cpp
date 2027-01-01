@@ -1,6 +1,10 @@
 // coop/props/host_spawn_watcher.cpp -- see coop/props/host_spawn_watcher.h.
 
 #include "coop/player/level_visit.h"
+#include "coop/player/cave_contents.h"
+#include "ue_wrap/engine/engine.h"
+#include "coop/player/cave_visit.h"
+#include "coop/player/cave_stream.h"
 #include "coop/props/host_spawn_watcher.h"
 
 #include "coop/config/config.h"
@@ -122,8 +126,19 @@ const Family* FamilyOf(void* cls) {
 
 void OnFinishSpawnFunc(void* /*context*/, void* /*srcObj*/, void* result) {
     auto* s = LoadSession();
-    if (!s || !s->connected()) return;
-    if (s->role() != coop::net::Role::Host) return;        // host-only broadcaster
+    if (!s || s->role() != coop::net::Role::Host) return;  // host-only broadcaster
+    // A local visit outlives the last network guest. A personal drop still belongs
+    // to the cave, even when its first recipient will join later.
+    if (cave_visit::Local() == cave_visit::Admission::In && result && R::IsLive(result) &&
+        !cave_stream::Owns(result) && !coop::prop_echo_suppress::IsMirrorSpawn(result) &&
+        ue_wrap::prop::IsDescendantOfProp(result) && !coop::shots::HasShowCopy(R::ClassOf(result))) {
+        ue_wrap::FVector pos{};
+        if (ue_wrap::engine::TryGetActorLocation(result, pos) && pos.Z < level_visit::kVisitFloorZ) {
+            cave_contents::Born(result);
+            return;
+        }
+    }
+    if (!s->connected()) return;
     // The host's own world start-up is not a live edit: the game makes the level's props then, and the
     // join's capture, held until the world has settled, expresses them as they stand.
     if (!coop::host_world_settle::Settled() && !s->AnyWorldReadyPeer()) return;

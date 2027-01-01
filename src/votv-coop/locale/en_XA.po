@@ -3089,6 +3089,9 @@ msgstr "[[The body is not shaped like a player's.]]"
 msgid "The catalog is kept by wootguy (%s). Each model has its own author. Files come from GitHub, which sees your IP address."
 msgstr "[[The catalog is kept by wootguy (%s). Each model has its own author. Files come from GitHub, which sees your IP address.]]"
 
+msgid "The cave is unavailable right now."
+msgstr "[[The cave is unavailable right now.]]"
+
 msgid "The change holds until you close the game: the settings file could not be written."
 msgstr "[[The change holds until you close the game: the settings file could not be written.]]"
 

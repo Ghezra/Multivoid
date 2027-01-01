@@ -33,4 +33,8 @@ void Tick(coop::net::Session* session);
 // thread.
 void OnSessionStop();
 
+// Shared with the level-visit drill. Game thread.
+void* CaveEntrance();
+bool PressCaveEntrance();
+
 }  // namespace coop::dev::solo_trip_drill

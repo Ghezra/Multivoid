@@ -46,6 +46,7 @@
 #include "coop/player/sleep_rest.h"
 #include "coop/player/nightmare_roll.h"
 #include "coop/player/level_visit.h"
+#include "coop/player/cave_visit.h"
 #include "coop/player/puppet_hide.h"
 #include "coop/player/sleep_sync.h"
 #include "coop/creatures/wisp_attack_sync.h"  // Killer Wisp coop: the host's pick, close and relay
@@ -427,6 +428,7 @@ DisconnectStats DisconnectAll(DisconnectEdge edge) {
     coop::sleep_sync::OnDisconnect();
     coop::nightmare_roll::OnDisconnect();
     coop::level_visit::OnDisconnect(edge);
+    if (edge != DisconnectEdge::LastPeerLeft) coop::cave_visit::Reset();
     coop::sleep_events::OnDisconnect();
     coop::puppet_hide::OnDisconnect();  // every copy hidden for a dream or a visit is shown
     coop::sleep_rest::OnDisconnect(edge);  // the session ended: a rest goes back; a host's last client left: its sleep is declared again

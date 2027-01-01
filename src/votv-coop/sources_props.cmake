@@ -149,6 +149,7 @@ set(VOTVCOOP_PROPS_SOURCES
     src/coop/creatures/erie_hunt_sync.cpp
     src/coop/props/doll_sync.cpp
     src/coop/props/prop_drop_intent.cpp
+    src/coop/props/prop_drop_intent_host.cpp
     src/coop/props/hit_target_prop.cpp
     src/coop/props/bracket_position_wait.cpp
     src/coop/props/prop_damage_gate.cpp

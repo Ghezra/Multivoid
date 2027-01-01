@@ -512,16 +512,21 @@ bool StormNames(const char* name, StormPick want) {
 }
 
 // The visitor's half of a pair: the trip, the stay until the watcher has judged its copy hidden, the end, the return, the sky.
-// In the map a ping is no one's: the ask is refused before anything is sent.
-bool PingRefused() {
-    uint32_t before = 0;
+bool VisitPing(bool shared) {
+    bool refused = false, marked = false;
     OnGameThread([&] {
-        before = coop::ping::VisitRefused();
+        const auto before = coop::ping::VisitRefused();
         coop::ping::Ask();
+        coop::ping::Update();
+        refused = coop::ping::VisitRefused() > before;
     });
-    const bool refused = PS::WaitFor("the ping refused in the map", 15, [&] { return coop::ping::VisitRefused() > before; });
-    return Emit("pinged", refused ? Res::Pass : Res::Fail,
-                refused ? "a ping in the map was not sent" : "a ping in the map was not refused");
+    if (shared && !refused) marked = PS::WaitFor("cave mark", 15, [&] {
+        bool live = false;
+        OnGameThread([&] { float at[3]{}; live = coop::ping::LiveAt(coop::players::Registry::Get().LocalPeerId(), at) && at[2] < kFloorZ; });
+        return live;
+    }, false);
+    if (shared && !refused && !marked) return Emit("pinged", Res::Invalid, "no cave mark");
+    return Emit("pinged", shared != refused ? Res::Pass : Res::Fail, refused ? "ping refused" : "ping allowed");
 }
 
 bool Visit(const Plan& p) {
@@ -531,7 +536,7 @@ bool Visit(const Plan& p) {
     if (p.start == "none") return Control(before);
     if (!Arrive(p)) return false;
     if (!p.dump.empty()) DumpLevelClasses(p.dump);
-    if (!PingRefused()) return false;
+    if (!VisitPing(p.start == "call" && p.map == "sl_caves")) return false;
     harness::screenshot::Capture(L"visit-in");
     if (p.look == "lamp") LampSequence([] { return Read().held != nullptr; });
     if (!IsClientRole() && !StormNames("storm", StormPick::Guest)) return false;
@@ -542,6 +547,7 @@ bool Visit(const Plan& p) {
         return false;
     if (!Heard("hid")) return false;
     LevelVisitSpawnHook(Me(), Who());
+    if (!IsClientRole() && !level_visit_calls::PrepareSleep(p.map, p.end)) return Emit("back", Res::Invalid, "no cave script");
     EndVisit(p.end);
     if (!Return(p, before)) return false;
     return SkyBack();
@@ -559,6 +565,7 @@ bool Watch(int slot, const Plan& p) {
         if (!below) return Emit("storm", Res::Invalid, "no pose below the visit floor reached the host");
         if (!StormNames("storm", StormPick::Host)) return false;
     }
+    if (!IsClientRole() && !level_visit_calls::PrepareSleep(p.map, p.end)) return Emit("hid", Res::Invalid, "no cave script");
     if (!JudgeCopy("hid", slot, true, kStepSec)) return false;
     return JudgeCopy("shown", slot, false, p.end == "wait" ? 780 : kStepSec);
 }
@@ -736,6 +743,7 @@ void RunAloneHost() {
                             : "with nobody in the world the church's roll ran"))
         return;
     if (!StormNames("storm", StormPick::Nobody)) return;
+    if (!level_visit_calls::PrepareSleep(p.map, p.end)) { Emit("back", Res::Invalid, "no cave script"); return; }
     EndVisit(p.end);
     if (!Return(p, before)) return;
     if (!StormNames("storm_back", StormPick::Host)) return;
@@ -762,6 +770,15 @@ void RunAloneClient() {
 DWORD WINAPI LevelVisitThread(LPVOID /*arg*/) {
     const std::string arm = coop::config::ResolveEnum(coop::config_registry::rows::level_visit_drill);
     if (!PS::Begin(kTag)) return 0;
+    if (arm == "resident" || arm == "hardening_lost" || arm == "hardening_entry") { ResidentDrill(); return 0; }
+    if (arm.starts_with("hardening_") || arm == "partial" || arm == "loadfail" || arm == "rest" || arm == "lethal" || arm == "exit" || arm == "door") {
+        PassageDrill(IsClientRole(), false, false);
+        return 0;
+    }
+    if (arm == "passage" || arm == "branches" || arm == "mine" || arm == "reenter") {
+        PassageDrill(IsClientRole(), arm == "branches", arm == "mine");
+        return 0;
+    }
     if (arm != "close")
         OnGameThread([] { coop::puppet_events::AddPoseListener(&OnPose); });
     if (arm == "close") {

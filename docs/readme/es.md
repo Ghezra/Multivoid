@@ -86,7 +86,7 @@ Más: [docs/architecture.md](../architecture.md) (la visión general), [docs/rul
 ## Hoja de ruta
 
 Hacia dónde vamos:
-- **El juego entero en compañía.** Cada criatura, evento y aparato igual para todos los jugadores, clientes que construyen en la base igual que el anfitrión y acceso a las cuevas, por ahora cerradas en cooperativo.
+- **El juego entero en compañía.** Cada criatura, evento y aparato igual para todos los jugadores, clientes que construyen en la base igual que el anfitrión. Las cuevas se pueden explorar en grupo.
 - **Un servidor que sigue encendido.** El juego funciona solo, sin nadie frente a la pantalla: los amigos entran y salen, y el mundo sigue ahí sin su anfitrión.
 - **Servidores más grandes.** Más de los dieciséis jugadores de hoy, y las herramientas que un anfitrión necesita para mantener el orden entre tanta gente.
 - **Voices of the Void 0.10,** en cuanto salga su versión estable. Hasta entonces, Multivoid se queda en la 0.9.0n.

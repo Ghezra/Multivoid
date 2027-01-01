@@ -50,10 +50,10 @@ bool TryGetCameraActorPose(FVector& loc, FRotator& rot);
 // Unresolved (the Pawn class could not be looked up, so no actor could be judged; nothing written).
 enum class PawnInertResult { Made, NotAPawn, Unresolved };
 
-// A pawn begun by a deferred spawn and not yet finished is made inert: AutoPossessPlayer, AutoPossessAI and
+// A pawn in a deferred spawn or a hidden level is made inert: AutoPossessPlayer, AutoPossessAI and
 // AutoReceiveInput zeroed, bBlockInput set, AIControllerClass nulled, so its BeginPlay takes no controller of
 // either kind and no local input, and nothing that asks the class for a default controller gets one. It looks up
-// the Pawn class and nothing else. Must run between the begin and the finish of the spawn. Game thread.
+// the Pawn class and nothing else. Run before initialization or the finish of a deferred spawn. Game thread.
 PawnInertResult MakePawnInert(void* deferredPawn);
 
 // AActor::K2_DestroyActor. Game thread.

@@ -86,7 +86,7 @@ Pour en savoir plus : [docs/architecture.md](../architecture.md) (la vue d'ensem
 ## Feuille de route
 
 Où nous allons :
-- **Tout le jeu, à plusieurs.** Des créatures, des événements et des appareils identiques pour tous les joueurs, des clients qui construisent la base comme l'hôte, et l'accès aux grottes, pour l'instant fermées en coopération.
+- **Tout le jeu, à plusieurs.** Des créatures, des événements et des appareils identiques pour tous les joueurs, des clients qui construisent la base comme l'hôte. Les grottes se visitent en coopération.
 - **Un serveur qui reste allumé.** Le jeu tourne tout seul, sans personne devant l'écran : les amis vont et viennent, et le monde continue d'exister sans l'hôte.
 - **Des serveurs plus grands.** Plus que les seize joueurs d'aujourd'hui, avec les outils qu'il faut à un hôte pour maintenir l'ordre dans un tel groupe.
 - **Voices of the Void 0.10,** dès la sortie d'une version stable. D'ici là, Multivoid reste sur la 0.9.0n.

@@ -9,8 +9,7 @@
 #pragma once
 
 #include <cstdint>
-
-namespace coop::net { class Session; }
+#include "ue_wrap/core/types.h"
 
 namespace coop::level_visit_cave {
 
@@ -20,13 +19,10 @@ enum class Sleep : uint8_t { None, Kicked, Eaten };
 bool Install();
 
 // A refused sleep's outcome, once (game thread), or None.
-Sleep TakeSleep();
+Sleep TakeSleep(bool leaving = false);
 
-// The antibreather the kick-out leaves behind the player `me` for sixty seconds, as the game's next world load spawns
-// it. A synced NPC, so the host spawns it: a client asks (CaveBreatherAsk). Game thread.
-void BreatherBehind(void* me, coop::net::Session* session);
-
-// HOST: a client's kick-out (CaveBreatherAsk) -- its antibreather spawned at `at` (world cm), one per player a minute.
-void OnBreatherAsk(uint8_t slot, const float at[3], float yaw);
+bool Eaten(void* script, float z);
+void Wake(bool eaten);
+void SpawnBehind(ue_wrap::FVector at);
 
 }  // namespace coop::level_visit_cave

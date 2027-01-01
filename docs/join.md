@@ -262,8 +262,21 @@ index-to-id sidecar of step 2 is the intended replacement for the position match
 
 ### A world change mid-session
 
-A level travel replaces the engine world (a cave is not one: the caves are the gameplay map's own,
-kept by its `caveMaster`). The client's registry re-seeds, and when the current world differs from
+A cave visit keeps the world and connection. The door checks the rock, events and reach. The host loads
+`sl_caves` hidden, makes its pawn inert and suppresses level startup `[V]`. Each generation step uses one
+visitor's eyes for both camera reads. The host rotates among visitors with fresh poses `[V]` (`branches`).
+`CaveIntent` and `CaveMember` identify the entry attempt. After the static entrance loads, the host sends
+completed `CaveLayout` pieces and then `CaveObject` rows on Default. Each visitor has independent cursors.
+Appends wait behind the current slice. The visitor confirms placement after pending births bind `[V]` (`hardening_defer`).
+A guest that cannot bind a prop asks for its current row once. The host checks the visit and sends
+only a row already sent to that guest. The guest recovered a missing coal vein during a visit and a lamp
+with a bad position at entry `[V]` (`hardening_birth`, `hardening_replay`). If the host can no longer supply
+the prop, the guest logs the loss and keeps the visit `[?]`.
+The surface save and join drain omit cave props. A late visitor receives the same passages, remaining coal,
+hit progress and drop `[V]` (`reenter`). Leaving cancels that slot's drain. The last departure removes the
+instance and its children. The next visit starts a fresh fork `[V]`.
+
+A level travel replaces the engine world. The client's registry re-seeds, and when the current world differs from
 the one this connection settled on, the client re-announces after the new world's save replay has
 returned and a fresh probe session settles its load tail; the host runs the connect replay again. The replay is idempotent, and the
 join-once placement is not repeated. The lanes that refuse a client's own calls of a device's verbs

@@ -76,6 +76,10 @@ bool Rows(void* table, std::vector<RowRef>& out, const char* who) {
     return true;
 }
 
+void ShiftX(const RowRef& row, int32_t offset, float delta) {
+    *reinterpret_cast<float*>(const_cast<uint8_t*>(row.row) + offset) += delta;
+}
+
 bool ColumnAsStrings(void* table, const std::wstring& member, std::vector<std::wstring>& out) {
     out.clear();
     void* cdo = R::FindClassDefaultObject(L"DataTableFunctionLibrary");

@@ -4,6 +4,7 @@
 // for a prop adopted into tracking after the join. Interface: coop/props/prop_snapshot.h.
 
 #include "coop/props/prop_snapshot.h"
+#include "coop/player/cave_stream.h"
 
 #include "coop/config/config.h"  // ReadEnv, the dedupe-bypass drill
 #include "coop/element/prop.h"
@@ -450,7 +451,9 @@ bool SendPropBirthToSlot(void* actor, int slot) {
     // pass the slot's join gate; the sends the gate holds join the lane after the last of these.
     coop::net::SnapshotSendScope scope(slot);
     // To the one slot: the other peers got these props from their own drain.
-    const bool taken = s->SendReliableToSlot(slot, coop::net::ReliableKind::PropSpawn, &p, sizeof(p));
+    // A cave birth stays identifiable even if its recipient left while the row was in flight.
+    const auto kind = cave_stream::Owns(actor) ? net::ReliableKind::CaveObject : net::ReliableKind::PropSpawn;
+    const bool taken = s->SendReliableToSlot(slot, kind, &p, sizeof(p));
     // A clump's row says what the actor is; its carry generation rides behind it, on the same
     // lane, or the joiner holds every pose of it for good.
     // [dev] clump_snapshot_gen_off, the red of the clump drill's mid_join arm, leaves the generation out.
@@ -606,6 +609,7 @@ void DrainChunk() {
         }
         // [dev] the act drill's join red names rows to leave out; one null test per candidate of a join drain.
         if (g_skipJoinEid && g_skipJoinEid(eid)) continue;
+        if (cave_stream::Owns(obj)) continue;  // streamed after the visitor's geometry
         // The target slot makes this the join drain; a row left out is counted and named there.
         if (!SendPropBirthToSlot(obj, g_currentTargetSlot)) continue;
         ++sent;
@@ -663,7 +667,7 @@ bool ExpressIncrementalSpawn(void* actor) {
     // prop here with its real key dupes it on a client fuzzy miss. A kerfur off-prop no convert
     // delivered (the join-window registration race) goes through ExpressIncrementalKerfurOffProp
     // instead, from the same re-seed loop.
-    if (coop::kerfur_entity::IsKerfurActor(actor)) return false;
+    if (cave_stream::Owns(actor) || coop::kerfur_entity::IsKerfurActor(actor)) return false;
     return BroadcastIncrementalPropSpawn_(s, actor, /*kindTag=*/"");
 }
 

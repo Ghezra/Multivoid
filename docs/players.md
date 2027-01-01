@@ -568,13 +568,13 @@ dead peer from its next pose, the fall from the ragdoll bit and the death from i
 
 ## Other levels
 
-Six world objects send a player to a dimension through `lib_C::loadLevel` (`sl_place`, `sl_woid`, `sl_poopDim`,
-`sl_goop`, `sl_alexpdim`) and the caves' entrance through `Load Level as Sub Area`; none comes back in the game. In a
-session each is visited in place by its player alone (`coop/player/level_visit`, `_maps`, `_cave`): its end, its trip
-out, the pause quit and a death there put the player back where it set off `[V]`, a save meanwhile records that spot
-`[?]`; goop and the poop dimension end at five minutes and a cave's eating at the KPP gate (the bed in a Bad Sun), and a
-cave's kick-out leaves the host's antibreather behind the player `[V]`; a ping there is refused `[V]` (`level_visit_drill`;
-reds `level_visit_home_off`, `ping_visit_off`). The tutorial and placed triggers travel
+The dimensions (`sl_place`, `sl_woid`, `sl_poopDim`, `sl_goop` and `sl_alexpdim`) are private. Their end, a trip out,
+pause quit and death return the visitor home `[V]`. A save records that spot `[?]`. Goop and the poop dimension end after
+five minutes. Private pings are refused `[V]` (`level_visit_drill`, reds `level_visit_home_off` and `ping_visit_off`).
+Visitors share one [cave](join.md#a-world-change-mid-session). The host can stay outside, enter and leave while a guest
+remains `[V]` (`resident`, `branches`). Each visitor has personal depth timers `[?]`. A kick returns that player to the
+entrance with an Antibreather for a minute `[V]`. Being eaten leads to `shelter_spot::WakeSpot` `[?]`.
+The tutorial and placed triggers travel
 unless `[dev] sub_level_block`, but the Sandbox menu's "Go to main map" from the main map is refused; a host with nobody seated or knocking (`coop/net/host_alone`) closes the server first and is told so.
 
 ## Code map

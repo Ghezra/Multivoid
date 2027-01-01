@@ -13,6 +13,7 @@
 #include "coop/net/session.h"
 #include "coop/player/hand_carry.h"
 #include "coop/player/level_visit.h"
+#include "coop/player/cave_visit.h"
 #include "coop/player/nick_color.h"
 #include "coop/player/players_registry.h"
 #include "coop/player/roster_ledger.h"
@@ -110,7 +111,17 @@ void HostSend(int slot, const FVector& at) {
     p.at[1] = at.Y;
     p.at[2] = at.Z;
     static const bool s_off = coop::config::ResolveFlag(coop::config_registry::rows::ping_broadcast_off);  // [dev] red
-    if (!s_off) g_session->SendReliable(N::ReliableKind::Ping, &p, sizeof(p));
+    const bool below = at.Z < level_visit::kVisitFloorZ;
+    if (below != cave_visit::Inside(slot)) return;
+    if (below) {
+        if (!s_off)
+            for (int peer = 1; peer < N::kMaxPeers; ++peer)
+                if (cave_visit::Inside(peer)) g_session->SendReliableToSlot(peer, N::ReliableKind::Ping, &p, sizeof(p));
+        if (!cave_visit::Inside(0)) return;
+    } else {
+        if (!s_off) g_session->SendReliable(N::ReliableKind::Ping, &p, sizeof(p));
+        if (cave_visit::Inside(0)) return;
+    }
     Apply(slot, at);
 }
 
@@ -154,7 +165,7 @@ void RunAsked() {
     const bool host = g_session->role() == N::Role::Host;
     if (!host && !g_session->connected()) return;
     static const bool s_visitOff = coop::config::ResolveFlag(coop::config_registry::rows::ping_visit_off);  // [dev] red
-    if (!s_visitOff && coop::level_visit::Visiting()) {   // the point is in a map no other player stands in
+    if (!s_visitOff && coop::level_visit::Visiting() && cave_visit::Local() != cave_visit::Admission::In) {   // the point is in a map no other player stands in
         ++g_visitRefused;
         UE_LOGI("ping: key refused: this player is in another level");
         return;
@@ -292,6 +303,7 @@ void OnAsk(int senderSlot, const N::PingAskPayload& p) {
 void OnPing(const N::PingPayload& p) {
     if (!g_session || !g_session->connected() || g_session->role() != N::Role::Client) return;
     if (p.slot >= coop::players::kMaxPeers || !PointOk(p.at)) return;
+    if ((p.at[2] < level_visit::kVisitFloorZ) != (cave_visit::Local() == cave_visit::Admission::In)) return;
     Apply(p.slot, FVector{p.at[0], p.at[1], p.at[2]});
 }
 

@@ -577,6 +577,12 @@ void AwaitVisitBack(coop::net::Session& s) {
 
 }  // namespace
 
+void* CaveEntrance() { return FindDoor(kCaves); }
+bool PressCaveEntrance() {
+    void* d = CaveEntrance();
+    return d && PressDoor(d);
+}
+
 void Tick(coop::net::Session* s) {
     const Arm arm = ArmNow();
     if (arm == Arm::Off || g_step == Step::Done || !s) return;

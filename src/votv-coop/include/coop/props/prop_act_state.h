@@ -53,6 +53,8 @@ void OnReport(uint8_t slot, const coop::net::PropActStatePayload& p);
 // refused ask is answered with it (prop_act_host sends it for any refused ask whose target a state family covers), and the sender of
 // a refused report is, so a copy that was wrong is put right. `kind` 0 is the prop's level; an aspect's kind repeats that aspect.
 bool SendStateTo(uint8_t slot, void* prop, uint8_t kind = 0);
+// A private birth needs the same initial class state as a joining player.
+bool SendBirthStateTo(uint8_t slot, void* prop);
 
 // Both roles: element `eid` ended (the death seam), so what the engine remembers of what was told of it goes, every kind: the id is
 // handed to the next element at once, and a state's change test must not read the dead one's.

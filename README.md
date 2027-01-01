@@ -81,7 +81,7 @@ More: [docs/architecture.md](docs/architecture.md) (the overview), [docs/rules.m
 ## Roadmap
 
 Where this is going:
-- **The whole game together.** Every creature, event and machine the same for all players, guests who build the base as the host does, and the caves, which a co-op game keeps closed for now.
+- **The whole game together.** Every creature, event and machine the same for all players, guests who build the base as the host does. Players can explore [shared caves](docs/players.md#other-levels) together.
 - **A server that stays on.** The game running by itself, with nobody at the screen: friends come and go, and the world is there without its host.
 - **Bigger servers.** More than the sixteen players of today, and the tools a host needs to keep such a crowd in order.
 - **Voices of the Void 0.10,** once it has a stable build. Until then Multivoid stays on 0.9.0n.
